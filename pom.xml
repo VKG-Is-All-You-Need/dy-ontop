@@ -1537,6 +1537,12 @@
     </build>
 
     <profiles>
+        <profile>
+            <id>dy-ontop</id>
+            <modules>
+                <module>action/runtime</module>
+            </modules>
+        </profile>
         <!-- NOTE: profiles declared later take precedence in case of property/setting clashes,
              so do not reorder the profiles listed below (or anyway take this aspect into account) -->
 

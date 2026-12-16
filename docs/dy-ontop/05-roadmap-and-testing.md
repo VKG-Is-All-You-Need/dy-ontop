@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 0 · 源码分析与架构讨论 | 固定 `version5` 基线。核对 Maven 依赖、查询和映射链路、事务边界，完成 Action 模型和部署方案。 | 评审源码证据、订单审批示例、写入范围与兼容性约束。 |
 | 1 · 模型与查询事务验证 | 引入可选 Maven 模块、Action RDF/YAML 解析和发布校验。实现同连接读适配，用真实 PostgreSQL 验证类型化 SELECT/ASK、游标关闭和回滚边界。先用测试 fixture 验证，随后接入业务写入。 | 绑定结果和标准 Ontop 路径一致。PostgreSQL 在 fetch size 大于零时关闭结果仍保持事务。模拟连接断开时没有重借连接或继续执行。 |
-| 2 · 订单审批纵向闭环 | 实现 Java `ActionService` 和单对象 UPDATE，提供角色与对象授权、ASK、行版本保护、审计、幂等与结果核对。 | 审批成功后普通 SPARQL 可读到更新。并发、失败、回滚和同键重放的结果与文档契约一致。 |
+| 2 · 订单审批纵向闭环 | Java `OrderApprovalAction` 已支持单订单 UPDATE、角色与租户校验、ASK、行版本保护、成功审计和原键重试。 | PostgreSQL 验证普通 SPARQL 可读取更新，以及并发冲突、失败回滚和同键重放。 [订单审批](07-order-approval.md) |
 | 3 · 完成首版写入能力 | 增加创建、删除和单目标多步动作，提供可选 HTTP 应用与历史检索。发布 PostgreSQL 迁移、数据源和策略配置示例。 | 端到端覆盖 INSERT、UPDATE、DELETE，以及后一条 DML 失败后的全量回滚和审计完整性。Action 可选应用与现有查询部署并存。 |
 | 4 · 部署验证与兼容性 | 正常 Ontop 发行包与 Action 发行包分别验证。运行恢复、权限、超时和池耗尽测试，确定审计和幂等保留策略。 | 基线 OBDA 回归通过，故障演练可以核对每个待确认执行，动作发布与停用对现有读入口的行为符合兼容性约束。 |
 
@@ -35,11 +35,10 @@
 ./mvnw -B -pl binding/rdf4j,binding/owlapi,mapping/sql/all,client/cli,test/sparql-compliance,test/rdb2rdf-compliance -am test
 ```
 
-Action 的 CI 先用可选 `dy-ontop` profile 跑模块单测。实库验收将新增可选 `dy-ontop-postgres` profile，在独立 PostgreSQL 实例运行集成测试。以下命令在模块与 profile 落地后适用。
+订单审批可用 `dy-ontop` profile 构建，设置 `ontop.test.postgresql.url` 启用实库用例。通用模块和 HTTP 应用落地后，再扩展 Action CI 与实库验收。 [当前实库命令](07-order-approval.md#接入与复现)
 
 ```sh
-./mvnw -B -Pdy-ontop -pl action/http -am test
-./mvnw -B -Pdy-ontop,dy-ontop-postgres -pl action/http -am verify
+./mvnw -B -Pdy-ontop -pl action/runtime -am test
 ```
 
 ## 源码基线检查

@@ -43,22 +43,22 @@ flowchart TD
 | `ontop-system-core`、`ontop-system-sql-core` | 复用 `OntopStatement` 对可执行 IQ 的同步 SELECT/ASK 入口、`SQLQuestStatement` 及结果集类型和 RDF 后处理。由 Action 提供已经开启事务的 JDBC 连接。 | [OntopStatement](../../engine/system/core/src/main/java/it/unibz/inf/ontop/answering/connection/OntopStatement.java) · [同步 SELECT 入口](../../engine/system/core/src/main/java/it/unibz/inf/ontop/answering/connection/impl/QuestStatement.java#L136) · [SQL 实现](../../engine/system/sql/core/src/main/java/it/unibz/inf/ontop/answering/connection/impl/SQLQuestStatement.java#L164) |
 | `ontop-rdf4j`、`ontop-owlapi`、`ontop-cli` | 继续提供原有查询 SDK 和命令。Action 测试用这些正常读入口验证提交产生的图谱变化与回滚前后一致性。 | [RDF4J Repository](../../binding/rdf4j/src/main/java/it/unibz/inf/ontop/rdf4j/repository/OntopRepository.java) · [OWLAPI](../../binding/owlapi/pom.xml) · [CLI](../../client/cli/pom.xml) |
 
-## 拟新增 Maven 模块
+## Action Maven 模块
 
-沿用 `it.unibz.inf.ontop` groupId 与 reactor 版本，聚合模块 `action/pom.xml` 的 artifactId 为 `dy-ontop-action`，由根 POM 的可选 `dy-ontop` profile 纳入。依赖从上到下，Ontop 核心模块无需依赖 Action 模块。
+沿用 `it.unibz.inf.ontop` groupId 与 reactor 版本。根 POM 的可选 `dy-ontop` profile 当前直接纳入 `action/runtime`。其余模块落地后可由 `action/pom.xml` 聚合。依赖由 Action 指向 Ontop 查询模块。 [订单审批实现](07-order-approval.md)
 
 | 路径与 artifactId | 职责 | 直接依赖方向 |
 | --- | --- | --- |
 | `action/model` · `dy-ontop-action-model` | `ActionDefinition`、目标和参数契约、请求与结果、稳定错误码、用例接口。用 Java 11 的不可变类型表示，并保留 RDF 术语语义。 | RDF value API。 |
 | `action/mapping` · `dy-ontop-action-mapping` | RDF/Turtle 读取、封闭模式校验、版本化 YAML 解析、SPARQL/SQL 模板与 JDBC 参数槽编译，输出不可变计划。 | `action/model`、RDF4J Rio/SPARQL parser、Jackson YAML、JSqlParser。第三方版本沿用根 POM 管理，缺少的版本集中管理。 |
-| `action/runtime` · `dy-ontop-action-runtime` | `ActionRegistry`、`ActionService`、SPARQL 适配、事务协调、SQL 参数转换、授权与规则策略、幂等和审计存储。业务表的示例迁移由测试 fixture 提供。 | `action/mapping`、`action/model`、用到的 `ontop-kg-query`／`ontop-reformulation-core`／`ontop-system-sql-core`／`ontop-system-sql-owlapi`、JDBC 池库。PostgreSQL 驱动由运行时依赖提供。 |
+| `action/runtime` · `dy-ontop-action-runtime` | 已实现订单审批的固定模板、SPARQL 适配、事务协调、角色与租户校验、幂等和成功审计存储。通用动作注册和策略配置随其他 Action 模块接入。 | `ontop-kg-query`、`ontop-reformulation-core` 和 `ontop-system-sql-core` 等。部署方提供 PostgreSQL `DataSource`。 |
 | `action/http` · `dy-ontop-action-http` | 可选的 Spring Boot 应用。HTTP DTO 和错误映射、认证适配、只读历史 API、运维就绪检查。 | `action/runtime`、`action/model`、Spring Boot。 |
 
 ## 拟修改的现有模块
 
 | 修改位置 | 拟增内容及边界 |
 | --- | --- |
-| 根 `pom.xml` | 增加 `dy-ontop` profile 及必要的公共依赖版本管理。现有默认 reactor 和发布流程继续按原配置构建。 |
+| 根 `pom.xml` | 已增加 `dy-ontop` profile，需显式启用才将 Action 纳入 reactor。 |
 | `engine/system/sql/core` | 已增加 `TransactionalQueryExecutor` 及 Guice 绑定。它接受调用方持有的 JDBC `Connection`、`QueryReformulator` 和查询上下文。SELECT/ASK 复用现有 statement、类型工厂和结果转换。连接失效时由调用方终止事务。 |
 | 现有测试与 CI 接线 | 增加一个 Action 构建及 PostgreSQL 集成测试任务，保留现有测试入口。首先在新模块内复用 H2/PG fixture 模式。只在确需共用资源时调整测试模块。 |
 

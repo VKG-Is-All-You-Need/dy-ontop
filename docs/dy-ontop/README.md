@@ -1,6 +1,6 @@
 # Dy-Ontop 技术设计
 
-本文档以本仓库 `version5` 的 `efeac43a26e834727a23d771a77f304c5a8d08db` 为源码基线，Maven 项目版本为 `5.6.0-SNAPSHOT`。第一阶段交付源码分析和设计提案。后续对照两种事务方案后，实现了最小的同连接 SELECT/ASK 入口。 [源码基线](https://github.com/VKG-Is-All-You-Need/dy-ontop/tree/efeac43a26e834727a23d771a77f304c5a8d08db) · [根 POM](../../pom.xml) · [事务边界](06-action-transaction-boundary.md)
+本文档以本仓库 `version5` 的 `efeac43a26e834727a23d771a77f304c5a8d08db` 为源码基线，Maven 项目版本为 `5.6.0-SNAPSHOT`。已实现同连接 SELECT/ASK 入口，以及订单审批的事务写回、成功审计和幂等重试。 [源码基线](https://github.com/VKG-Is-All-You-Need/dy-ontop/tree/efeac43a26e834727a23d771a77f304c5a8d08db) · [根 POM](../../pom.xml) · [订单审批](07-order-approval.md)
 
 Dy-Ontop 保留 Ontop 的 OBDA 查询能力。参考 Palantir Foundry Ontology 将业务动作纳入对象模型的思路，每个 Action 都有可引用的标识、版本、目标类、参数契约、前置条件和访问策略。应用可以先用 SPARQL 发现业务对象，再按标识和版本调用已发布的 Action，并查询本次执行的历史。
 
@@ -12,6 +12,7 @@ Dy-Ontop 保留 Ontop 的 OBDA 查询能力。参考 Palantir Foundry Ontology �
 | [执行流程与治理](04-execution-and-governance.md) | Mermaid 执行流程、JDBC 事务、并发约束、幂等、错误语义、权限、审计和历史 |
 | [实施与测试](05-roadmap-and-testing.md) | 分阶段交付、验收测试、兼容性检查、待评审决策 |
 | [Action 事务边界](06-action-transaction-boundary.md) | 两个连接方案、开源实现对照、并发保护和已实现的最小入口 |
+| [订单审批最小闭环](07-order-approval.md) | 实际 Java 入口、数据库迁移、事务与幂等契约、实库复现 |
 
 ## 建议优先确认的设计
 

@@ -42,7 +42,7 @@
 
 `ontop-system-sql-core` 的 `TransactionalQueryExecutor` 提供同步的 `executeSelect` 与 `executeAsk`。给 SELECT 指定结果上限 2，Action 可以区分零行、唯一行和多行。接口接收已构造的查询和 `QueryContext`。实现通过 `QueryReformulator` 生成可执行 IQ，用 `SQLQuestStatement` 复用 RDF 项重建，同一 JDBC 连接上创建并关闭语句。ASK 的查询异常保留原有错误消息与 JDBC cause，供上层按 SQLState 分类。 [TransactionalQueryExecutor](../../engine/system/sql/core/src/main/java/it/unibz/inf/ontop/answering/connection/TransactionalQueryExecutor.java) · [Guice 绑定](../../engine/system/sql/core/src/main/java/it/unibz/inf/ontop/injection/impl/OntopSystemSQLModule.java) · [ASK SQL 异常](../../engine/system/sql/core/src/main/java/it/unibz/inf/ontop/answering/connection/impl/SQLQuestStatement.java#L164)
 
-SQL 核心模块的 4 项集成测试在 PostgreSQL 14.25 上通过。测试检验正 fetch size 下 SELECT/ASK 可见本事务未提交的数据，外部连接要等调用方提交才看得到更新。测试也覆盖回滚、ASK 后的并发更新、实际后端断线以及拒绝 autocommit 和已关闭的连接。业务 DML 在测试里由调用方执行。Action 协调器、映射装载、审计和提交结果核对属于后续工作。 [PostgreSQL 集成测试](../../engine/system/sql/core/src/test/java/it/unibz/inf/ontop/answering/connection/TransactionalQueryPostgreSQLTest.java)
+SQL 核心模块的 4 项集成测试在 PostgreSQL 14.25 上通过。测试检验正 fetch size 下 SELECT/ASK 可见本事务未提交的数据，外部连接要等调用方提交才看得到更新。测试也覆盖回滚、ASK 后的并发更新、实际后端断线以及拒绝 autocommit 和已关闭的连接。订单审批使用该入口编排事务内的 SELECT、ASK、UPDATE 和成功审计。 [查询入口的 PostgreSQL 测试](../../engine/system/sql/core/src/test/java/it/unibz/inf/ontop/answering/connection/TransactionalQueryPostgreSQLTest.java) · [订单审批](07-order-approval.md)
 
 在可创建和清理测试表的 PostgreSQL 14 实例上运行。提供 JDBC URL 时，Maven 启用 `postgresql-transaction-tests` profile，默认用户名为 `postgres`。将环境变量 `PG_TEST_PASSWORD` 设为该隔离测试库的密码。
 

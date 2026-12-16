@@ -1,0 +1,9 @@
+[PrefixDeclaration]
+ex:  https://example.org/orders/
+xsd: http://www.w3.org/2001/XMLSchema#
+
+[MappingDeclaration] @collection [[
+mappingId ReadOrder
+target ex:instance/{tenant_id}/{order_id} a ex:Order ; ex:tenant {tenant_id}^^xsd:string ; ex:orderId {order_id}^^xsd:integer ; ex:rowVersion {row_version}^^xsd:integer ; ex:status {status}^^xsd:string .
+source SELECT tenant_id, order_id, row_version, status FROM app.orders
+]]
