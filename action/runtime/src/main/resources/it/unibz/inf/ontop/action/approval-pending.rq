@@ -1,6 +1,0 @@
-PREFIX ex: <https://example.org/orders/>
-ASK {
-    ?target a ex:Order ;
-        ex:tenant ?tenant ;
-        ex:status "PENDING" .
-}

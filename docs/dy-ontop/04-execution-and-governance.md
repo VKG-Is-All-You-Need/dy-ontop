@@ -1,95 +1,77 @@
 # 执行流程与治理
 
-本页描述完整治理方案。订单审批已落地的最小闭环在同一个业务事务中登记幂等键、更新订单并写成功审计。独立受理事务和失败审计属于完整治理计划。 [订单审批执行契约](07-order-approval.md#执行契约)
+Java `ActionService` 和 HTTP 应用使用同一个运行时。动作目录固定每个版本的定义、目标、权限、SELECT、ASK 和写入步骤。事务协调器使用 `READ COMMITTED`，持有同一条 PostgreSQL 主库连接，直到业务变更、幂等登记和成功审计提交或回滚。 [运行时](../../action/runtime/src/main/java/it/unibz/inf/ontop/action/ActionService.java) · [事务协调器](../../action/runtime/src/main/java/it/unibz/inf/ontop/action/ActionTransaction.java)
 
 ## 一次 Action 调用
 
 ```mermaid
 flowchart TD
-    start["认证并校验请求和 Action 版本"]
-    admit{"查询或登记幂等键"}
-    replay["同摘要返回已登记结果<br/>不同摘要返回冲突"]
-    txn["开启主库 JDBC 事务<br/>锁定本次执行记录"]
-    binding["解析目标 · SELECT 绑定派生参数"]
-    rule["核验目标权限 · 执行 ASK 与业务规则"]
-    pass{"参数、权限及规则均通过？"}
-    sql["顺序执行 PreparedStatement<br/>验证每步受影响行数"]
-    audit["同一事务写入成功事件和最终结果"]
-    commit{"COMMIT 的结果可确认？"}
-    success["返回执行 ID 与成功结果"]
-    rollback["回滚业务事务<br/>独立记录可确认的拒绝或失败"]
-    failed["返回拒绝或失败结果"]
-    unknown["返回结果待确认<br/>通过执行 ID 或同一幂等键查询"]
-    reconcile["在主库锁定执行记录<br/>按持久化结果核对"]
+    start["认证 · 动作授权 · 输入与创建目标校验"]
+    txn["开启 PostgreSQL 主库 JDBC 事务"]
+    claim{"用唯一键登记本次执行"}
+    stored{"已提交收据的摘要一致？"}
+    resolve["已有目标执行 SELECT 绑定"]
+    check["按顺序执行 ASK"]
+    dml["执行带租户、目标和版本条件的 DML<br/>校验每步影响行数"]
+    audit["同一事务写成功审计及收据"]
+    commit{"取得 COMMIT 确认？"}
+    success["返回成功收据"]
+    rollback["回滚事务"]
+    attempt["尽力独立登记拒绝或失败"]
+    fail["返回稳定错误码"]
+    unknown["OUTCOME_UNKNOWN<br/>调用方用原幂等键重试"]
 
-    start -->|通过| admit
-    start -->|拒绝| failed
-    admit -->|已有记录| replay
-    admit -->|登记成功| txn
-    admit -->|登记结果未知| unknown
-    admit -->|确认无法受理| failed
-    txn --> binding --> rule --> pass
-    pass -->|通过| sql --> audit --> commit
-    pass -->|拒绝| rollback
-    txn -->|事务异常| rollback
-    binding -->|查询或绑定异常| rollback
-    sql -->|SQL 或行数异常| rollback
-    audit -->|审计异常| rollback
-    commit -->|确认成功| success
-    commit -->|确认未提交| rollback
-    commit -->|未取得确认| unknown
-    rollback -->|回滚和记录已确认| failed
-    rollback -->|终态尚未持久化| unknown
-    unknown --> reconcile
-    reconcile -->|成功已持久化| success
-    reconcile -->|确认失败或已终止| failed
+    start -->|通过| txn --> claim
+    start -->|拒绝执行| attempt
+    claim -->|已有登记| stored
+    claim -->|已有目标的新登记| resolve --> check
+    claim -->|创建目标的新登记| check
+    stored -->|一致| commit
+    stored -->|冲突| rollback
+    check -->|通过| dml --> audit --> commit
+    check -->|拒绝或失败| rollback
+    resolve -->|绑定失败| rollback
+    dml -->|写入或行数异常| rollback
+    audit -->|审计失败| rollback
+    rollback --> attempt --> fail
+    commit -->|已确认| success
+    commit -->|结果未知| unknown
+    unknown -.->|新请求| start
 ```
 
-1. **认证、解析、受理。** 从认证层取得不可变的主体、租户和角色，绑定请求的 Action IRI 与准确版本。校验输入名称、类型、长度与目标格式。先检查动作级权限，再持久化去重记录。首次受理时用一个短事务写入 `ACCEPTED` 和受理审计，产生 `executionId`。只有明确获得该登记的调用方拥有一次执行资格。
-2. **开启业务事务。** 借出 Action 池中的一个主库 JDBC `Connection`，设定 `READ COMMITTED`、`autoCommit=false` 和超时预算，按执行 ID 锁定受理记录。确认状态仍为 `ACCEPTED` 且请求尚未超过受理期限。连接、发布计划、认证上下文和执行 ID 随调用固定。
-3. **目标、参数和规则。** 在已固定的连接上执行 SELECT 或生成新对象的 IRI。验证 SPARQL 绑定的唯一性和类型，再根据解析出的目标和可信租户进行对象级授权。通过相同连接执行 ASK，按顺序求值已注册的业务规则。按单次读取关闭结果和语句，在关闭连接之前完成查询和结果转换。
-4. **写入。** 以计划顺序创建 `PreparedStatement`，用类型化 setter 绑定 JDBC 参数，执行 DML 并验证影响行数。业务拒绝、约束冲突、超时、绑定转换、连接错误或任何一步失败均终止流程。连接失效时交给结果核对，当前调用内禁止重连后续跑。
-5. **审计与提交。** 将主操作的结果摘要、状态变更和成功审计事件写入同一事务，再由事务协调器调用一次 JDBC `commit()`。审计写入故障触发业务回滚。成功响应在提交确认后返回。发生异常时，先区分可证明未提交与提交结果不明，再按下节处理。
-6. **回收资源。** 关闭结果和 statement 后结束事务，确认最终状态后才恢复连接并归还池。JDBC 将活跃事务切换到 autocommit 可能造成提交，故在确认 commit/rollback 之前禁止切换。回滚、取消或连接状态清理出错时淘汰连接。每条查询和 DML 设超时，并以数据库端时限及调用截止时间管控整次执行。
+1. 认证入口建立可信的主体、租户和角色。运行时按 IRI 和准确版本选计划，检查角色和输入参数。创建动作在借连接前核对由租户及键生成的目标 IRI。
+2. 事务协调器取一条干净的写连接，设置 `autoCommit=false`，登记 `(tenant_id, actor_id, action_iri, idempotency_key)`。同键并发请求在 PostgreSQL 唯一约束处等待。已有的登记进入回放检查。
+3. 已有目标用可信租户和目标 IRI 调用 `TransactionalQueryExecutor`。SELECT 的结果必须恰好一行，且所有必填派生值符合 RDF 类型和约束。使用同一连接顺序执行 ASK。每条查询在返回前关闭结果和语句。
+4. 各步以 `PreparedStatement` 绑定规范化后的 JDBC 值，并检查受影响行数。主步骤明确比较目标键、租户和从 SELECT 取得的版本，或由唯一约束裁决创建竞争。返回零行的受保护更新或删除按 `WRITE_CONFLICT` 回滚。
+5. 写入成功收据后提交。审计插入故障触发业务回滚。正常结束后才能恢复 autocommit 和归还连接。连接失效时终止本次调用，由事务协调器回收故障连接。
 
 ## 并发与业务规则
 
-同一个 JDBC 连接保证这些步骤由一个业务事务提交。PostgreSQL 的 `READ COMMITTED` 对每条语句取得各自快照，因此 SELECT 和 ASK 的结果可能在 DML 之前过时。发布一个写动作时，必须为影响提交的每个可变条件说明对应的 SQL 条件或数据库约束，并在真实 PostgreSQL 上验证并发行为。
+`READ COMMITTED` 对每条语句取得快照。即使使用同一物理连接，SELECT 或 ASK 结果也可能在 DML 前过时。发布前应为影响提交的每个可变条件安排 WHERE 条件、数据库约束或覆盖相应对象的加锁策略，并用 PostgreSQL 验证。
 
-- 更新和删除的主语句核对可信租户、稳定键与 SELECT 得到的行版本，并包含同一行上的关键业务状态或权限谓词。所有写入途径维护该版本。若可能删除并重用业务键，另核对不可复用的记录代号或保证版本不会复位。WHERE 返回零行时视作状态冲突，回滚整批步骤。
-- 创建由数据库唯一性和检查约束裁决，引用关系用包含租户的外键保护。多步写入首版限于同一目标及受约束的关联行。需要在多步之间保护的目标，由先执行的受版本保护主步骤锁定。只接受能通过约束或主步骤行锁完成保护的规则。依赖多个可变对象的授权或聚合条件扩大时，另行设计锁顺序及隔离方案。
-- 动作级角色授权来自认证层。对象级授权使用解析后的稳定对象键和受信租户。会在执行中变化的数据库内授权属性和规则条件，也要在写入时通过守卫或约束核验。应用内规则仅可读取已验证的参数和同一事务的数据库数据，运行有时限且保持无外部副作用。
-- 订单审批的语义条件是 `ASK` 确认 `PENDING`。若另一事务在 ASK 之后变更状态或版本，受保护的 UPDATE 返回零行。两次请求可以读到同一版本，至多有一次以该版本完成更新。
-- 首版原子性覆盖同库内的业务 DML 和成功审计。数据库之外的通知若需要异步交付，可在后续使用同事务 outbox，再由独立进程投递。
+- 主 UPDATE／DELETE 绑定可信租户、目标键和行版本。主 UPDATE 同时增加版本。业务状态通过谓词重新核验，例如审批 UPDATE 的 `status = 'PENDING'`。同一业务行的所有写入途径都需维护版本。订单样例由数据库保留已分配的订单键并约束版本前进，使删除前的旧绑定无法命中后续订单。 [订单 schema](../../action/examples/orders/orders.sql)
+- 创建依赖唯一性、检查及引用约束。主写步骤先获得目标行上的写锁，附加步骤限定于相同租户和目标键的关联关系，每步都受影响行数约束。带触发器或级联的计划要审核完整效果。
+- v1 的对象授权以可信租户为范围，并结合动作角色和可配置的 ASK。用于提交裁决的授权属性和业务条件须受数据库保护。依赖多个可变对象或聚合结果的规则需要独立设计并验证锁、约束或隔离级别。
 
 ## 幂等、失败处理与历史
 
-每个执行请求要求 `Idempotency-Key`。数据库以 `(tenant, actor, actionIri, key)` 为唯一键。按规范化的版本、目标和类型化输入生成带密钥的摘要，版本进入摘要。服务端派生的参数留在执行过程中。同一键和摘要重放时先检查当前历史查看权限，再读取已有结果。摘要不同返回冲突。同一个版本在重放窗口内保留只读契约和必要的授权元数据，供查询旧结果。保留期同发布的幂等保证一致，归档执行历史时保留去重记录或等价的去重凭据到保留期结束。
+幂等键按租户、主体、Action IRI 隔离。服务用 HMAC-SHA-256 对版本、目标 IRI 和规范化输入计算摘要。同键、同摘要且通过当前动作授权的请求返回原成功收据。摘要不同返回 `IDEMPOTENCY_CONFLICT`。回放使用已经提交的收据，即使目标随后已更新或删除。
 
-- 已有登记的请求只读取该次执行结果。`ACCEPTED` 表示待处理、正在处理或待核对。进行中的请求返回 `202` 和查询地址。重复请求与超时核对均不执行第二次 DML。
-- 业务拒绝或确定性 SQL 失败时，回滚已知的业务事务，再以短事务通过状态比较写入 `REJECTED` 或 `FAILED` 并追加事件。若独立记录暂时失败，受理行仍在，后续恢复作业可处理。超时和约束错误使用稳定分类。客户端需要再次尝试业务操作时，先确认原结果，然后用新键发起新的授权请求。
-- 调用 `commit()` 后断线、超时或返回无法判定的异常时，响应 `OUTCOME_UNKNOWN` 并返回可用的执行标识。丢弃故障连接。在可确认具有该事务持久化状态的主库上，用新的连接锁定受理行并读取最终状态。如果写入和成功事件已提交，行状态必为 `SUCCEEDED`。若仍是 `ACCEPTED`，原事务已结束且超过受理期限时可以记录为执行中断。锁仍被持有、主库不可用或故障转移的持久性未确认时，继续返回待确认。连接关闭失败发生在已确认提交之后时，保留成功结果并淘汰连接。
-- 短受理事务自身的结果也可能未知。此时本次调用不进入业务事务。用户凭同一幂等键核对已受理的记录。无记录的已授权请求可以在主库恢复且确认状态后，由唯一约束正常受理。无论恢复作业还是并发重放，都先锁定或读取已登记行，避免推断未确认的结果。
-- 恢复作业在超期记录上取得行锁后才写终态。仍在使用该行锁的事务可先完成提交。历史可以通过 `GET /v1/action-executions/{executionId}` 查看，也可按租户、主体授权范围和时间分页检索。结果携带执行 ID、状态、动作及版本、必要的结果摘要和关联的审计标识。
+- 业务事务回滚时，登记和成功审计也回滚。已授权的调用方可以用原键再次提交，重新绑定参数并检查条件。部署时按幂等窗口保留相关 Action 版本、执行记录、收据及 HMAC 密钥。
+- 已调用 `commit()` 但丢失应答时，HTTP 返回 `202 OUTCOME_UNKNOWN`，提示调用方使用原键及原载荷重试。主库保留同一持久化状态时，同键的新事务会等待原事务完成，读取已提交收据，或在原事务回滚后取得执行资格。遇到故障转移时，能否安全重试取决于新主库是否保留原主库的已提交状态。v1 的核对入口是同键重试。
+- 主事务退出后，运行时尽力用独立连接写入 `REJECTED`、`FAILED` 或 `OUTCOME_UNKNOWN` 尝试事件。成功收据总是和业务写入原子提交，尝试事件的持久化依赖审计库可用性。`OUTCOME_UNKNOWN` 是一次尝试的观测状态，后续同键取得的成功收据代表提交结果。
+- `action_history` 授权查询自己的执行和尝试，`action_auditor` 授权查询同租户历史。HTTP 提供按执行 ID 查看及按时间降序分页，范围由认证主体决定。历史仅保留动作、版本、目标、时间、主体、结果版本、影响行数和稳定错误码等字段。 [历史存储](../../action/runtime/src/main/java/it/unibz/inf/ontop/action/ActionExecutionStore.java)
 
-## 权限、业务审计与错误契约
+## HTTP 与部署权限
 
-| 层次 | 设计 |
-| --- | --- |
-| 认证与授权 | HTTP 适配使用部署方的可信身份来源并丢弃由调用方自行设置的身份 header。应用默认拒绝，分开判断动作执行、目标访问和历史访问权限。Action 的 `QueryContext` 只由可信身份构造。目录和策略发布使用受控权限。 |
-| 数据库 | 写角色只获允许的源关系读权限、指定业务关系 DML 权限和执行记录权限。审计事件使用仅追加权限，业务和审计 schema 的迁移权限由部署方管理。 |
-| 执行记录 | 首版使用两类关系。`dy_action_execution` 保存幂等唯一键、执行 ID、动作键和配置版本、目标引用、输入摘要、时间、状态和对外结果。`dy_action_event` 追加受理、成功、拒绝、失败和核对事件，包含执行 ID、租户、主体、规则标识、经分类的原因、每步行数、耗时与请求关联 ID。成功事件与业务数据同事务。未经受理的拒绝写受限的入口审计，存储故障期间仍拒绝执行。 |
-| 数据最小化 | 历史接口按当前租户和权限过滤。目标和输入依据字段的审计策略保留受控引用或摘要。禁止记录凭据、明文敏感参数、完整 SQL 或 JDBC 原始错误。Action 服务禁用带值的 Ontop 查询日志，并配置诊断日志脱敏，涵盖异常及内部调试输出。 |
-
-建议 HTTP 映射如下。Java 接口使用相同的领域状态和错误码。
+HTTP 用服务端配置的 Bearer 摘要查找可信租户、主体和角色。数据库服务角色只应获得读映射、计划写表及登记／审计表所需权限。迁移和映射发布使用独立授权。HTTP 应用默认关闭 Ontop 查询日志和可能包含展开值的诊断输出。审计表存储输入摘要，业务原值只经 JDBC 槽进入映射指定的列。 [安装与启动](08-dynamic-ontology-v1.md#安装与启动)
 
 | 情况 | 领域语义 | HTTP |
 | --- | --- | --- |
-| 成功或已授权的成功重放 | `SUCCEEDED` | `200` |
-| 已受理、提交确认丢失或受理状态待核对 | `ACCEPTED`／`OUTCOME_UNKNOWN`，包含可用的查询标识或同键重试指引 | `202` |
-| 身份无效，权限不足 | `UNAUTHENTICATED`／`FORBIDDEN` | `401`／`403` |
-| 动作版本不可调用、目标在当前范围不可见、历史记录不可见 | `ACTION_UNAVAILABLE`／`TARGET_UNAVAILABLE`／`EXECUTION_UNAVAILABLE` | `404` |
-| 输入结构或类型无效 | `INVALID_INPUT` | `400` |
-| ASK 为假、行版本或数据库唯一性冲突、幂等摘要冲突 | `PRECONDITION_FAILED`／`WRITE_CONFLICT`／`IDEMPOTENCY_CONFLICT` | `409` |
-| 绑定歧义、映射或 SQL 执行故障、行数违反契约 | `BINDING_ERROR`／`EXECUTION_FAILED`，已确认未提交 | `500` |
-| 服务或主库不可用且可确认未开始业务事务 | `UNAVAILABLE` | `503` |
+| 成功或重放已有收据 | `SUCCEEDED` | `200` |
+| 提交结果待确认 | `OUTCOME_UNKNOWN` | `202` |
+| 身份无效或权限不足 | `UNAUTHENTICATED`／`FORBIDDEN` | `401`／`403` |
+| 动作、目标或执行记录不可用 | `ACTION_UNAVAILABLE`／`TARGET_UNAVAILABLE`／`EXECUTION_UNAVAILABLE` | `404` |
+| 请求结构、绑定输入无效 | `INVALID_INPUT` | `400` |
+| ASK 为假、写入或幂等冲突 | `PRECONDITION_FAILED`／`WRITE_CONFLICT`／`IDEMPOTENCY_CONFLICT` | `409` |
+| 绑定结果歧义、查询、SQL 或审计执行异常 | `BINDING_ERROR`／`EXECUTION_FAILED` | `500` |

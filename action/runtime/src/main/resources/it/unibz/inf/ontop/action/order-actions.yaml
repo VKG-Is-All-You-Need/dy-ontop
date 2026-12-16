@@ -1,0 +1,82 @@
+schemaVersion: 1
+relations:
+  app.orders: { tenantColumn: tenant_id, keyColumn: order_id, versionColumn: row_version }
+  app.order_notes: { tenantColumn: tenant_id, keyColumn: order_id }
+policies:
+  https://example.org/orders/approveOrderPolicy: { roles: [order_approver] }
+  https://example.org/orders/editOrderPolicy: { roles: [order_editor] }
+iriRules:
+  https://example.org/orders/orderIri: "https://example.org/orders/instance/{tenant}/{key}"
+mappings:
+  - actionIri: https://example.org/orders/approveOrder
+    actionVersion: "1.0.0"
+    dataSource: orders
+    dialect: postgresql
+    bindings:
+      inputs: [target, tenant]
+      outputs: { orderId: orderId, rowVersion: rowVersion }
+      select: |
+        PREFIX ex: <https://example.org/orders/>
+        SELECT ?orderId ?rowVersion WHERE {
+          ?target a ex:Order ; ex:tenant ?tenant ; ex:orderId ?orderId ; ex:rowVersion ?rowVersion .
+        }
+    steps:
+      - id: approve
+        operation: UPDATE
+        sql: |
+          UPDATE app.orders
+             SET status = 'APPROVED', decision_note = ?, row_version = row_version + 1
+           WHERE tenant_id = ? AND order_id = ? AND row_version = ? AND status = 'PENDING'
+        parameters:
+          - { parameter: note, jdbcType: VARCHAR, onAbsent: setNull }
+          - { parameter: tenant, jdbcType: VARCHAR }
+          - { parameter: orderId, jdbcType: BIGINT }
+          - { parameter: rowVersion, jdbcType: BIGINT }
+        expectedRows: { min: 1, max: 1 }
+
+  - actionIri: https://example.org/orders/createOrder
+    actionVersion: "1.0.0"
+    dataSource: orders
+    dialect: postgresql
+    steps:
+      - id: create
+        operation: INSERT
+        sql: |
+          INSERT INTO app.orders (tenant_id, order_id, row_version, status, decision_note)
+          VALUES (?, ?, 0, 'PENDING', ?)
+        parameters:
+          - { parameter: tenant, jdbcType: VARCHAR }
+          - { parameter: orderId, jdbcType: BIGINT }
+          - { parameter: note, jdbcType: VARCHAR, onAbsent: setNull }
+        expectedRows: { min: 1, max: 1 }
+      - id: describeCreation
+        operation: INSERT
+        sql: INSERT INTO app.order_notes (tenant_id, order_id, label) VALUES (?, ?, 'created')
+        parameters:
+          - { parameter: tenant, jdbcType: VARCHAR }
+          - { parameter: orderId, jdbcType: BIGINT }
+        expectedRows: { min: 1, max: 1 }
+
+  - actionIri: https://example.org/orders/deleteOrder
+    actionVersion: "1.0.0"
+    dataSource: orders
+    dialect: postgresql
+    bindings:
+      inputs: [target, tenant]
+      outputs: { orderId: orderId, rowVersion: rowVersion }
+      select: |
+        PREFIX ex: <https://example.org/orders/>
+        SELECT ?orderId ?rowVersion WHERE {
+          ?target a ex:Order ; ex:tenant ?tenant ; ex:orderId ?orderId ; ex:rowVersion ?rowVersion .
+        }
+    steps:
+      - id: delete
+        operation: DELETE
+        sql: |
+          DELETE FROM app.orders
+           WHERE tenant_id = ? AND order_id = ? AND row_version = ? AND status = 'PENDING'
+        parameters:
+          - { parameter: tenant, jdbcType: VARCHAR }
+          - { parameter: orderId, jdbcType: BIGINT }
+          - { parameter: rowVersion, jdbcType: BIGINT }
+        expectedRows: { min: 1, max: 1 }

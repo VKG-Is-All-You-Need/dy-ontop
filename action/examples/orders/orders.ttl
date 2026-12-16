@@ -1,0 +1,9 @@
+@prefix ex: <https://example.org/orders/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+
+ex:ontology a owl:Ontology .
+ex:Order a owl:Class .
+ex:tenant a owl:DatatypeProperty .
+ex:orderId a owl:DatatypeProperty .
+ex:rowVersion a owl:DatatypeProperty .
+ex:status a owl:DatatypeProperty .

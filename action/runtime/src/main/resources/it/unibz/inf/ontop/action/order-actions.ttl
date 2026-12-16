@@ -1,0 +1,52 @@
+@prefix dy: <https://example.org/dy-ontop/action#> .
+@prefix ex: <https://example.org/orders/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:approveOrderV1 a dy:Action ;
+    dy:actionIri ex:approveOrder ;
+    dy:version "1.0.0" ;
+    dy:target ex:existingOrder ;
+    dy:policy ex:approveOrderPolicy ;
+    dy:parameter ex:note, ex:orderIdResult, ex:orderVersionResult ;
+    dy:preconditions ( ex:pendingOrder ) .
+
+ex:createOrderV1 a dy:Action ;
+    dy:actionIri ex:createOrder ;
+    dy:version "1.0.0" ;
+    dy:target [
+        dy:class ex:Order ; dy:mode dy:Create ;
+        dy:iriRule ex:orderIri ; dy:keyParameter "orderId"
+    ] ;
+    dy:policy ex:editOrderPolicy ;
+    dy:parameter [
+        dy:name "orderId" ; dy:source dy:Input ;
+        dy:datatype xsd:integer ; dy:required true ; dy:minInclusive 1
+    ], ex:note ;
+    dy:preconditions () .
+
+ex:deleteOrderV1 a dy:Action ;
+    dy:actionIri ex:deleteOrder ;
+    dy:version "1.0.0" ;
+    dy:target ex:existingOrder ;
+    dy:policy ex:editOrderPolicy ;
+    dy:parameter ex:orderIdResult, ex:orderVersionResult ;
+    dy:preconditions ( ex:pendingOrder ) .
+
+ex:existingOrder
+    dy:class ex:Order ; dy:mode dy:Existing ;
+    dy:tenantPredicate ex:tenant ; dy:keyPredicate ex:orderId ; dy:keyParameter "orderId" ;
+    dy:versionPredicate ex:rowVersion ; dy:versionParameter "rowVersion" .
+
+ex:note
+    dy:name "note" ; dy:source dy:Input ;
+    dy:datatype xsd:string ; dy:required false ; dy:maxLength 500 .
+
+ex:orderIdResult dy:name "orderId" ; dy:source dy:Derived ; dy:datatype xsd:integer ; dy:required true .
+ex:orderVersionResult dy:name "rowVersion" ; dy:source dy:Derived ; dy:datatype xsd:integer ; dy:required true .
+
+ex:pendingOrder dy:name "pending" ; dy:uses "target", "tenant" ; dy:ask """
+PREFIX ex: <https://example.org/orders/>
+ASK {
+    ?target a ex:Order ; ex:tenant ?tenant ; ex:status "PENDING" .
+}
+""" .

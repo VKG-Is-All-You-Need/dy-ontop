@@ -31,7 +31,7 @@ flowchart TD
     engine --> pg
 ```
 
-应用内先提供 Java `ActionService`，随后提供独立 Spring Boot Action HTTP 应用。现有 `ontop endpoint` 继续服务 SPARQL。HTTP 和 Java 入口共用授权、事务与审计逻辑。HTTP 请求里只有 Action IRI、版本、目标 IRI、输入和幂等键，配置由部署方加载。
+v1 提供 Java `ActionService` 和可独立启动的 JDK HTTP 应用。现有 `ontop endpoint` 继续服务 SPARQL。HTTP 和 Java 入口共用授权、事务与审计逻辑。HTTP 请求里只有 Action IRI、版本、目标 IRI、输入和幂等键，配置由部署方加载。
 
 ## 直接复用的模块和接口
 
@@ -40,31 +40,29 @@ flowchart TD
 | `ontop-model`、`ontop-obda-core`、`ontop-ontology-owlapi` | 对齐 RDF 类型、业务类 IRI 和本体中声明的签名。SELECT/ASK 的推理以现有 `OBDASpecification` 为准。Action 目录单独装载一次，以封闭模式校验动作契约。 | [规格接口](../../core/obda/src/main/java/it/unibz/inf/ontop/spec/OBDASpecification.java) · [OWL 2 QL 翻译](../../ontology/owlapi/src/main/java/it/unibz/inf/ontop/spec/ontology/owlapi/OWLAPITranslatorOWL2QL.java) |
 | `ontop-mapping-native`、`ontop-mapping-r2rml`、`ontop-mapping-sql-all`、`ontop-system-sql-owlapi` | 用 `OntopSQLOWLAPIConfiguration` 复用读取配置、映射加载和规格构建。映射负责读取目标 IRI、主键、租户、版本和业务状态。 | [配置接口](../../engine/system/sql/owlapi/src/main/java/it/unibz/inf/ontop/injection/OntopSQLOWLAPIConfiguration.java) · [规格加载](../../engine/system/sql/owlapi/src/main/java/it/unibz/inf/ontop/injection/impl/OntopSQLOWLAPIConfigurationImpl.java#L40) |
 | `ontop-kg-query`、`ontop-reformulation-core`、`ontop-reformulation-sql`、`ontop-optimization`、`ontop-rdb` | 构建 `RDF4JQueryFactory` 的 SELECT/ASK 查询，复用本体重写、展开、优化、数据库元数据和方言生成。SQL 写模板独立按 PostgreSQL 子集验证。 | [查询工厂](../../core/kg-query/src/main/java/it/unibz/inf/ontop/query/RDF4JQueryFactory.java) · [QueryReformulator](../../engine/reformulation/core/src/main/java/it/unibz/inf/ontop/answering/reformulation/QueryReformulator.java) · [SQL 方言](../../db/rdb/src/main/resources/it/unibz/inf/ontop/injection/sql-default.properties) |
-| `ontop-system-core`、`ontop-system-sql-core` | 复用 `OntopStatement` 对可执行 IQ 的同步 SELECT/ASK 入口、`SQLQuestStatement` 及结果集类型和 RDF 后处理。由 Action 提供已经开启事务的 JDBC 连接。 | [OntopStatement](../../engine/system/core/src/main/java/it/unibz/inf/ontop/answering/connection/OntopStatement.java) · [同步 SELECT 入口](../../engine/system/core/src/main/java/it/unibz/inf/ontop/answering/connection/impl/QuestStatement.java#L136) · [SQL 实现](../../engine/system/sql/core/src/main/java/it/unibz/inf/ontop/answering/connection/impl/SQLQuestStatement.java#L164) |
+| `ontop-system-core`、`ontop-system-sql-core` | 复用 `TransactionalQueryExecutor`、`SQLQuestStatement` 及结果类型和 RDF 后处理。由 Action 提供已经开启事务的 JDBC 连接。 | [同连接查询入口](../../engine/system/sql/core/src/main/java/it/unibz/inf/ontop/answering/connection/TransactionalQueryExecutor.java) · [SQL 实现](../../engine/system/sql/core/src/main/java/it/unibz/inf/ontop/answering/connection/impl/SQLQuestStatement.java#L164) |
 | `ontop-rdf4j`、`ontop-owlapi`、`ontop-cli` | 继续提供原有查询 SDK 和命令。Action 测试用这些正常读入口验证提交产生的图谱变化与回滚前后一致性。 | [RDF4J Repository](../../binding/rdf4j/src/main/java/it/unibz/inf/ontop/rdf4j/repository/OntopRepository.java) · [OWLAPI](../../binding/owlapi/pom.xml) · [CLI](../../client/cli/pom.xml) |
 
 ## Action Maven 模块
 
-沿用 `it.unibz.inf.ontop` groupId 与 reactor 版本。根 POM 的可选 `dy-ontop` profile 当前直接纳入 `action/runtime`。其余模块落地后可由 `action/pom.xml` 聚合。依赖由 Action 指向 Ontop 查询模块。 [订单审批实现](07-order-approval.md)
+沿用 `it.unibz.inf.ontop` groupId 与 reactor 版本。根 POM 的可选 `dy-ontop` profile 纳入 `action/runtime` 和 `action/http`。v1 将模型和配置编译器放在运行时模块。依赖由 Action 指向 Ontop 查询模块。 [根 POM](../../pom.xml)
 
 | 路径与 artifactId | 职责 | 直接依赖方向 |
 | --- | --- | --- |
-| `action/model` · `dy-ontop-action-model` | `ActionDefinition`、目标和参数契约、请求与结果、稳定错误码、用例接口。用 Java 11 的不可变类型表示，并保留 RDF 术语语义。 | RDF value API。 |
-| `action/mapping` · `dy-ontop-action-mapping` | RDF/Turtle 读取、封闭模式校验、版本化 YAML 解析、SPARQL/SQL 模板与 JDBC 参数槽编译，输出不可变计划。 | `action/model`、RDF4J Rio/SPARQL parser、Jackson YAML、JSqlParser。第三方版本沿用根 POM 管理，缺少的版本集中管理。 |
-| `action/runtime` · `dy-ontop-action-runtime` | 已实现订单审批的固定模板、SPARQL 适配、事务协调、角色与租户校验、幂等和成功审计存储。通用动作注册和策略配置随其他 Action 模块接入。 | `ontop-kg-query`、`ontop-reformulation-core` 和 `ontop-system-sql-core` 等。部署方提供 PostgreSQL `DataSource`。 |
-| `action/http` · `dy-ontop-action-http` | 可选的 Spring Boot 应用。HTTP DTO 和错误映射、认证适配、只读历史 API、运维就绪检查。 | `action/runtime`、`action/model`、Spring Boot。 |
+| `action/runtime` · `dy-ontop-action-runtime` | Turtle 和 YAML 发布校验、不可变动作目录、类型化绑定、同连接查询、事务协调、权限、幂等、审计和历史。保留原订单审批 Java 入口。 | `ontop-kg-query`、`ontop-reformulation-core`、`ontop-system-sql-core`、RDF4J Rio 和 Jackson YAML 等。部署方提供 PostgreSQL `DataSource`。 |
+| `action/http` · `dy-ontop-action-http` | JDK HTTP 服务、Bearer 身份映射、JSON API、OWL／OBDA 配置装配、数据库启动校验和写连接池。Spring Boot Maven 插件负责打包可执行 JAR。 | `action/runtime`、`ontop-system-sql-owlapi`、HikariCP 和 PostgreSQL JDBC 等。 |
 
-## 拟修改的现有模块
+## 现有模块的接入点
 
-| 修改位置 | 拟增内容及边界 |
+| 位置 | 内容及边界 |
 | --- | --- |
 | 根 `pom.xml` | 已增加 `dy-ontop` profile，需显式启用才将 Action 纳入 reactor。 |
 | `engine/system/sql/core` | 已增加 `TransactionalQueryExecutor` 及 Guice 绑定。它接受调用方持有的 JDBC `Connection`、`QueryReformulator` 和查询上下文。SELECT/ASK 复用现有 statement、类型工厂和结果转换。连接失效时由调用方终止事务。 |
-| 现有测试与 CI 接线 | 增加一个 Action 构建及 PostgreSQL 集成测试任务，保留现有测试入口。首先在新模块内复用 H2/PG fixture 模式。只在确需共用资源时调整测试模块。 |
+| Action CI | 独立运行 JDK 11／17 的 PostgreSQL 实库测试和 Action 构建，保留现有 CI 任务。 |
 
 `TransactionalQueryExecutor` 用调用方连接创建 `TYPE_FORWARD_ONLY`／`CONCUR_READ_ONLY` 的 JDBC statement，并给 `SQLQuestStatement` 注入只执行 `Statement.close()` 的 finalizer。它用本次查询的 `QueryContext`、`QueryLogger` 调用 `reformulateIntoNativeQuery(..., false)`，同步执行可执行 IQ。SELECT 返回有限数量的 RDF 绑定行，ASK 返回布尔值。结果集和 statement 都在返回前关闭，调用方负责处理事务最终状态。 [实现](../../engine/system/sql/core/src/main/java/it/unibz/inf/ontop/answering/connection/TransactionalQueryExecutor.java) · [事务边界](06-action-transaction-boundary.md)
 
-独立 `ActionConfiguration` 负责装配目录、策略、迁移版本、限额和写池，采用与 Ontop 一致的构造注入方式。查询配置通过 `OntopSQLOWLAPIConfiguration` 创建 Guice injector，发布包只构建一次 query reformulator。写池使用单独的 JDBC 凭据与生命周期，允许复用 HikariCP 库。读侧元数据装载可用只读凭据，Action 内的实际查询和写入共用主库写连接。写身份只拥有计划需要的读权限和指定关系的 DML 权限。配置使用同一已注册数据源、数据库和 schema 版本，启动时校验驱动、主库角色及版本。Action 查询依赖本库事务内可见的关系和受审核的读映射。数据源别名来自部署配置，调用方无权指定连接。
+HTTP 入口装配目录、策略和 HikariCP 写池。它用 `OntopSQLOWLAPIConfiguration` 创建 Guice injector，并在进程启动时构建 query reformulator。加载时校验目标本体签名、主库状态、审计表以及主目标表的租户、键和版本列。Action 的 SELECT、ASK 和 DML 共用该写池提供的主库连接。普通 Ontop 服务可以独立配置只读连接和凭据。数据源别名由部署方指定。 [HTTP 配置与部署](08-dynamic-ontology-v1.md#安装与启动)
 
 ## 发布与向后兼容
 

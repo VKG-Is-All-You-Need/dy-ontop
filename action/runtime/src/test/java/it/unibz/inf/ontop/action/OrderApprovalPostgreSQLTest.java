@@ -90,7 +90,7 @@ public class OrderApprovalPostgreSQLTest {
     public void tearDown() throws SQLException {
         if (ownsSchemas) {
             try (Connection connection = dataSource.getConnection(); var statement = connection.createStatement()) {
-                statement.execute("DROP TABLE dy_action.success_audit, dy_action.execution, app.orders;"
+                statement.execute("DROP TABLE dy_action.success_audit, dy_action.execution, dy_action.attempt, app.orders;"
                         + "DROP SCHEMA dy_action, app");
             }
         }
@@ -272,6 +272,25 @@ public class OrderApprovalPostgreSQLTest {
         assertCounts(1, 1);
     }
 
+    @Test
+    public void retriesWhenTheConnectionClosesBeforeCommitReachesPostgres() throws Exception {
+        var actionWithTransportFailure = new OrderApprovalAction(intercept(new JdbcProbe() {
+            @Override
+            public void beforeCommit(Connection connection) throws SQLException {
+                connection.close();
+            }
+        }), ontology, TEST_DIGEST_KEY);
+        assertEquals(OUTCOME_UNKNOWN, assertThrows(ActionExecutionException.class,
+                () -> actionWithTransportFailure.approve(APPROVER, ORDER, "lost-before-commit", null)).getCode());
+        assertOrder("north", "PENDING", 7, null);
+        assertCounts(0, 0);
+
+        OrderApprovalResult retry = action.approve(APPROVER, ORDER, "lost-before-commit", null);
+        assertEquals(8, retry.getRowVersion());
+        assertOrder("north", "APPROVED", 8, null);
+        assertCounts(1, 1);
+    }
+
     private PGSimpleDataSource configure(PGSimpleDataSource source) {
         source.setURL(jdbcUrl);
         source.setUser(jdbcUser);
@@ -289,6 +308,9 @@ public class OrderApprovalPostgreSQLTest {
                         new Class<?>[]{Connection.class}, (proxy, method, args) -> {
                             if (method.getName().equals("prepareStatement")) {
                                 probe.beforePrepare((String) args[0]);
+                            }
+                            if (method.getName().equals("commit")) {
+                                probe.beforeCommit(physical);
                             }
                             Object result;
                             try {
@@ -343,6 +365,9 @@ public class OrderApprovalPostgreSQLTest {
 
     private interface JdbcProbe {
         default void beforePrepare(String sql) throws SQLException {
+        }
+
+        default void beforeCommit(Connection connection) throws SQLException {
         }
 
         default void afterCommit() throws SQLException {

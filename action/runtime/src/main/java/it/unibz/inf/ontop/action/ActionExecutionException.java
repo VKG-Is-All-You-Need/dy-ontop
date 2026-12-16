@@ -4,6 +4,8 @@ public final class ActionExecutionException extends Exception {
     public enum Code {
         INVALID_INPUT,
         FORBIDDEN,
+        ACTION_UNAVAILABLE,
+        EXECUTION_UNAVAILABLE,
         TARGET_UNAVAILABLE,
         BINDING_ERROR,
         PRECONDITION_FAILED,

@@ -1062,6 +1062,11 @@
                 <artifactId>jackson-dataformat-cbor</artifactId>
                 <version>${jackson.version}</version>
             </dependency>
+            <dependency>
+                <groupId>com.fasterxml.jackson.dataformat</groupId>
+                <artifactId>jackson-dataformat-yaml</artifactId>
+                <version>${jackson.version}</version>
+            </dependency>
 
             <!-- Gson -->
             <dependency>
@@ -1541,6 +1546,7 @@
             <id>dy-ontop</id>
             <modules>
                 <module>action/runtime</module>
+                <module>action/http</module>
             </modules>
         </profile>
         <!-- NOTE: profiles declared later take precedence in case of property/setting clashes,

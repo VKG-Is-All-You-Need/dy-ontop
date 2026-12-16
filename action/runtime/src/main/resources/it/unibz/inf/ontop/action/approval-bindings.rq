@@ -1,7 +1,0 @@
-PREFIX ex: <https://example.org/orders/>
-SELECT ?orderId ?rowVersion WHERE {
-    ?target a ex:Order ;
-        ex:tenant ?tenant ;
-        ex:orderId ?orderId ;
-        ex:rowVersion ?rowVersion .
-}

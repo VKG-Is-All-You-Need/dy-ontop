@@ -1,0 +1,59 @@
+name: Dy-Ontop Action tests
+
+on:
+  push:
+    paths:
+      - 'action/**'
+      - 'core/kg-query/**'
+      - 'db/rdb/**'
+      - 'engine/**'
+      - 'mapping/**'
+      - 'pom.xml'
+      - '.github/workflows/dy-ontop.yml'
+  pull_request:
+    paths:
+      - 'action/**'
+      - 'core/kg-query/**'
+      - 'db/rdb/**'
+      - 'engine/**'
+      - 'mapping/**'
+      - 'pom.xml'
+      - '.github/workflows/dy-ontop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  action-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        java: [11, 17]
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_DB: dy_ontop_test
+          POSTGRES_PASSWORD: test-password
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dy_ontop_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Verify Action runtime, same-connection queries and HTTP
+        run: >-
+          ./mvnw -B -ntp -Pdy-ontop -pl action/http -am
+          -Dtest=ActionRegistryTest,DynamicActionPostgreSQLTest,OrderApprovalPostgreSQLTest,TransactionalQueryPostgreSQLTest,ActionHttpPostgreSQLTest
+          -Dsurefire.failIfNoSpecifiedTests=false
+          -Dontop.test.postgresql.url=jdbc:postgresql://127.0.0.1:5432/dy_ontop_test
+          -Dontop.test.postgresql.password=test-password verify

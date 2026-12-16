@@ -15,14 +15,16 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 
 ## 开发规范
 
-- 从经核实的 `version5` 基线建立独立开发分支。将设计、实现和测试按任务范围提交，保留上游可合并性。源码分析和架构设计阶段的交付位于 `docs/dy-ontop/` 及本指南。
+- 从经核实的 `version5` 基线或基于它的已交付里程碑建立独立开发分支。将设计、实现和测试按任务范围提交，保留上游可合并性。源码分析和架构交付位于 `docs/dy-ontop/` 及本指南。
 - 使用 Maven Wrapper，保持根 POM 的 Java 11 源码及目标级别，并兼顾 CI 的 JDK 11 和 17。第三方版本沿用 reactor 版本管理，新增模块应声明实际直接依赖。
 - 沿用相关模块的命名、Guice 构造注入和资源管理惯例。优先用小范围增量接口复用查询代码。保持异常分类、失败原子性和正常入口的兼容性。
 - 修改 Action 契约时同步处理版本、配置校验、兼容行为和文档示例。保存经过删减的业务案例和本地合成测试数据。日志、测试输出和仓库文件遵循凭据和敏感业务值的脱敏要求。
+- `action/runtime` 负责发布计划、执行和治理，`action/http` 负责部署和传输。两者通过可选 `dy-ontop` profile 构建。发布目录和写映射参见[动态本体 v1](docs/dy-ontop/08-dynamic-ontology-v1.md)。
 
 ## 测试要求
 
 - 运行覆盖改动的 reactor 测试，例如 `./mvnw -B -pl <module> -am test`。跨查询、映射或发布边界的改动追加 RDF4J、OWLAPI、CLI/Endpoint 和 SPARQL/R2RML 合规回归，参见[测试方案](docs/dy-ontop/05-roadmap-and-testing.md)。
 - 对 Action 关键路径覆盖参数和 RDF 类型、未绑定或多行结果、ASK 拒绝、SQL 行数、前置权限、幂等和审计。用真实 PostgreSQL 验证同连接、提交、回滚、并发和未知提交结果。H2 用于轻量功能验证。
+- 跨 Action 运行时和 HTTP 的修改运行[动态本体验收命令](docs/dy-ontop/05-roadmap-and-testing.md#动态本体验收)。实库测试使用可以独立创建和清理 fixture 的空测试库。
 - 端到端写回测试通过正常 Action 入口执行，随后通过原有 SPARQL 入口验证可见效果。保留 Action 未启用时的向后兼容检查。
 - 汇报实际测试命令、结果和仍待验证的环境或行为。文档改动检查相对链接、Mermaid 图及示例的一致性。
