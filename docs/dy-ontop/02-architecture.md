@@ -59,10 +59,10 @@ flowchart TD
 | 修改位置 | 拟增内容及边界 |
 | --- | --- |
 | 根 `pom.xml` | 增加 `dy-ontop` profile 及必要的公共依赖版本管理。现有默认 reactor 和发布流程继续按原配置构建。 |
-| `engine/system/sql/core` | 增加窄接口 `TransactionalQueryStatementFactory` 及 Guice 绑定，参数为调用方持有的 JDBC `Connection` 和 `QueryReformulator`。复用现有 SQL statement、类型工厂和结果转换。工厂只创建查询语句，关闭时只关语句。对坏连接直接报错。保持现有 `JDBCConnector`、pool selection、`SQLConnection` 和 PostgreSQL initializer 的查询行为。 |
+| `engine/system/sql/core` | 已增加 `TransactionalQueryExecutor` 及 Guice 绑定。它接受调用方持有的 JDBC `Connection`、`QueryReformulator` 和查询上下文。SELECT/ASK 复用现有 statement、类型工厂和结果转换。连接失效时由调用方终止事务。 |
 | 现有测试与 CI 接线 | 增加一个 Action 构建及 PostgreSQL 集成测试任务，保留现有测试入口。首先在新模块内复用 H2/PG fixture 模式。只在确需共用资源时调整测试模块。 |
 
-`TransactionalQueryStatementFactory` 对已有 SQL 模块是增量接口。实现用调用方连接创建 `TYPE_FORWARD_ONLY`／`CONCUR_READ_ONLY` 的 JDBC statement，并给 `SQLQuestStatement` 注入只执行 `Statement.close()` 的 finalizer。Action 侧用每次查询的 `QueryContext`、`QueryLogger` 调用 `reformulateIntoNativeQuery(..., false)`，同步调用可执行 IQ 的 SELECT/ASK 入口，并在事务结束前关闭结果集。这样保留 RDF 重建语义，避开 Repository 重新借连接、旧 SELECT/ASK 工作线程的中断行为，以及 PostgreSQL 查询终结器的隐式提交。 [同步 IQ 执行](../../engine/system/core/src/main/java/it/unibz/inf/ontop/answering/connection/OntopStatement.java) · [SQLQuestStatement](../../engine/system/sql/core/src/main/java/it/unibz/inf/ontop/answering/connection/impl/SQLQuestStatement.java#L146) · [PostgreSQL 终结器](../../engine/system/sql/core/src/main/java/it/unibz/inf/ontop/answering/connection/impl/PostgresJDBCStatementInitializer.java#L28)
+`TransactionalQueryExecutor` 用调用方连接创建 `TYPE_FORWARD_ONLY`／`CONCUR_READ_ONLY` 的 JDBC statement，并给 `SQLQuestStatement` 注入只执行 `Statement.close()` 的 finalizer。它用本次查询的 `QueryContext`、`QueryLogger` 调用 `reformulateIntoNativeQuery(..., false)`，同步执行可执行 IQ。SELECT 返回有限数量的 RDF 绑定行，ASK 返回布尔值。结果集和 statement 都在返回前关闭，调用方负责处理事务最终状态。 [实现](../../engine/system/sql/core/src/main/java/it/unibz/inf/ontop/answering/connection/TransactionalQueryExecutor.java) · [事务边界](06-action-transaction-boundary.md)
 
 独立 `ActionConfiguration` 负责装配目录、策略、迁移版本、限额和写池，采用与 Ontop 一致的构造注入方式。查询配置通过 `OntopSQLOWLAPIConfiguration` 创建 Guice injector，发布包只构建一次 query reformulator。写池使用单独的 JDBC 凭据与生命周期，允许复用 HikariCP 库。读侧元数据装载可用只读凭据，Action 内的实际查询和写入共用主库写连接。写身份只拥有计划需要的读权限和指定关系的 DML 权限。配置使用同一已注册数据源、数据库和 schema 版本，启动时校验驱动、主库角色及版本。Action 查询依赖本库事务内可见的关系和受审核的读映射。数据源别名来自部署配置，调用方无权指定连接。
 

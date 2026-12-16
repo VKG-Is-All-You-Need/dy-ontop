@@ -1,6 +1,6 @@
 # 分阶段实施与测试
 
-以下为设计通过后实施的建议顺序。Action 的模块名、接口、测试与迁移均为计划项。本阶段的实际验证见[源码基线检查](#源码基线检查)。
+以下为分阶段实施顺序。源码基线和后续同连接查询入口的验证分别记录在[源码基线检查](#源码基线检查)和[事务边界](06-action-transaction-boundary.md)。
 
 ## 阶段与验收标准
 
@@ -44,7 +44,7 @@ Action 的 CI 先用可选 `dy-ontop` profile 跑模块单测。实库验收将�
 
 ## 源码基线检查
 
-在基线代码上用 JDK 11 和仓库 Maven Wrapper 运行了两组针对性测试。`NativeMappingParserTest` 通过 21 项，`RDF4JBindingsTest` 通过 6 项。验证程序还从文档读取订单示例，通过 RDF4J 和 Ontop 执行 SELECT/ASK，用 JSqlParser 核对 DML 参数槽，并用 H2 检查示例 SQL 的行数、回滚、提交后的可见性和旧版本保护。Action 事务协调器、PostgreSQL 集成和完整回归列入后续阶段的验收。
+在基线代码上用 JDK 11 和仓库 Maven Wrapper 运行了两组针对性测试。`NativeMappingParserTest` 通过 21 项，`RDF4JBindingsTest` 通过 6 项。验证程序还从文档读取订单示例，通过 RDF4J 和 Ontop 执行 SELECT/ASK，用 JSqlParser 核对 DML 参数槽，并用 H2 检查示例 SQL 的行数、回滚、提交后的可见性和旧版本保护。Action 事务协调器及其完整端到端回归列入后续阶段的验收。
 
 ```sh
 ./mvnw -B -ntp -pl binding/rdf4j,mapping/sql/all -am \

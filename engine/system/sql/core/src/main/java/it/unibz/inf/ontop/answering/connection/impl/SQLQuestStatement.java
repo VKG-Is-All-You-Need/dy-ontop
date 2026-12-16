@@ -171,7 +171,7 @@ public class SQLQuestStatement extends QuestStatement {
                 queryLogger.declareResultSetUnblockedAndSerialize();
                 return new SQLBooleanResultSet(set, queryLogger, this::close);
             } catch (SQLException e) {
-                throw new OntopQueryEvaluationException(e.getMessage());
+                throw new OntopQueryEvaluationException(e.getMessage(), e);
             }
         } catch (EmptyQueryException e) {
             queryLogger.declareResultSetUnblockedAndSerialize();
