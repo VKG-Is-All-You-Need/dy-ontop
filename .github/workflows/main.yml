@@ -49,6 +49,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -60,7 +61,7 @@ jobs:
           path: ~/.m2/repository
           key: cache-global-${{ runner.os }}-java-${{ matrix.jdk }}-${{ hashFiles('**/pom.xml') }}
 
-      - if: steps.cache.outputs.cache-hit != 'true'
+      - if: steps.cache-global-dependencies.outputs.cache-hit != 'true'
         name: Install dependencies
         run: ./mvnw dependency:go-offline
 
@@ -71,6 +72,7 @@ jobs:
 
     strategy:
       # The java versions the job will run on
+      fail-fast: false
       matrix:
         jdk: [ 11, 17 ]
 
@@ -83,6 +85,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
 
@@ -117,6 +120,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -154,6 +158,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -250,6 +255,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -282,6 +288,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -318,6 +325,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -351,6 +359,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -384,6 +393,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -421,6 +431,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -454,6 +465,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -490,6 +502,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -527,6 +540,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -563,6 +577,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -599,6 +614,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -635,6 +651,7 @@ jobs:
         with:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
+      - uses: ./.github/actions/setup-maven-wrapper
 
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
@@ -671,6 +688,7 @@ jobs:
           distribution: 'corretto'
           java-version: ${{ matrix.jdk }}
           cache: maven
+      - uses: ./.github/actions/setup-maven-wrapper
       - name: Set maven opts
         run: set MAVEN_OPTS="-Xms6000m -Xmx8000m"
       - name: Cache Maven dependencies

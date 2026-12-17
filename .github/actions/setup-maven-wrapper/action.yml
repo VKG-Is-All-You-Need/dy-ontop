@@ -1,0 +1,33 @@
+name: Set up Maven Wrapper
+description: Cache and initialize the Maven distribution pinned by the repository
+
+runs:
+  using: composite
+  steps:
+    - name: Restore Maven Wrapper distribution
+      id: restore-wrapper
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.m2/wrapper/dists
+        key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+    - name: Initialize Maven Wrapper
+      shell: bash
+      run: |
+        for delay in 0 5 15 30; do
+          if (( delay > 0 )); then
+            echo "Maven Wrapper startup failed. Retrying in ${delay}s."
+            sleep "$delay"
+          fi
+          if ./mvnw -B -ntp --version; then
+            exit 0
+          fi
+        done
+        exit 1
+
+    - name: Save Maven Wrapper distribution
+      if: steps.restore-wrapper.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.m2/wrapper/dists
+        key: ${{ steps.restore-wrapper.outputs.cache-primary-key }}
