@@ -1,0 +1,67 @@
+name: Publish Studio preview
+
+on:
+  push:
+    branches:
+      - 'dy-ontop/release/dyontop-studio-v*'
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the tested Studio archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME##*/}"
+          if [[ ! "$tag" =~ ^dyontop-studio-v[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$ ]]; then
+            echo 'The release branch must name a Studio preview tag.' >&2
+            exit 1
+          fi
+          commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)"
+          run="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+            -f head_sha="$commit" -f event=push -f status=completed \
+            --jq '[.workflow_runs[] | select(.path == ".github/workflows/dy-ontop.yml" and .conclusion == "success")][0].id // empty')"
+          if [[ -z "$run" ]]; then
+            echo "No successful Dy-Ontop test run for $commit." >&2
+            exit 1
+          fi
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name dyontop-cli --dir release
+          cd release
+          packages=(dyontop-*.zip)
+          if [[ ${#packages[@]} != 1 || ! -f "${packages[0]}" ]]; then
+            echo 'Expected exactly one CLI ZIP in the tested artifact.' >&2
+            exit 1
+          fi
+          mv -- "${packages[0]}" "$tag.zip"
+          sha256sum "$tag.zip" > "$tag.zip.sha256"
+
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --prerelease --verify-tag \
+              --title "Dy-Ontop Studio ${tag#dyontop-studio-v}" --generate-notes
+          fi
+          release="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isPrerelease,assets)"
+          if [[ "$(jq -r .isPrerelease <<< "$release")" != true ]]; then
+            echo "The existing release $tag is not marked as a preview." >&2
+            exit 1
+          fi
+          uploads=()
+          for file in "$tag.zip" "$tag.zip.sha256"; do
+            if jq -e --arg file "$file" '.assets | any(.name == $file)' <<< "$release" >/dev/null; then
+              mkdir -p previous
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir previous
+              cmp -- "$file" "previous/$file"
+            else
+              uploads+=("$file")
+            fi
+          done
+          if (( ${#uploads[@]} )); then
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "${uploads[@]}"
+          fi
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
