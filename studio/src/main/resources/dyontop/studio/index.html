@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Dy-Ontop Studio</title>
+  <link rel="stylesheet" href="studio.css">
+  <script type="module" src="studio.js"></script>
+</head>
+<body>
+  <header class="topbar frame">
+    <a href="#workspace" class="brand" aria-label="Dy-Ontop Studio">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Dy-Ontop <strong>Studio</strong></span>
+    </a>
+    <nav class="top-nav" aria-label="Studio">
+      <a aria-current="page" href="#workspace" data-i18n="workspace">Workspace</a>
+      <button class="text-button" type="button" id="history-open" data-i18n="history">Run history</button>
+    </nav>
+    <div class="top-tools">
+      <span class="engine-state" id="engine-state" role="status"><i></i><span id="engine-status">Connecting</span></span>
+      <button class="button quiet locale" type="button" id="locale" aria-label="切换语言">中文</button>
+      <button class="button export" type="button" id="export" data-i18n="export">Export ZIP</button>
+    </div>
+  </header>
+
+  <main class="frame" id="workspace">
+    <section class="workspace-hero" aria-labelledby="workspace-name">
+      <div>
+        <div class="scope"><span class="scope-dot"></span><span id="workspace-kind" data-i18n="sample">Order sample</span></div>
+        <h1 id="workspace-name" data-i18n="title">Ontology workspace</h1>
+        <p data-i18n="lead">Edit your model and test the current draft against a live engine.</p>
+      </div>
+      <div class="model-flow" aria-label="Workspace model and execution paths">
+        <button type="button" class="flow-node" data-open-file="ontology"><span class="flow-icon" aria-hidden="true">◇</span><b data-i18n="ontology">Ontology</b><small data-i18n="class">Object model</small></button>
+        <button type="button" class="flow-node" data-open-file="mapping"><span class="flow-icon" aria-hidden="true">⇄</span><b data-i18n="mapping">Mapping</b><small>RDF → SQL</small></button>
+        <button type="button" class="flow-node last" data-open-file="workflows"><span class="flow-icon" aria-hidden="true">↯</span><b data-i18n="automation">Automation</b><small data-i18n="eventAction">Event → Action</small></button>
+      </div>
+    </section>
+
+    <div class="work-area">
+      <aside class="panel file-panel" aria-labelledby="files-title">
+        <div class="panel-heading file-heading">
+          <h2 id="files-title" data-i18n="files">Project files</h2>
+          <button class="icon-button" type="button" id="import" title="Import configuration files" aria-label="Import configuration files">＋</button>
+          <input type="file" id="file-picker" multiple accept=".ttl,.owl,.obda,.properties,.yaml,.yml,.json,.rq,.sparql" hidden>
+        </div>
+        <div id="file-list" class="file-list"></div>
+        <div class="file-footer"><button class="text-button" type="button" id="restore" data-i18n="restore">Restore sample</button></div>
+      </aside>
+
+      <section class="panel editor-panel" aria-labelledby="active-file">
+        <div class="panel-heading editor-heading">
+          <div class="editor-file"><span id="editor-type" class="file-type">RQ</span><div><h2 id="active-file">orders.rq</h2><p id="file-purpose">SPARQL test query</p></div></div>
+          <div class="editor-tools">
+            <label class="format" id="format-field" hidden><span class="sr-only">Mapping format</span><select id="mapping-format"><option value="obda">Ontop OBDA</option><option value="r2rml">R2RML</option></select></label>
+            <button type="button" class="button quiet small" id="copy-file" data-i18n="copy">Copy</button>
+            <button type="button" class="button quiet small" id="save-file" data-i18n="save">Save file</button>
+          </div>
+        </div>
+        <div id="editor-scroll" class="editor-scroll">
+          <div id="gutter" class="editor-gutter" aria-hidden="true"></div>
+          <div class="editor-input">
+            <pre id="highlight" aria-hidden="true"></pre>
+            <textarea id="source" aria-labelledby="active-file" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+          </div>
+        </div>
+        <div class="editor-footer"><span id="cursor-info">Ln 1, Col 1</span><span id="draft-status" role="status"></span></div>
+      </section>
+
+      <section class="panel runner" aria-labelledby="runner-title">
+        <div class="panel-heading runner-heading"><div><h2 id="runner-title" data-i18n="runner">Run checks</h2><p id="runner-subtitle" data-i18n="runnerLead">Uses the current files in the editor.</p></div><span class="run-emblem" aria-hidden="true">▷</span></div>
+        <div class="runner-body">
+          <div class="toggle-group" role="group" aria-label="Test mode">
+            <button type="button" data-mode="query" aria-pressed="true">SPARQL</button>
+            <button type="button" data-mode="validate" aria-pressed="false" data-i18n="validate">Validate</button>
+            <button type="button" data-mode="action" aria-pressed="false">Action</button>
+          </div>
+          <div id="query-options" class="mode-options">
+            <label for="jdbc-url" data-i18n="connection">JDBC URL</label>
+            <input id="jdbc-url" type="text" placeholder="jdbc:duckdb:" spellcheck="false" autocomplete="off">
+            <div class="preset-row"><button class="button quiet small" type="button" data-query="select" data-i18n="listOrders">List orders</button><button class="button quiet small" type="button" data-query="ask" data-i18n="pendingOrder">Check order 42</button></div>
+          </div>
+          <div id="validation-options" class="mode-options" hidden>
+            <p data-i18n="validateLead">Check ontology terms, read and write mappings, workflow references and JDBC metadata.</p>
+          </div>
+          <div id="action-options" class="mode-options" hidden>
+            <p id="action-address" class="action-address"></p>
+            <div class="action-names">
+              <label><span data-i18n="ontology">Ontology</span><input id="action-ontology" value="orders" spellcheck="false"></label>
+              <label><span>Action</span><input id="action-name" value="approveOrder" spellcheck="false"></label>
+            </div>
+            <label for="action-token" data-i18n="token">Bearer token</label>
+            <input id="action-token" type="password" placeholder="••••••••" autocomplete="off">
+            <label for="action-parameters" data-i18n="parameters">Parameters</label>
+            <textarea rows="2" id="action-parameters" spellcheck="false">{ "order": 42 }</textarea>
+            <button class="button write-button" type="button" id="action-execute" data-i18n="execute">Execute Action…</button>
+          </div>
+          <button class="run-button" type="button" id="run" disabled><span class="run-glyph" aria-hidden="true"></span><b id="run-label">Run SPARQL</b><kbd>Ctrl ↵</kbd></button>
+          <p class="runner-note" id="runner-note" role="status"></p>
+        </div>
+      </section>
+
+      <section class="panel run-output" aria-labelledby="output-title">
+        <div class="panel-heading output-heading">
+          <div><h2 id="output-title" data-i18n="output">Execution console</h2><p id="output-detail" data-i18n="initialOutput">Results and trace events appear here.</p></div>
+          <div class="output-meta"><span class="time" id="run-time"></span><span class="status" id="run-status" role="status">Ready</span></div>
+        </div>
+        <div class="run-panes">
+          <section class="trace-pane"><h3 data-i18n="trace">Live trace</h3><ol id="trace"></ol></section>
+          <section class="result-pane"><div class="result-header"><h3 data-i18n="results">Results</h3><button type="button" class="text-button" id="copy-result" hidden data-i18n="copyJson">Copy JSON</button></div><div id="result"></div></section>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="frame footer"><span>Dy-Ontop Studio</span><a href="https://github.com/VKG-Is-All-You-Need/dy-ontop" rel="noreferrer" data-i18n="sourceCode">Source on GitHub</a></footer>
+
+  <dialog id="history-dialog" aria-labelledby="history-title">
+    <div class="dialog-head"><h2 id="history-title" data-i18n="history">Run history</h2><button class="icon-button" type="button" data-close="history-dialog" aria-label="Close">×</button></div>
+    <div id="history-list"></div>
+  </dialog>
+  <dialog id="write-dialog" aria-labelledby="write-title">
+    <div class="dialog-head"><h2 id="write-title" data-i18n="confirmTitle">Execute against the live service</h2><button class="icon-button" type="button" data-close="write-dialog" aria-label="Close">×</button></div>
+    <p id="write-detail"></p>
+    <div class="dialog-buttons"><button class="button quiet" type="button" data-close="write-dialog" data-i18n="cancel">Cancel</button><button class="button write-button" type="button" id="confirm-execute" data-i18n="confirm">Confirm execution</button></div>
+  </dialog>
+</body>
+</html>

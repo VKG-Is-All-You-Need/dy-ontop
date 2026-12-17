@@ -16,3 +16,4 @@ Dy-Ontop 保留 Ontop 的 OBDA 查询能力。参考 Palantir Foundry Ontology �
 | [动态本体 v1](08-dynamic-ontology-v1.md) | Maven 构建、数据库安装与升级、配置发布、HTTP 与 Java 接入、订单示例 |
 | [可配置的 Agent 和自动化](09-configured-workflows.md) | 外部 YAML、Foundry v2 Action 接口、Agent 审阅和 PostgreSQL 自动化部署 |
 | [Dy-Ontop CLI 与 DuckDB 示例](10-cli-and-duckdb.md) | 发行包、内嵌 DuckDB 订单示例、SPARQL 启动参数和 Action 配置覆盖 |
+| [Dy-Ontop Studio](11-studio.md) | 从编辑本体、映射与工作流到现场校验、SPARQL 和 Action 回执 |

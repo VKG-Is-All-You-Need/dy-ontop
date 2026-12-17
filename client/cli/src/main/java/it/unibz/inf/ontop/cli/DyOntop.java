@@ -18,7 +18,8 @@ public final class DyOntop {
         int status = Ontop.run(cli, args);
         if (status != 0) System.exit(status);
         if (args.length == 0 || (args.length == 1 && args[0].equals("help"))) {
-            System.out.println("\nAction server\n    dyontop action --help    Start the PostgreSQL Action server");
+            System.out.println("\nApps\n    dyontop studio           Open the configuration and testing workspace"
+                    + "\n    dyontop action --help    Start the PostgreSQL Action server");
         }
     }
 

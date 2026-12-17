@@ -11,6 +11,7 @@ on:
       - 'mapping/**'
       - 'build/distribution/**'
       - 'client/cli/**'
+      - 'studio/**'
       - 'pom.xml'
       - '.github/actions/setup-maven-wrapper/**'
       - '.github/workflows/dy-ontop.yml'
@@ -24,6 +25,7 @@ on:
       - 'mapping/**'
       - 'build/distribution/**'
       - 'client/cli/**'
+      - 'studio/**'
       - 'pom.xml'
       - '.github/actions/setup-maven-wrapper/**'
       - '.github/workflows/dy-ontop.yml'
@@ -80,7 +82,7 @@ jobs:
       - uses: ./.github/actions/setup-maven-wrapper
       - name: Build the Dy-Ontop CLI archive
         run: ./mvnw -B -ntp -Pdy-ontop -pl build/distribution -am -DskipTests package
-      - name: Run the packaged DuckDB order demo
+      - name: Run packaged DuckDB and Studio checks
         run: python3 build/distribution/src/test/dyontop_cli_smoke.py build/distribution/target/dyontop-*.zip
       - uses: actions/upload-artifact@v4
         with:

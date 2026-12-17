@@ -55,7 +55,10 @@
 			<excludes>
 				<exclude>com.h2database:h2*</exclude>
 				<exclude>org.duckdb:duckdb_jdbc</exclude>
+				<exclude>org.postgresql:postgresql</exclude>
 				<exclude>*:dy-ontop-action-http:*</exclude>
+				<exclude>*:dy-ontop-studio:*</exclude>
+				<exclude>*:dy-ontop-action-runtime:*</exclude>
 				<exclude>*:ontop-distribution:*</exclude>
 			</excludes>
 		</dependencySet>

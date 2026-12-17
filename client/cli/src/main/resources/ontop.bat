@@ -66,6 +66,8 @@ if /i "%~n0" == "dyontop" (
   if /i "%~1" == "action" goto dyontop_action
   if /i "%~1" == "help" if /i "%~2" == "action" goto dyontop_action
   set "MAIN=it.unibz.inf.ontop.cli.DyOntop"
+  if /i "%~1" == "studio" set "MAIN=it.unibz.inf.ontop.studio.StudioMain"
+  if /i "%~1" == "help" if /i "%~2" == "studio" set "MAIN=it.unibz.inf.ontop.studio.StudioMain"
 )
 
 rem Run Ontop replacing the shell running this script so to proper handle signals

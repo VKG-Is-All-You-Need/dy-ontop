@@ -1554,6 +1554,7 @@
             <modules>
                 <module>action/runtime</module>
                 <module>action/http</module>
+                <module>studio</module>
             </modules>
         </profile>
         <!-- NOTE: profiles declared later take precedence in case of property/setting clashes,

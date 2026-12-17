@@ -7,6 +7,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -16,23 +17,23 @@ def invoke(cli, directory, *args):
 
 
 @contextmanager
-def endpoint(cli, directory, *args):
+def service(cli, directory, port_pattern, *args):
     log = directory / 'server.log'
     with log.open('w') as stream:
-        server = subprocess.Popen([cli, *args, '--host', '127.0.0.1', '--port', '0'], cwd=directory,
+        server = subprocess.Popen([cli, *args, '--port', '0'], cwd=directory,
                                   env={**os.environ, 'ONTOP_LOG_LEVEL': 'INFO'}, stdout=stream, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 45
             while time.monotonic() < deadline:
                 output = log.read_text()
-                listening = re.search(r'Tomcat started on port(?:\(s\))?:?\s+(\d+)', output)
+                listening = re.search(port_pattern, output)
                 if listening:
                     yield f'http://127.0.0.1:{listening[1]}'
                     return
                 if server.poll() is not None:
                     break
                 time.sleep(0.1)
-            raise RuntimeError(f'Dy-Ontop endpoint failed to start\n{log.read_text()}')
+            raise RuntimeError(f'Dy-Ontop service failed to start\n{log.read_text()}')
         finally:
             if server.poll() is None:
                 server.terminate()
@@ -43,10 +44,53 @@ def endpoint(cli, directory, *args):
                     server.wait(timeout=5)
 
 
+def endpoint(cli, directory, *args):
+    return service(cli, directory, r'Tomcat started on port(?:\(s\))?:?\s+(\d+)', *args, '--host', '127.0.0.1')
+
+
 def json_request(url):
     request = Request(url, headers={'Accept': 'application/sparql-results+json, application/json'})
     with urlopen(request, timeout=10) as response:
         return json.load(response)
+
+
+def studio_run(base, body):
+    request = Request(f'{base}/api/run', data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
+    with urlopen(request, timeout=20) as response:
+        assert response.headers.get_content_type() == 'application/x-ndjson'
+        return [json.loads(line) for line in response]
+
+
+def verify_studio(cli, directory):
+    with service(cli, directory, r'Dy-Ontop Studio http://127\.0\.0\.1:(\d+)/', 'studio') as base:
+        sample = json_request(f'{base}/api/workspace')
+        result = studio_run(base, {**sample, 'mode': 'query'})
+        assert result[0]['status'] == 'running'
+        assert result[-1]['ok'] and len(result[-1]['rows']) == 3, result
+
+        ask = 'ASK { <https://example.org/orders/instance/north/42> <https://example.org/orders/status> "PENDING" }'
+        edited = {**sample, 'documents': {**sample['documents'], 'query': ask}}
+        asked = studio_run(base, {**edited, 'mode': 'query'})
+        assert asked[-1].get('kind') == 'boolean' and asked[-1]['value'] is True, asked
+        assert any(step.get('id') == 'reuse' and step['status'] == 'passed' for step in asked), asked
+
+        construct = 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o } LIMIT 1'
+        graph = studio_run(base, {**sample, 'mode': 'query', 'documents': {**sample['documents'], 'query': construct}})[-1]
+        assert graph.get('columns') == ['subject', 'predicate', 'object'] and len(graph['rows']) == 1, graph
+
+        validated = studio_run(base, {**sample, 'mode': 'validate'})
+        assert validated[-1]['ok'] and any(step.get('id') == 'actions' and step['status'] == 'passed' for step in validated), validated
+        broken = {**sample, 'documents': {**sample['documents'], 'workflows': 'schemaVersion: 500'}}
+        result = studio_run(base, {**broken, 'mode': 'validate'})
+        assert not result[-1]['ok'] and result[-2]['status'] == 'failed' and result[-2]['id'] == 'actions', result
+
+        request = Request(f'{base}/api/run', data=b'{}', headers={'Origin': 'https://example.org', 'Content-Type': 'application/json'})
+        try:
+            urlopen(request, timeout=10).close()
+        except HTTPError as error:
+            assert error.code == 403, error
+        else:
+            raise AssertionError('Studio accepted a cross-origin request')
 
 
 def verify(archive, directory):
@@ -89,9 +133,11 @@ def verify(archive, directory):
         result = json_request(f'{base}/sparql?{urlencode({"query": query})}')
         assert len(result['results']['bindings']) == 3, result
 
+    verify_studio(cli, directory)
+
 
 if __name__ == '__main__':
     archive = Path(sys.argv[1]).resolve()
     with TemporaryDirectory(prefix='dyontop-', dir=archive.parent) as temp:
         verify(archive, Path(temp))
-    print('Packaged Dy-Ontop CLI, DuckDB SELECT/ASK, portal and file database passed.')
+    print('Packaged Dy-Ontop CLI, DuckDB SELECT/ASK, portal, file database and live Studio checks passed.')

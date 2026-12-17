@@ -72,7 +72,11 @@ if [ "${SOURCE##*/}" = dyontop ]; then
     exec "$JAVA" $ONTOP_JAVA_ARGS -Dfile.encoding="$ONTOP_FILE_ENCODING" \
       -Dlogging.config="$ONTOP_LOG_CONFIG" -jar "$ONTOP_HOME/action/server.jar" "$@"
   fi
-  launcher=("-Ddyontop.home=$ONTOP_HOME" -cp "$ONTOP_HOME/lib/*:$ONTOP_HOME/jdbc/*" it.unibz.inf.ontop.cli.DyOntop)
+  main=it.unibz.inf.ontop.cli.DyOntop
+  if [[ ${1-} = studio || ( ${1-} = help && ${2-} = studio ) ]]; then
+    main=it.unibz.inf.ontop.studio.StudioMain
+  fi
+  launcher=("-Ddyontop.home=$ONTOP_HOME" -cp "$ONTOP_HOME/lib/*:$ONTOP_HOME/jdbc/*" "$main")
 fi
 
 # Run Ontop replacing the shell running this script so to proper handle signals
