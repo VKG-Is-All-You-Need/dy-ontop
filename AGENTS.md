@@ -15,7 +15,7 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 
 ## 开发规范
 
-- 从经核实的 `version5` 基线或基于它的已交付里程碑建立独立开发分支。将设计、实现和测试按任务范围提交，保留上游可合并性。源码分析和架构交付位于 `docs/dy-ontop/` 及本指南。
+- 项目统一在 `dy-ontop/studio` 开发，以 `version5` 作为默认基线。需要更新默认分支时通过 PR 合并。设计、实现和测试按任务范围提交。源码分析和架构交付位于 `docs/dy-ontop/` 及本指南。
 - 使用 Maven Wrapper，保持根 POM 的 Java 11 源码及目标级别，并兼顾 CI 的 JDK 11 和 17。第三方版本沿用 reactor 版本管理，新增模块应声明实际直接依赖。
 - 沿用相关模块的命名、Guice 构造注入和资源管理惯例。优先用小范围增量接口复用查询代码。保持异常分类、失败原子性和正常入口的兼容性。
 - 修改 Action 契约时同步处理版本、配置校验、兼容行为和文档示例。保存经过删减的业务案例和本地合成测试数据。日志、测试输出和仓库文件遵循凭据和敏感业务值的脱敏要求。
@@ -23,6 +23,7 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 - 工作流通过可选 `workflows.file` 发布。新增配置兼容性以公开 Foundry SDK 的字段和状态为依据。Agent 确认必须复用已审阅版本，自动化只读取已提交的成功审计并以稳定键执行效果。 [工作流部署](docs/dy-ontop/09-configured-workflows.md)
 - `dyontop` 发行包复用 Ontop 查询命令，内嵌 DuckDB 示例用于验证读映射和 SPARQL，Action CLI 使用同一发行包中的独立 PostgreSQL 服务 JAR。 [CLI 与样例](docs/dy-ontop/10-cli-and-duckdb.md)
 - `studio` 提供本地配置工作台。草稿校验复用原生 Ontop 与 Action 目录解析，将真实执行阶段与结果流式返回给界面。业务写入通过正在运行的 Action 服务确认并执行。 [Studio 使用说明](docs/dy-ontop/11-studio.md)
+- Studio 预览版使用 `dyontop-studio-v<版本>-preview.<序号>` 标签发布。Action 和 CLI 验收通过后，GitHub Actions 发布同次运行验证过的发行包及 SHA-256 文件。
 
 ## 测试要求
 
