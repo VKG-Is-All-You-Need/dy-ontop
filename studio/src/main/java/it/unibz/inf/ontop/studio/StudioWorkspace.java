@@ -20,6 +20,7 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 final class StudioWorkspace {
+    static final int MAX_BYTES = 1024 * 1024;
     private static final String POSTGRES = "action/examples/orders/";
     private static final String DUCKDB = "examples/orders-duckdb/";
     private static final String RUNTIME = "action/runtime/src/main/resources/it/unibz/inf/ontop/action/";
@@ -64,12 +65,19 @@ final class StudioWorkspace {
         return new StudioWorkspace(documents, format);
     }
 
-    static ObjectNode readArchive(byte[] archive, int maxTextBytes) throws IOException {
+    static ObjectNode openArchive(Path file) throws IOException {
+        try (var stream = Files.newInputStream(file)) {
+            return readArchive(stream.readNBytes(MAX_BYTES + 1));
+        }
+    }
+
+    static ObjectNode readArchive(byte[] archive) throws IOException {
+        if (archive.length > MAX_BYTES) throw new IllegalArgumentException("The workspace exceeds 1 MiB");
         var response = StudioServer.JSON.createObjectNode().put("format", "obda");
         var documents = response.putObject("documents");
         try (var zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
             ZipEntry entry;
-            int remaining = maxTextBytes;
+            int remaining = MAX_BYTES;
             while ((entry = zip.getNextEntry()) != null) {
                 String name = entry.getName();
                 boolean r2rml = name.equals(R2RML_FILE);

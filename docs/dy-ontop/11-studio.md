@@ -8,6 +8,12 @@ Studio 是 Dy-Ontop 的配置编辑与实时测试工作台。订单样例内置
 
 在 Dy-Ontop 发行包解压目录运行 `./dyontop studio`，然后打开 `http://127.0.0.1:8120/`。Windows 使用 `dyontop.bat studio`。追加 `--port 8121` 可改用其他本地端口。
 
+团队可以共用导出的工作区。启动时用 `--workspace` 加载 ZIP，Studio 会直接运行其中的 SPARQL。令牌可由启动环境提供，浏览器只接收是否已配置的标记。以下命令使用已部署的本地 Action 服务和现有的 `ACTION_TOKEN`。
+
+```sh
+DYONTOP_STUDIO_ACTION_TOKEN="$ACTION_TOKEN" ./dyontop studio --workspace order-project.zip
+```
+
 从仓库构建时，使用 JDK 11 或 17。
 
 ```sh
@@ -26,11 +32,15 @@ cd dyontop-dist
 - **配置校验** 重新装配读映射和数据库元数据，检查 Action 的 RDF 定义、SQL 写映射和工作流引用。用 `dyontop action --check` 核对 PostgreSQL 中实际存在的写映射列及审计表。
 - **执行控制台** 显示实时阶段、耗时条、错误信息、查询结果或 Action 回执。运行历史保存在当前页面会话。按 `Ctrl+Enter` 或 `⌘+Enter` 运行当前检查。
 
-## 测试运行中的 Action
+## 从查询结果找到适用的 Action
+
+![Studio 从订单对象生成审批建议，填入大整数订单键、默认备注并显示已预检的行版本](assets/studio-object-suggestions.png)
 
 1. 按订单样例部署 PostgreSQL Action 服务并加载 `workflows.yaml`。Studio 默认连接本机 `8090`，可用 `./dyontop studio --action-port 8092` 指定另一端口。 [PostgreSQL 与工作流部署](09-configured-workflows.md)
-2. 在 Action 栏填入 Bearer 令牌，点击 **加载 Action**。选择有权执行的动作，用类型化表单或原始 JSON 填写参数。整型和十进制的文本值会保留精度。
-3. 运行 **预检 Action**，核对目标参数和行版本，再确认执行。参数变化后需要重新预检。提交时会在写事务里重新核验版本和 ASK，提交成功后显示执行 ID。
-4. 如果提交结果待核对，使用 **重试本次提交**。当前会话会重发原参数、版本和幂等键。已经提交的执行会返回原回执。
+2. 运行包含对象 IRI 的 SELECT，例如样例中的 `?order`。点击结果里的 IRI，Studio 会依据当前身份、目标类型和实时 ASK 整理建议。如果启动时已配置令牌，点击后会自动检查。
+3. 选择一项通过预检的建议。Studio 带出对象键和已发布的参数默认值，显示已预检的行版本。还有必填参数时，表单会聚焦到待补的输入。对未通过前置条件的 Action，建议卡片会显示原因。
+4. 核对并确认后，服务再次核验目标、输入、版本和 ASK，事务提交后显示执行 ID。点击 **刷新查询结果** 可读取更新后的数据。如果结果待核对，使用 **重试本次提交** 取回原回执。
 
-要在 SPARQL 中看到写回结果，把 Studio 的读连接指向订单样例使用的同一个 PostgreSQL 库，并使用 `org.postgresql.Driver` 和相应的测试库连接信息。运行订单查询观察 `PENDING` 转为 `APPROVED`，同时检查版本增加。编辑写映射或自动化之后，导出草稿并用新的配置启动 Action 服务。 [评估与实库验证](12-product-review.md)
+要在 SPARQL 中看到写回结果，把 Studio 的读连接指向订单样例使用的同一个 PostgreSQL 库，并使用 `org.postgresql.Driver` 和相应的测试库连接信息。将该工作区保存为 ZIP，后续可直接载入。运行订单查询观察 `PENDING` 转为 `APPROVED`，同时检查版本增加。
+
+也可以从 Action 栏加载发布目录，或手动使用类型化表单和原始 JSON。编辑建议中的值后重新预检，整型键和十进制值保留精度。编辑写映射或自动化之后，用导出的配置启动 Action 服务。 [产品对比与实库验证](12-product-review.md)

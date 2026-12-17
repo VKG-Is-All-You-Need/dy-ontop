@@ -19,8 +19,10 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 import static it.unibz.inf.ontop.action.TurtleActions.require;
 import static it.unibz.inf.ontop.action.YamlActionMappings.fields;
@@ -50,12 +52,12 @@ public final class WorkflowConfiguration {
         var actions = new LinkedHashMap<String, Alias>();
         entries(required(root, "actionTypes")).forEachRemaining(entry -> {
             var node = entry.getValue();
-            fields(node, "actionIri", "actionVersion", "objectType", "targetParameter", "targetIriTemplate");
+            fields(node, "actionIri", "actionVersion", "objectType", "targetParameter", "targetIriTemplate", "parameterDefaults");
             var type = registry.describe(text(node, "actionIri"), text(node, "actionVersion"))
                     .orElseThrow(() -> new IllegalArgumentException("Unknown published Action " + entry.getKey()));
             String apiName = name(entry.getKey());
             var alias = new Alias(apiName, type, name(text(node, "objectType")), name(text(node, "targetParameter")),
-                    text(node, "targetIriTemplate"));
+                    text(node, "targetIriTemplate"), node.path("parameterDefaults"));
             actions.put(apiName, alias);
         });
         require(!actions.isEmpty(), "Expected at least one actionTypes entry");
@@ -162,10 +164,12 @@ public final class WorkflowConfiguration {
         final String objectType;
         final String targetParameter;
         final String template;
-        final String revision;
+        final Map<String, Value> defaults;
+        final String legacyRevision;
         private final Map<String, ActionRegistry.Parameter> inputSchema;
 
-        Alias(String name, ActionRegistry.ActionType type, String objectType, String targetParameter, String template) {
+        Alias(String name, ActionRegistry.ActionType type, String objectType, String targetParameter, String template,
+              JsonNode defaults) {
             this.name = name;
             this.type = type;
             this.objectType = objectType;
@@ -183,7 +187,9 @@ public final class WorkflowConfiguration {
             } else {
                 require(!inputSchema.containsKey(targetParameter), "Target parameter overlaps an Action input");
             }
-            this.revision = signature(this, Map.of(), targetParameter);
+            require(!defaults.has(targetParameter), "The target parameter cannot have a default");
+            this.defaults = inputs(defaults, false);
+            this.legacyRevision = signature(this, Map.of(), targetParameter);
         }
 
         boolean creates() { return type.getTargetMode().equals("CREATE"); }
@@ -196,6 +202,27 @@ public final class WorkflowConfiguration {
         String target(ActionPrincipal principal, Value key) {
             return template.replace("{tenant}", R2RMLIRISafeEncoder.encode(principal.getTenantId()))
                     .replace("{key}", R2RMLIRISafeEncoder.encode(key.stringValue()));
+        }
+
+        Optional<Value> keyForTarget(ActionPrincipal principal, String target) {
+            String prefix = template.replace("{tenant}", R2RMLIRISafeEncoder.encode(principal.getTenantId()))
+                    .replace("{key}", "");
+            if (!target.startsWith(prefix)) return Optional.empty();
+            try {
+                Value key = type.targetKey().parse(R2RMLIRISafeEncoder.decode(target.substring(prefix.length())));
+                return target(principal, key).equals(target) ? Optional.of(key) : Optional.empty();
+            } catch (IllegalArgumentException e) {
+                return Optional.empty();
+            }
+        }
+
+        String reviewRevision(ActionPrincipal principal, String target, Map<String, Value> inputs) {
+            return signature(this, inputs, targetParameter, target, principal.getActorId());
+        }
+
+        List<String> missingInputs(Map<String, Value> values) {
+            return type.getInputs().stream().filter(parameter -> parameter.isRequired() && !values.containsKey(parameter.getName()))
+                    .map(ActionRegistry.Parameter::getName).collect(Collectors.toUnmodifiableList());
         }
 
         Value key(JsonNode node) { return scalar(type.targetKey(), node); }

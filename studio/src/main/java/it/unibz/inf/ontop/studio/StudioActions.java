@@ -12,25 +12,43 @@ import java.time.Duration;
 
 final class StudioActions {
     private static final int RESPONSE_LIMIT = 128 * 1024;
+    private static final String TOKEN_PATTERN = "[!-~]{1,512}";
     private final String origin;
+    private final String configuredToken;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
-    StudioActions(int port) {
+    StudioActions(int port, String configuredToken) {
         origin = "http://127.0.0.1:" + port;
+        this.configuredToken = configuredToken == null || configuredToken.isBlank() ? "" : configuredToken;
+        if (hasConfiguredToken() && !this.configuredToken.matches(TOKEN_PATTERN)) {
+            throw new IllegalArgumentException("Invalid DYONTOP_STUDIO_ACTION_TOKEN");
+        }
     }
+
+    boolean hasConfiguredToken() { return !configuredToken.isEmpty(); }
 
     ObjectNode run(JsonNode input, StudioRun trace) throws Exception {
         if (input.path("catalog").asBoolean(false)) {
-            return trace.step("catalog", "Load published Actions", () -> catalog(input));
+            return trace.step("catalog", "Load published Actions", () ->
+                    serviceResult("catalog", send(request("/v1/workflows", input).GET().build())));
+        }
+        if (input.has("suggestTarget")) {
+            return trace.step("suggest", "Review Actions for the selected object", () -> suggest(input));
         }
         var request = trace.step("parameters", "Prepare Action request", () -> request(input));
         return trace.step("action", "Call the Action service", () -> apply(request, input.path("execute").asBoolean(false)));
     }
 
-    private ObjectNode catalog(JsonNode input) throws IOException, InterruptedException {
-        var response = send(request("/v1/workflows", input).GET().build());
+    private ObjectNode suggest(JsonNode input) throws IOException, InterruptedException {
+        var body = StudioServer.JSON.createObjectNode().put("targetIri", input.path("suggestTarget").asText());
+        var request = request("/v1/action-suggestions", input).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(StudioServer.JSON.writeValueAsBytes(body)));
+        return serviceResult("suggestions", send(request.build()));
+    }
+
+    private static ObjectNode serviceResult(String kind, HttpResponse<java.io.InputStream> response) throws IOException {
         JsonNode body = read(response);
-        var result = StudioServer.JSON.createObjectNode().put("kind", "catalog").put("status", response.statusCode())
+        var result = StudioServer.JSON.createObjectNode().put("kind", kind).put("status", response.statusCode())
                 .put("ok", response.statusCode() == 200);
         result.set("response", body);
         return result;
@@ -60,7 +78,9 @@ final class StudioActions {
     }
 
     private HttpRequest.Builder request(String path, JsonNode input) {
-        String token = header(input, "token", "[!-~]{1,512}");
+        String token = input.path("token").asText();
+        if (token.isEmpty()) token = configuredToken;
+        if (!token.matches(TOKEN_PATTERN)) throw new IllegalArgumentException("Supply a valid Action service token");
         return HttpRequest.newBuilder(URI.create(origin + path)).timeout(Duration.ofSeconds(35))
                 .header("Authorization", "Bearer " + token).header("Accept", "application/json");
     }

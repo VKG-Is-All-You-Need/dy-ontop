@@ -21,7 +21,6 @@ final class StudioServer implements AutoCloseable {
     static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
-    private static final int MAX_BODY = 1024 * 1024;
     private static final Map<String, String> ASSETS = Map.of("/", "text/html", "/studio.css", "text/css", "/studio.js", "text/javascript");
 
     private final HttpServer server;
@@ -32,11 +31,11 @@ final class StudioServer implements AutoCloseable {
     private final StudioActions actions;
     private final StudioQuery query = new StudioQuery();
 
-    StudioServer(int port, int actionPort, ObjectNode sample) throws IOException {
+    StudioServer(int port, int actionPort, ObjectNode sample, String actionToken) throws IOException {
+        this.actions = new StudioActions(actionPort, actionToken);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 32);
         this.sample = sample;
         this.actionPort = actionPort;
-        this.actions = new StudioActions(actionPort);
         server.setExecutor(workers);
         server.createContext("/", this::handle);
     }
@@ -66,7 +65,8 @@ final class StudioServer implements AutoCloseable {
             String path = exchange.getRequestURI().getPath();
             if (exchange.getRequestMethod().equals("GET")) {
                 if (path.equals("/api/workspace")) {
-                    sendJson(exchange, 200, sample.deepCopy().put("actionPort", actionPort));
+                    sendJson(exchange, 200, sample.deepCopy().put("actionPort", actionPort)
+                            .put("configuredActionToken", actions.hasConfiguredToken()));
                 } else if (ASSETS.containsKey(path)) {
                     staticAsset(exchange, path);
                 } else error(exchange, 404, "Studio route is unavailable");
@@ -105,15 +105,15 @@ final class StudioServer implements AutoCloseable {
             error(exchange, 415, "Expected " + mime);
             return;
         }
-        byte[] body = exchange.getRequestBody().readNBytes(MAX_BODY + 1);
-        if (body.length > MAX_BODY) {
+        byte[] body = exchange.getRequestBody().readNBytes(StudioWorkspace.MAX_BYTES + 1);
+        if (body.length > StudioWorkspace.MAX_BYTES) {
             error(exchange, 413, "The workspace exceeds 1 MiB");
             return;
         }
         if (importing) {
             ObjectNode workspace;
             try {
-                workspace = StudioWorkspace.readArchive(body, MAX_BODY);
+                workspace = StudioWorkspace.readArchive(body);
             } catch (IOException e) {
                 error(exchange, 400, "Could not read this Studio ZIP");
                 return;

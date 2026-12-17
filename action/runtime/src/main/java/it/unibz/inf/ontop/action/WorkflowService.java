@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Value;
+import org.eclipse.rdf4j.model.vocabulary.XSD;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -88,17 +91,22 @@ public final class WorkflowService implements AutoCloseable {
 
     public Review review(ActionPrincipal principal, String ontology, String apiName, JsonNode parameters)
             throws ActionExecutionException {
-        var request = resolve(principal, ontology, apiName, parameters);
+        return review(principal, resolve(principal, ontology, apiName, parameters));
+    }
+
+    private Review review(ActionPrincipal principal, ApplyRequest request) throws ActionExecutionException {
         var type = request.alias.type;
         Long version = actions.validate(principal, type.getActionIri(), type.getActionVersion(), request.target, request.inputs);
-        return new Review(request.alias.revision, version);
+        return new Review(request.alias.reviewRevision(principal, request.target, request.inputs), version);
     }
 
     public ActionResult apply(ActionPrincipal principal, String ontology, String apiName, JsonNode parameters,
                               String key, String reviewedRevision, Long reviewedVersion) throws ActionExecutionException {
         var request = resolve(principal, ontology, apiName, parameters);
-        if (reviewedRevision != null && !reviewedRevision.equals(request.alias.revision)) {
-            throw new ActionExecutionException(WRITE_CONFLICT, "The published Action changed after review");
+        // Preview 2 used an alias fingerprint. Keep its reviewed requests replayable through upgrades.
+        if (reviewedRevision != null && !reviewedRevision.equals(request.alias.legacyRevision)
+                && !reviewedRevision.equals(request.alias.reviewRevision(principal, request.target, request.inputs))) {
+            throw new ActionExecutionException(WRITE_CONFLICT, "The Action, target or inputs changed after review");
         }
         if (reviewedRevision != null && !request.alias.creates() && reviewedVersion == null) {
             throw new ActionExecutionException(INVALID_INPUT, "An existing target requires the reviewed row version");
@@ -164,12 +172,11 @@ public final class WorkflowService implements AutoCloseable {
     }
 
     public ObjectNode catalog(ActionPrincipal principal) throws ActionExecutionException {
-        Set<List<String>> permitted = actions.list(principal).stream()
-                .map(action -> List.of(action.getActionIri(), action.getActionVersion())).collect(Collectors.toSet());
+        Set<List<String>> permitted = permitted(principal);
         ObjectNode root = JSON.createObjectNode().put("ontology", configuration.ontology);
         var publicActions = root.putArray("actionTypes");
         configuration.actions.values().stream().filter(alias -> permitted.contains(actionKey(alias)))
-                .sorted(java.util.Comparator.comparing(alias -> alias.name)).forEach(alias -> describe(publicActions, alias));
+                .sorted(java.util.Comparator.comparing(alias -> alias.name)).forEach(alias -> publicActions.add(describe(alias)));
         var publicAgents = root.putArray("agents");
         configuration.agents.entrySet().stream().filter(entry -> entry.getValue().roles.stream().anyMatch(principal::hasRole)
                 && permitted.contains(actionKey(entry.getValue().action))).sorted(Map.Entry.comparingByKey())
@@ -183,15 +190,78 @@ public final class WorkflowService implements AutoCloseable {
         return root;
     }
 
-    private static void describe(ArrayNode catalog, WorkflowConfiguration.Alias alias) {
-        var parameters = catalog.addObject().put("apiName", alias.name).put("objectType", alias.objectType)
+    /** Matches a graph IRI in the caller's tenant and reviews published Actions using their configured defaults. */
+    public ObjectNode suggest(ActionPrincipal principal, String target) throws ActionExecutionException {
+        try {
+            ValueType.iri(target);
+        } catch (IllegalArgumentException e) {
+            throw new ActionExecutionException(INVALID_INPUT, "Supply an absolute target IRI");
+        }
+        Set<List<String>> permitted = permitted(principal);
+        var result = JSON.createObjectNode().put("ontology", configuration.ontology).put("targetIri", target);
+        var suggestions = result.putArray("suggestions");
+        var aliases = configuration.actions.values().stream()
+                .filter(alias -> !alias.creates() && permitted.contains(actionKey(alias)))
+                .sorted(java.util.Comparator.comparing(alias -> alias.name)).collect(Collectors.toList());
+        for (var alias : aliases) {
+            var key = alias.keyForTarget(principal, target);
+            if (key.isEmpty()) continue;
+            var suggestion = suggestion(principal, new ApplyRequest(alias, target, alias.defaults), key.get());
+            if (suggestion != null) suggestions.add(suggestion);
+        }
+        return result;
+    }
+
+    private ObjectNode suggestion(ActionPrincipal principal, ApplyRequest request, Value key) throws ActionExecutionException {
+        var alias = request.alias;
+        var item = JSON.createObjectNode();
+        item.set("actionType", describe(alias));
+        var parameters = item.putObject("parameters");
+        parameter(parameters, alias.targetParameter, key);
+        new TreeMap<>(request.inputs).forEach((name, value) -> parameter(parameters, name, value));
+        var missing = alias.missingInputs(request.inputs);
+        if (!missing.isEmpty()) {
+            var required = item.put("status", "INPUT_REQUIRED").putArray("missingInputs");
+            missing.forEach(required::add);
+            return item;
+        }
+        try {
+            var reviewed = review(principal, request);
+            return item.put("status", "READY").put("actionRevision", reviewed.getActionRevision())
+                    .put("reviewedVersion", reviewed.getRowVersion().toString());
+        } catch (ActionExecutionException e) {
+            if (e.getCode() == TARGET_UNAVAILABLE) return null;
+            if (e.getCode() == PRECONDITION_FAILED) {
+                return item.put("status", "BLOCKED").put("message", e.getMessage());
+            }
+            throw e;
+        }
+    }
+
+    private static void parameter(ObjectNode parameters, String name, Value value) {
+        if (value instanceof Literal && ((Literal) value).getDatatype().equals(XSD.BOOLEAN)) {
+            parameters.put(name, ((Literal) value).booleanValue());
+        } else {
+            parameters.put(name, value.stringValue());
+        }
+    }
+
+    private Set<List<String>> permitted(ActionPrincipal principal) throws ActionExecutionException {
+        return actions.list(principal).stream().map(action -> List.of(action.getActionIri(), action.getActionVersion()))
+                .collect(Collectors.toSet());
+    }
+
+    private static ObjectNode describe(WorkflowConfiguration.Alias alias) {
+        var action = JSON.createObjectNode().put("apiName", alias.name).put("objectType", alias.objectType)
                 .put("targetParameter", alias.targetParameter).put("targetMode", alias.type.getTargetMode())
-                .put("actionVersion", alias.type.getActionVersion()).putArray("parameters");
+                .put("actionVersion", alias.type.getActionVersion());
+        var parameters = action.putArray("parameters");
         parameters.addObject().put("name", alias.targetParameter).put("datatype", alias.type.targetKey().getDatatype())
                 .put("required", true);
         alias.type.getInputs().stream().filter(input -> !input.getName().equals(alias.targetParameter)).forEach(input ->
                 parameters.addObject().put("name", input.getName()).put("datatype", input.getDatatype())
                         .put("required", input.isRequired()));
+        return action;
     }
 
     private static List<String> actionKey(WorkflowConfiguration.Alias alias) {

@@ -1,5 +1,5 @@
 PREFIX ex: <https://example.org/orders/>
-SELECT ?tenant ?orderId ?status ?version WHERE {
+SELECT ?tenant ?orderId ?status ?version ?order WHERE {
   ?order a ex:Order ;
          ex:tenant ?tenant ;
          ex:orderId ?orderId ;

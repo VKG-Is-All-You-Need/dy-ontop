@@ -45,6 +45,14 @@ const dictionary = {
     revisedConflict: 'The target or Action changed. Run preflight again.', rawResponse: 'Service response', uncertain: 'Outcome uncertain',
     archiveOpened: 'Workspace opened', oneArchive: 'Open one Studio ZIP at a time.',
     replaceDraft: 'Replace your current draft with this workspace?', duplicateImport: 'Multiple files match',
+    selectedObject: 'Selected object', clearObject: 'Clear', findActions: 'Find Actions', refreshActions: 'Refresh Actions',
+    inspectObject: 'Select an IRI to find Actions for that object.', objectActions: 'Actions for',
+    configuredToken: 'Using the token from Studio launch settings.', enterToken: 'Enter a service token to check this object.',
+    changeToken: 'Change token', resetToken: 'Use configured token',
+    suggestions: 'Suggested Actions', noSuggestions: 'No published Action matched this object for the current identity.',
+    suggestionReady: 'Ready to review', needsInputs: 'More inputs needed', blocked: 'Precondition failed',
+    fromObject: 'from object', fromDefaults: 'default', refreshQuery: 'Refresh query results',
+    startupWorkspace: 'Loaded workspace', restoreWorkspace: 'Reset workspace', resetQuestion: 'Replace the draft with the startup workspace?',
   },
   zh: {
     workspace: '工作台', history: '运行历史', export: '导出 ZIP', sample: '订单样例', modified: '已编辑工作区',
@@ -76,6 +84,14 @@ const dictionary = {
     revisedConflict: '目标数据或 Action 已变化，请重新预检。', rawResponse: '服务响应', uncertain: '结果待核对',
     archiveOpened: '已打开工作区', oneArchive: '每次可打开一个 Studio ZIP。',
     replaceDraft: '用此工作区替换当前草稿？', duplicateImport: '多个文件匹配',
+    selectedObject: '已选对象', clearObject: '清除', findActions: '查找可用 Action', refreshActions: '刷新建议',
+    inspectObject: '点击对象 IRI，查看适用的 Action。', objectActions: '查看对象的 Action',
+    configuredToken: '已使用启动配置中的服务令牌。', enterToken: '填入服务令牌即可检查此对象。',
+    changeToken: '更换令牌', resetToken: '使用启动令牌',
+    suggestions: 'Action 建议', noSuggestions: '当前身份没有与此对象匹配的已发布 Action。',
+    suggestionReady: '预检通过', needsInputs: '还需补充参数', blocked: '前置条件未通过',
+    fromObject: '来自对象', fromDefaults: '配置默认值', refreshQuery: '刷新查询结果',
+    startupWorkspace: '已载入工作区', restoreWorkspace: '重置工作区', resetQuestion: '用启动时载入的工作区替换草稿？',
   },
 };
 
@@ -84,6 +100,7 @@ const state = {
   originals: {}, documents: {}, format: 'obda', originalFormat: 'obda', active: 'query', mode: 'query', connected: false,
   busy: false, steps: new Map(), result: null, history: [], actionPort: 8090, test: 'query',
   catalog: null, schema: null, rawParameters: true, review: null, pending: null, confirmation: null,
+  targetIri: null, suggestions: null, configuredToken: false, showToken: false, startupWorkspace: false,
 };
 const t = key => dictionary[state.locale][key] ?? key;
 const node = (tag, text, className) => {
@@ -105,6 +122,8 @@ function drawLocale() {
   $('locale').textContent = state.locale === 'zh' ? 'EN' : '中文';
   document.querySelectorAll('[data-i18n]').forEach(element => { element.textContent = t(element.dataset.i18n); });
   $('engine-status').textContent = t(state.connected ? 'local' : 'offline');
+  $('restore').textContent = t(state.startupWorkspace ? 'restoreWorkspace' : 'restore');
+  document.querySelectorAll('[data-query]').forEach(button => { button.hidden = state.startupWorkspace; });
   drawFiles();
   drawEditorHeading();
   drawActionFields();
@@ -148,7 +167,7 @@ function drawEditorHeading() {
   $('format-field').hidden = file.id !== 'mapping';
   $('mapping-format').value = state.format;
   const modified = files.some(item => dirty(item.id));
-  $('workspace-kind').textContent = t(modified ? 'modified' : 'sample');
+  $('workspace-kind').textContent = t(modified ? 'modified' : state.startupWorkspace ? 'startupWorkspace' : 'sample');
   $('draft-status').textContent = dirty(file.id) ? t('draft') : '';
   $('draft-status').dataset.dirty = String(dirty(file.id));
 }
@@ -221,21 +240,35 @@ function drawRunner() {
   $('action-options').hidden = state.mode !== 'action';
   $('runner-subtitle').textContent = t(state.mode === 'action' ? 'actionLead' : 'runnerLead');
   $('action-address').textContent = `http://127.0.0.1:${state.actionPort}`;
-  $('run-label').textContent = t(state.busy ? 'running' : { query: 'runQuery', validate: 'runValidate', action: 'runAction' }[state.mode]);
+  $('action-object').hidden = !state.targetIri;
+  $('action-target').textContent = state.targetIri ?? '';
+  $('load-actions').hidden = !!state.targetIri && !state.schema;
+  $('load-actions').textContent = t(state.targetIri ? 'refreshActions' : 'loadActions');
+  $('configured-token').hidden = !state.configuredToken || !!$('action-token').value;
+  $('token-entry').hidden = state.configuredToken && !state.showToken;
+  $('change-token').hidden = !state.configuredToken;
+  $('change-token').textContent = t(state.showToken ? 'resetToken' : 'changeToken');
+  const test = defaultTest();
+  $('run-label').textContent = state.busy ? t('running') : test === 'suggest' ? t('findActions') : modes()[test];
   const disabled = state.busy || !state.connected;
-  for (const id of ['run', 'export', 'inspect-plan', 'load-actions', 'action-retry']) $(id).disabled = disabled;
+  for (const id of ['run', 'export', 'inspect-plan', 'load-actions', 'action-retry', 'clear-object']) $(id).disabled = disabled;
   $('action-execute').disabled = disabled || !state.review || !!state.pending;
+  const contextualReview = !!(state.mode === 'action' && state.targetIri && state.review && !state.pending);
+  $('action-execute').classList.toggle('primary-review', contextualReview);
+  $('run').hidden = contextualReview;
   $('action-retry').hidden = !state.pending;
+  $('action-review').hidden = !!state.targetIri && !state.schema && !state.pending;
   $('action-review').textContent = state.pending ? t('unknownOutcome')
     : state.review ? reviewVersion(state.review) : t('reviewStale');
   $('action-review').dataset.ready = String(!!state.review && !state.pending);
 }
 
 const actionLabels = { config: 'config', actions: 'actions', model: 'modelStep', source: 'source', reuse: 'reuse', sparql: 'sparql',
-  result: 'result', parameters: 'parametersStep', action: 'action', catalog: 'catalog', plan: 'plan' };
+  result: 'result', parameters: 'parametersStep', action: 'action', catalog: 'catalog', plan: 'plan', suggest: 'findActions' };
 const milliseconds = value => value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${value} ms`;
 const modes = () => ({ query: t('runQuery'), validate: t('runValidate'), plan: t('inspectSql'), catalog: t('catalog'),
-  action: t('runAction'), execute: t('runningAction') });
+  action: t('runAction'), suggest: t('suggestions'), execute: t('runningAction') });
+const defaultTest = () => state.mode === 'action' && state.targetIri && !state.schema ? 'suggest' : state.mode;
 const outcome = result => result.uncertain ? 'uncertain' : result.ok ? 'passed' : 'failed';
 const status = () => state.busy ? 'running' : state.result ? outcome(state.result) : 'ready';
 const reviewVersion = review => review.reviewedVersion === undefined ? t('reviewedCreate')
@@ -288,16 +321,27 @@ function drawResult() {
       header.append(cell);
     });
     const body = table.createTBody();
+    let hasIri = false;
     data.rows.forEach(row => {
       const line = body.insertRow();
       row.forEach(term => {
         const cell = line.insertCell();
-        cell.textContent = term?.value ?? '—';
+        if (term?.kind === 'iri') {
+          hasIri = true;
+          const object = node('button', term.value, 'object-link');
+          object.type = 'button';
+          object.title = `${t('objectActions')} ${term.value}`;
+          object.disabled = state.busy;
+          object.addEventListener('click', () => selectTarget(term.value));
+          cell.append(object);
+        } else cell.textContent = term?.value ?? '—';
         if (term) cell.dataset.kind = term.kind;
       });
     });
     wrapper.append(table);
-    view.append(node('p', `${data.rows.length} ${t(data.rows.length === 1 ? 'row' : 'rows')}${data.truncated ? ` · ${t('omitted')}` : ''}`, 'result-message'), wrapper);
+    view.append(node('p', `${data.rows.length} ${t(data.rows.length === 1 ? 'row' : 'rows')}${data.truncated ? ` · ${t('omitted')}` : ''}`, 'result-message'));
+    if (hasIri) view.append(node('p', t('inspectObject'), 'result-hint'));
+    view.append(wrapper);
   } else if (data.kind === 'boolean') {
     const line = node('p', `${t('kindBoolean')} `, 'result-message');
     const value = node('strong', String(data.value));
@@ -308,13 +352,46 @@ function drawResult() {
     const plan = node('pre', data.plan, 'response-json native-plan');
     plan.tabIndex = 0;
     view.append(node('p', t('nativePlan'), 'result-message'), plan);
-  } else if (data.kind === 'action' || data.kind === 'catalog') {
+  } else if (data.kind === 'suggestions' && data.ok) {
+    drawSuggestions(view, data.response);
+  } else if (data.kind === 'action' || data.kind === 'catalog' || data.kind === 'suggestions') {
     drawServiceResult(view, data);
   } else if (data.kind === 'validation') {
     view.append(node('p', t('validated'), 'result-message'));
   } else {
     view.append(node('p', data.message ?? t(data.ok ? 'passed' : 'failed'), `result-message${data.ok ? '' : ' error'}`));
   }
+}
+
+function drawSuggestions(view, response) {
+  view.append(node('p', response.targetIri, 'suggestion-target'));
+  const available = response.suggestions ?? [];
+  if (!available.length) {
+    view.append(node('p', t('noSuggestions'), 'result-message'));
+    return;
+  }
+  const rank = { READY: 0, INPUT_REQUIRED: 1, BLOCKED: 2 };
+  const cards = node('div', undefined, 'suggestion-list');
+  for (const suggestion of [...available].sort((a, b) => rank[a.status] - rank[b.status])) {
+    const card = node('div', undefined, 'suggestion');
+    const blocked = suggestion.status === 'BLOCKED';
+    const ready = suggestion.status === 'READY';
+    const title = node(blocked ? 'strong' : 'button', suggestion.actionType.apiName, 'suggestion-name');
+    if (!blocked) {
+      title.type = 'button';
+      title.disabled = state.busy || response !== state.suggestions;
+      title.setAttribute('aria-pressed', String(response === state.suggestions && state.schema === suggestion.actionType));
+      title.addEventListener('click', () => chooseSuggestion(suggestion));
+    }
+    const label = node('span', t(ready ? 'suggestionReady' : blocked ? 'blocked' : 'needsInputs'), 'status');
+    label.dataset.status = ready ? 'passed' : blocked ? 'failed' : 'uncertain';
+    card.append(title, label);
+    if (suggestion.message) card.append(node('p', suggestion.message));
+    if (suggestion.missingInputs) card.append(node('p', suggestion.missingInputs.join(', ')));
+    if (ready) card.append(node('p', reviewVersion(suggestion)));
+    cards.append(card);
+  }
+  view.append(cards);
 }
 
 function drawServiceResult(view, data) {
@@ -326,6 +403,13 @@ function drawServiceResult(view, data) {
     `result-message${data.ok ? '' : ' error'}`));
   if (data.kind === 'action' && data.ok && data.actionRevision) {
     view.append(node('p', reviewVersion(data), 'result-detail'));
+  }
+  if (data.executionId) {
+    const refresh = node('button', t('refreshQuery'), 'button quiet small');
+    refresh.type = 'button';
+    refresh.disabled = state.busy;
+    refresh.addEventListener('click', () => { selectMode('query'); run('query'); });
+    view.append(refresh);
   }
   const detail = data.validationCode === 'WRITE_CONFLICT' ? t('revisedConflict')
     : data.response.validation?.submissionCriteria?.[0]?.configuredFailureMessage
@@ -360,24 +444,33 @@ async function events(response, accept) {
 }
 
 function drawActionFields() {
-  $('action-choice').hidden = !state.catalog?.actionTypes?.length;
-  $('action-names').hidden = !!state.schema;
+  $('action-choice').hidden = !!state.targetIri || !state.catalog?.actionTypes?.length;
+  $('action-names').hidden = !!state.targetIri || !!state.schema;
   $('action-schema').hidden = !state.schema;
-  $('action-version').textContent = state.schema ? `${state.schema.objectType} · v${state.schema.actionVersion}` : '';
+  $('action-version').textContent = state.schema ?
+    `${state.targetIri ? state.schema.apiName : state.schema.objectType} · v${state.schema.actionVersion}` : '';
   $('action-fields').hidden = state.rawParameters;
-  $('action-json').hidden = !state.rawParameters;
-  $('action-parameter-mode').hidden = !state.schema?.parameters?.length;
+  $('action-json').hidden = !state.rawParameters || !!state.targetIri;
+  $('action-parameter-mode').hidden = !!state.targetIri || !state.schema?.parameters?.length;
   $('action-parameter-mode').textContent = t(state.rawParameters ? 'form' : 'editJson');
   const manual = $('action-catalog').querySelector('option[value=""]');
   if (manual) manual.textContent = t('customAction');
   for (const hint of $('action-fields').querySelectorAll('[data-parameter-type]')) {
-    hint.textContent = hint.dataset.parameterType + (hint.dataset.required === 'true' ? ` · ${t('required')}` : '');
+    hint.textContent = [hint.dataset.parameterType, hint.dataset.required === 'true' ? t('required') : '',
+      hint.dataset.source ? t(hint.dataset.source) : ''].filter(Boolean).join(' · ');
   }
 }
 
 function chooseAction() {
-  state.schema = state.catalog?.actionTypes?.find(action => action.apiName === $('action-catalog').value) ?? null;
-  state.rawParameters = !state.schema?.parameters?.length;
+  const schema = state.catalog?.actionTypes?.find(action => action.apiName === $('action-catalog').value) ?? null;
+  const useSample = !state.startupWorkspace && state.catalog?.ontology === 'orders' && schema?.apiName === 'approveOrder';
+  const sample = useSample ? { order: '42' } : {};
+  drawForm(schema, sample);
+}
+
+function drawForm(schema, proposed = {}) {
+  state.schema = schema;
+  state.rawParameters = !schema?.parameters?.length;
   state.review = null;
   const fields = $('action-fields');
   fields.replaceChildren();
@@ -389,7 +482,9 @@ function chooseAction() {
       const hint = node('small');
       hint.dataset.parameterType = type;
       hint.dataset.required = String(parameter.required);
-      const control = node(type === 'boolean' ? 'select' : 'input');
+      const preset = Object.hasOwn(proposed, parameter.name);
+      const presetValue = preset ? String(proposed[parameter.name]) : '';
+      const control = node(type === 'boolean' ? 'select' : /[\r\n]/.test(presetValue) ? 'textarea' : 'input');
       control.dataset.parameter = parameter.name;
       control.dataset.datatype = type;
       control.required = parameter.required;
@@ -403,14 +498,20 @@ function chooseAction() {
       } else {
         control.spellcheck = false;
         if (type === 'integer' || type === 'decimal') control.inputMode = type === 'integer' ? 'numeric' : 'decimal';
-        if (state.catalog.ontology === 'orders' && state.schema.apiName === 'approveOrder' && parameter.name === 'order') {
-          control.value = '42';
-        }
+        if (control.tagName === 'TEXTAREA') control.rows = 2;
+      }
+      if (preset) control.value = presetValue;
+      if (state.targetIri && preset) {
+        const target = parameter.name === schema.targetParameter;
+        hint.dataset.source = target ? 'fromObject' : 'fromDefaults';
+        control.dataset.proposedValue = JSON.stringify(proposed[parameter.name]);
+        if (target && type === 'boolean') control.disabled = true;
+        else if (target) control.readOnly = true;
       }
       label.append(name, hint, control);
       fields.append(label);
     }
-    $('action-parameters').value = JSON.stringify(formParameters(false), null, 2);
+    if (!state.targetIri) $('action-parameters').value = JSON.stringify(formParameters(false), null, 2);
   }
   drawActionFields();
   drawRunner();
@@ -436,6 +537,10 @@ function formParameters(requireValues) {
   const parameters = Object.create(null);
   for (const input of $('action-fields').querySelectorAll('[data-parameter]')) {
     const name = input.dataset.parameter;
+    if (input.dataset.proposedValue !== undefined) {
+      parameters[name] = JSON.parse(input.dataset.proposedValue);
+      continue;
+    }
     if (!input.value) {
       if (requireValues && input.required) throw new Error(`${t('needsValue')} ${name}`);
       continue;
@@ -447,20 +552,55 @@ function formParameters(requireValues) {
 
 function actionInput() {
   return {
-    ontology: state.schema ? state.catalog.ontology : $('action-ontology').value.trim(),
+    ontology: state.schema ? (state.suggestions ?? state.catalog).ontology : $('action-ontology').value.trim(),
     action: state.schema?.apiName ?? $('action-name').value.trim(),
     parametersText: state.rawParameters ? $('action-parameters').value : JSON.stringify(formParameters(true), null, 2),
     token: $('action-token').value.trim(),
+    ...(state.targetIri ? { targetIri: state.targetIri } : {}),
   };
 }
 
-async function run(test = state.mode, confirmation = null) {
+function selectTarget(iri) {
+  if (state.busy) return;
+  state.targetIri = iri;
+  state.suggestions = null;
+  state.catalog = null;
+  state.mode = 'action';
+  drawForm(null);
+  if (state.configuredToken || $('action-token').value.trim()) run('suggest');
+  else {
+    showStatus(t('enterToken'));
+    $('action-token').focus();
+  }
+}
+
+function reviewedAction(input, reviewed) {
+  return { ...input, key: crypto.randomUUID(), actionRevision: reviewed.actionRevision, reviewedVersion: reviewed.reviewedVersion };
+}
+
+function chooseSuggestion(suggestion) {
+  if (state.busy) return;
+  selectMode('action');
+  drawForm(suggestion.actionType, suggestion.parameters);
+  if (suggestion.status === 'READY') {
+    state.review = reviewedAction(actionInput(), suggestion);
+    drawRunner();
+    drawRun();
+    if (!$('action-execute').disabled) $('action-execute').focus();
+  } else {
+    drawRun();
+    $('action-fields').querySelector('[required]:not([readonly]):not([disabled])')?.focus();
+  }
+}
+
+async function run(test = defaultTest(), confirmation = null) {
   if (state.busy || !state.connected) return;
-  const action = ['action', 'catalog', 'execute'].includes(test);
+  const action = ['action', 'catalog', 'execute', 'suggest'].includes(test);
   let input;
   try {
     if (test === 'execute') input = { ...confirmation, execute: true };
     else if (test === 'catalog') input = { catalog: true, token: $('action-token').value.trim() };
+    else if (test === 'suggest') input = { suggestTarget: state.targetIri, token: $('action-token').value.trim() };
     else if (test === 'action') input = actionInput();
     else input = { mode: test, ...workspace() };
   } catch (error) {
@@ -472,6 +612,10 @@ async function run(test = state.mode, confirmation = null) {
   state.busy = true;
   state.result = null;
   state.steps = new Map();
+  if (test === 'suggest') {
+    state.suggestions = null;
+    drawForm(null);
+  }
   showStatus('');
   drawRunner();
   drawRun();
@@ -490,11 +634,14 @@ async function run(test = state.mode, confirmation = null) {
     if (test === 'catalog' && input.token === $('action-token').value.trim()) {
       showCatalog(state.result.ok ? state.result.response : null);
     }
+    if (test === 'suggest' && state.result.ok && input.suggestTarget === state.targetIri
+      && input.token === $('action-token').value.trim()) {
+      state.suggestions = state.result.response;
+    }
     if (test === 'action' && state.result.ok) {
       if (!state.result.actionRevision) showStatus(t('updateService'));
       else if (sameActionInput(input)) {
-        state.review = { ...input, key: crypto.randomUUID(), actionRevision: state.result.actionRevision,
-          reviewedVersion: state.result.reviewedVersion };
+        state.review = reviewedAction(input, state.result);
       }
     }
     if (test === 'execute') {
@@ -528,7 +675,7 @@ function confirmAction(review) {
   if (!review || state.busy) return;
   state.confirmation = review;
   $('write-detail').textContent = [`${review.ontology} / ${review.action}`, $('action-address').textContent,
-    reviewVersion(review)].join(' · ');
+    review.targetIri, reviewVersion(review)].filter(Boolean).join(' · ');
   $('write-parameters').textContent = review.parametersText;
   $('write-dialog').showModal();
 }
@@ -657,12 +804,39 @@ $('jdbc-url').addEventListener('change', event => {
 });
 $('run').addEventListener('click', () => run());
 $('inspect-plan').addEventListener('click', () => run('plan'));
-$('load-actions').addEventListener('click', () => run('catalog'));
+$('load-actions').addEventListener('click', () => run(state.targetIri ? 'suggest' : 'catalog'));
+$('clear-object').addEventListener('click', () => {
+  state.targetIri = null;
+  state.suggestions = null;
+  showCatalog(null);
+  drawRun();
+  showStatus('');
+});
 $('action-catalog').addEventListener('change', chooseAction);
-$('action-token').addEventListener('input', () => showCatalog(null));
-for (const id of ['action-name', 'action-ontology', 'action-parameters', 'action-fields']) {
+$('action-token').addEventListener('input', () => {
+  state.suggestions = null;
+  showCatalog(null);
+  drawRun();
+});
+$('change-token').addEventListener('click', () => {
+  state.showToken = !state.showToken;
+  if (!state.showToken && $('action-token').value) {
+    $('action-token').value = '';
+    $('action-token').dispatchEvent(new Event('input'));
+  } else drawRunner();
+  if (state.showToken) $('action-token').focus();
+});
+for (const id of ['action-name', 'action-ontology', 'action-parameters']) {
   $(id).addEventListener('input', invalidateReview);
 }
+$('action-fields').addEventListener('input', event => {
+  if (event.target.dataset.proposedValue !== undefined) {
+    delete event.target.dataset.proposedValue;
+    delete event.target.closest('label').querySelector('small').dataset.source;
+    drawActionFields();
+  }
+  invalidateReview();
+});
 $('action-parameter-mode').addEventListener('click', () => {
   if (!state.rawParameters) $('action-parameters').value = JSON.stringify(formParameters(false), null, 2);
   state.rawParameters = !state.rawParameters;
@@ -705,7 +879,7 @@ $('file-picker').addEventListener('change', async event => {
   }
 });
 $('restore').addEventListener('click', () => {
-  if (files.some(file => dirty(file.id)) && !window.confirm(t('restoreQuestion'))) return;
+  if (files.some(file => dirty(file.id)) && !window.confirm(t(state.startupWorkspace ? 'resetQuestion' : 'restoreQuestion'))) return;
   state.documents = { ...state.originals };
   state.format = state.originalFormat;
   syncJdbc();
@@ -714,7 +888,11 @@ $('restore').addEventListener('click', () => {
 });
 window.addEventListener('keydown', event => {
   if (!(event.ctrlKey || event.metaKey) || document.querySelector('dialog[open]')) return;
-  if (event.key === 'Enter') { event.preventDefault(); run(); }
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    if ($('run').hidden) $('action-execute').click();
+    else run();
+  }
   if (event.key.toLowerCase() === 's') { event.preventDefault(); $('save-file').click(); }
 });
 
@@ -725,11 +903,18 @@ async function start() {
     const response = await fetch('/api/workspace');
     if (!response.ok) throw new Error(t('unreachable'));
     const data = await response.json();
-    state.originals = data.documents;
+    state.originals = Object.fromEntries(files.map(file => [file.id, data.documents[file.id] ?? '']));
     state.documents = { ...state.originals };
     state.format = data.format;
     state.originalFormat = data.format;
     state.actionPort = data.actionPort;
+    state.configuredToken = data.configuredActionToken === true;
+    state.startupWorkspace = data.startupWorkspace === true;
+    if (state.startupWorkspace) {
+      $('action-ontology').value = '';
+      $('action-name').value = '';
+      $('action-parameters').value = '{}';
+    }
     state.connected = true;
     $('engine-state').dataset.state = 'ready';
     drawLocale();

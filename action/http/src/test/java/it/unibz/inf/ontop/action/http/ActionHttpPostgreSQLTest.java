@@ -206,6 +206,57 @@ public class ActionHttpPostgreSQLTest {
     }
 
     @Test
+    public void suggestsAuthorizedActionsForTheSelectedGraphObject() throws Exception {
+        startWorkflows();
+        String selected = "{\"targetIri\":\"" + NS + "instance/north/9007199254740993\"}";
+        String endpoint = "/v1/action-suggestions";
+        try (var connection = source.getConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO app.orders (tenant_id, order_id, row_version, status) VALUES"
+                    + " ('north', 9007199254740993, 7, 'PENDING'), ('south', 9007199254740993, 7, 'PENDING'),"
+                    + " ('north', 74, 7, 'APPROVED')");
+        }
+        assertEquals(401, request("POST", endpoint, null, null, selected).statusCode());
+        assertTrue(success(request("POST", endpoint, VIEWER, null, selected)).path("suggestions").isEmpty());
+        assertTrue(success(request("POST", endpoint, OWNER, null, selected.replace("/north/", "/south/")))
+                .path("suggestions").isEmpty());
+        var blocked = success(request("POST", endpoint, OWNER, null, selected.replace("9007199254740993", "74")))
+                .path("suggestions").get(0);
+        assertEquals("BLOCKED", blocked.path("status").asText());
+        assertTrue(blocked.path("message").asText().contains("precondition"));
+        var available = success(request("POST", endpoint, OWNER, null, selected));
+        assertEquals("orders", available.path("ontology").asText());
+        assertEquals(2, available.path("suggestions").size());
+        var approval = available.path("suggestions").get(0);
+        assertEquals("approveOrder", approval.path("actionType").path("apiName").asText());
+        assertEquals("READY", approval.path("status").asText());
+        assertEquals("9007199254740993", approval.path("parameters").path("order").textValue());
+        assertEquals("Reviewed from a query result", approval.path("parameters").path("note").textValue());
+        assertEquals("7", approval.path("reviewedVersion").textValue());
+        assertTrue(success(request("GET", EXECUTIONS, OWNER, null, null)).isEmpty());
+
+        String apply = APPLICATION + "approveOrder/apply";
+        var headers = Map.of("X-Dy-Action-Revision", approval.path("actionRevision").textValue(),
+                "X-Dy-Reviewed-Version", approval.path("reviewedVersion").textValue());
+        String execute = "{\"parameters\":" + approval.path("parameters") + "}";
+        var different = request("POST", apply, OWNER, "suggested-approval", execute.replace("9007199254740993", "42"), headers);
+        assertEquals("WRITE_CONFLICT", different.headers().firstValue("X-Dy-Validation-Code").orElseThrow());
+        var edited = request("POST", apply, OWNER, "suggested-approval", execute.replace("Reviewed from a query result", "edited"), headers);
+        assertEquals("WRITE_CONFLICT", edited.headers().firstValue("X-Dy-Validation-Code").orElseThrow());
+        var committed = request("POST", apply, OWNER, "suggested-approval", execute, headers);
+        assertEquals("VALID", success(committed).path("validation").path("result").asText());
+        var replay = request("POST", apply, OWNER, "suggested-approval", execute, headers);
+        assertEquals(committed.headers().firstValue("X-Dy-Execution-Id").orElseThrow(),
+                replay.headers().firstValue("X-Dy-Execution-Id").orElseThrow());
+        try (var connection = source.getConnection(); var statement = connection.createStatement();
+             var rows = statement.executeQuery("SELECT status, decision_note FROM app.orders"
+                     + " WHERE tenant_id = 'north' AND order_id = 9007199254740993")) {
+            assertTrue(rows.next());
+            assertEquals("APPROVED", rows.getString(1));
+            assertEquals("Reviewed from a query result", rows.getString(2));
+        }
+    }
+
+    @Test
     public void reviewedExecutionRejectsVersionDriftAndReplaysTheSameReceipt() throws Exception {
         startWorkflows();
         String path = APPLICATION + "approveOrder/apply";
@@ -230,6 +281,10 @@ public class ActionHttpPostgreSQLTest {
         String executionId = accepted.headers().firstValue("X-Dy-Execution-Id").orElseThrow();
         var replay = request("POST", path, OWNER, "reviewed-42", execution, current);
         assertEquals(executionId, replay.headers().firstValue("X-Dy-Execution-Id").orElseThrow());
+        String previewTwoRevision = "QAMfEIngb31nCxTThsZews7Ij06FQdlC_nMQZh9CU8o";
+        var upgraded = request("POST", path, OWNER, "reviewed-42", execution,
+                Map.of("X-Dy-Action-Revision", previewTwoRevision, "X-Dy-Reviewed-Version", "8"));
+        assertEquals(executionId, upgraded.headers().firstValue("X-Dy-Execution-Id").orElseThrow());
         try (var connection = source.getConnection(); var statement = connection.createStatement();
              var result = statement.executeQuery("SELECT status, row_version FROM app.orders WHERE order_id = 42")) {
             assertTrue(result.next());
@@ -289,6 +344,8 @@ public class ActionHttpPostgreSQLTest {
         String yaml = resource("/orders-example/workflows.yaml");
         assertThrows(IllegalArgumentException.class, () -> configuration(yaml.replace("actionType: approveOrder", "actionType: missing")));
         assertThrows(IllegalArgumentException.class, () -> configuration(yaml.replace("/instance/{tenant}/{key}", "/wrong/{tenant}/{key}")));
+        assertThrows(IllegalArgumentException.class, () -> configuration(yaml.replace("note: Reviewed from a query result", "order: 42")));
+        assertThrows(IllegalArgumentException.class, () -> configuration(yaml.replace("note: Reviewed from a query result", "note: true")));
     }
 
     private void startWorkflows() throws Exception {

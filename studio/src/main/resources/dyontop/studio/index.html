@@ -87,12 +87,23 @@
           </div>
           <div id="action-options" class="mode-options" hidden>
             <p id="action-address" class="action-address"></p>
-            <label for="action-token" data-i18n="token">Bearer token</label>
-            <div class="service-access">
+            <div id="action-object" class="object-context" hidden>
+              <div class="object-heading">
+                <strong data-i18n="selectedObject">Selected object</strong>
+                <button class="text-button" type="button" id="clear-object" data-i18n="clearObject">Clear</button>
+              </div>
+              <code id="action-target"></code>
+            </div>
+            <div id="token-entry" class="token-entry">
+              <label for="action-token" data-i18n="token">Bearer token</label>
               <input id="action-token" type="password" placeholder="••••••••" autocomplete="off">
+            </div>
+            <div class="service-access">
               <button class="button quiet small" type="button" id="load-actions" data-i18n="loadActions">Load Actions</button>
+              <button class="text-button" type="button" id="change-token" data-i18n="changeToken" hidden>Change token</button>
             </div>
             <label id="action-choice" hidden><span data-i18n="publishedActions">Published Actions</span><select id="action-catalog"></select></label>
+            <small id="configured-token" data-i18n="configuredToken" hidden>Using the token from Studio launch settings.</small>
             <div id="action-names" class="action-names">
               <label><span data-i18n="ontology">Ontology</span><input id="action-ontology" value="orders" spellcheck="false"></label>
               <label><span>Action</span><input id="action-name" value="approveOrder" spellcheck="false"></label>

@@ -32,7 +32,7 @@ java -jar "$JAR" "$CONF"
 | 配置 | 内容 |
 | --- | --- |
 | `schemaVersion`、`ontology` | 工作流格式版本当前为 `1`，`ontology` 是 Foundry v2 路径中的本体名称。 |
-| `actionTypes` | 公共 `apiName` 映射到已发布的 `actionIri` 和 `actionVersion`。`targetParameter` 使用单值业务键。`targetIriTemplate` 以 `/{tenant}/{key}` 结尾，创建动作的模板与已发布的 IRI 规则一致。 |
+| `actionTypes` | 公共 `apiName` 映射到已发布的 `actionIri` 和 `actionVersion`。`targetParameter` 使用单值业务键。`targetIriTemplate` 以 `/{tenant}/{key}` 结尾，创建动作的模板与已发布的 IRI 规则一致。可用 `parameterDefaults` 给对象建议填入非目标参数，服务按 Action 的类型与约束校验默认值。 |
 | `agents` | 每个 Agent 绑定一个已有对象 Action、允许使用 Agent 的 `roles` 和固定的可选 `actionInputs`。运行时还核验 Action 自身的角色策略。 |
 | `automations` | 用 `trigger.type: objectAdded` 引用创建动作，用可选的 `condition.minimumPrimaryKey` 筛选整数键，`effect.type: action` 指定同类已有对象的写回动作及静态参数。`enabled` 控制订阅是否运行。 |
 
@@ -49,7 +49,13 @@ curl --fail-with-body "$BASE/api/v2/ontologies/orders/actions/approveOrder/apply
 
 把 `mode` 改为 `VALIDATE_AND_EXECUTE` 即可执行。整型键可用整数或十进制字符串传递。需要重试写入时，请发送稳定的 `Idempotency-Key`。提交后用响应头 `X-Dy-Execution-Id` 在原审计接口查找收据。原 `/v1/action-executions` 路径和请求格式继续适用。
 
-Dy-Ontop 的审阅确认扩展通过 HTTP 头传递。预检通过时返回 `X-Dy-Action-Revision`，已有对象还返回 `X-Dy-Reviewed-Version`。Studio 在确认时连同原参数、这两个返回头和 `Idempotency-Key` 一起提交。服务核对已发布的 Action 版本与别名，进入写事务后再次绑定目标并检查行版本。收到 `WRITE_CONFLICT` 后需重新预检。重试同一次确认时复用原版本与幂等键。
+Dy-Ontop 的审阅确认扩展通过 HTTP 头传递。预检通过时返回 `X-Dy-Action-Revision`，已有对象还返回 `X-Dy-Reviewed-Version`。Studio 在确认时连同原参数、这两个返回头和 `Idempotency-Key` 一起提交。服务按照当前操作者、目标 IRI、已发布 Action 与类型化输入核对审阅指纹，进入写事务后再次检查行版本。收到 `WRITE_CONFLICT` 后需重新预检。重试同一次确认时复用原版本与幂等键。
+
+## 对象建议
+
+向 `POST /v1/action-suggestions` 发送 `{"targetIri":"https://example.org/orders/instance/north/42"}`。服务使用当前身份的租户匹配目标 IRI 模板，并从匹配结果还原业务键。候选动作来自同一发布目录和权限配置。服务对参数齐全的候选执行真实预检，分别返回 `READY` 或 `BLOCKED`。需要补充必填值的候选返回 `INPUT_REQUIRED`。
+
+建议携带类型化参数和发布版本。已通过预检的建议附带审阅指纹与行版本，供随后明确确认。审批样例用 `parameterDefaults.note` 提供可核对的默认备注。已有客户端的普通 `apply`、Agent 和自动化继续使用各自的入参。 [Studio 对象建议](11-studio.md#从查询结果找到适用的-action)
 
 ## Agent 审阅和 Automate
 

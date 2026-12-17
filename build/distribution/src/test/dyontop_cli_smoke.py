@@ -19,11 +19,12 @@ def invoke(cli, directory, *args):
 
 
 @contextmanager
-def service(cli, directory, port_pattern, *args):
+def service(cli, directory, port_pattern, *args, environment=None):
     log = directory / 'server.log'
     with log.open('w') as stream:
         server = subprocess.Popen([cli, *args, '--port', '0'], cwd=directory,
-                                  env={**os.environ, 'ONTOP_LOG_LEVEL': 'INFO'}, stdout=stream, stderr=subprocess.STDOUT)
+                                  env={**os.environ, 'ONTOP_LOG_LEVEL': 'INFO', **(environment or {})},
+                                  stdout=stream, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 45
             while time.monotonic() < deadline:
@@ -63,11 +64,15 @@ def studio_run(base, body, route='run'):
         return [json.loads(line) for line in response]
 
 
-def verify_workspace_archive(base):
-    drafted = {'format': 'r2rml', 'documents': {'mapping': '# R2RML 中文\n', 'query': 'ASK { ?s ?p ?o }'}}
+def export_workspace(base, drafted):
     export = Request(f'{base}/api/export', data=json.dumps(drafted).encode(), headers={'Content-Type': 'application/json'})
     with urlopen(export, timeout=10) as response:
-        contents = response.read()
+        return response.read()
+
+
+def verify_workspace_archive(base):
+    drafted = {'format': 'r2rml', 'documents': {'mapping': '# R2RML 中文\n', 'query': 'ASK { ?s ?p ?o }'}}
+    contents = export_workspace(base, drafted)
     upload = Request(f'{base}/api/import', data=contents, headers={'Content-Type': 'application/zip'})
     with urlopen(upload, timeout=10) as response:
         assert json.load(response) == drafted
@@ -85,11 +90,14 @@ def verify_workspace_archive(base):
 
 
 def verify_studio(cli, directory):
-    with service(cli, directory, r'Dy-Ontop Studio http://127\.0\.0\.1:(\d+)/', 'studio') as base:
+    listening = r'Dy-Ontop Studio http://127\.0\.0\.1:(\d+)/'
+    startup_archive = directory / 'Saved order workspace.zip'
+    with service(cli, directory, listening, 'studio') as base:
         sample = json_request(f'{base}/api/workspace')
         result = studio_run(base, {**sample, 'mode': 'query'})
         assert result[0]['status'] == 'running'
         assert result[-1]['ok'] and len(result[-1]['rows']) == 3, result
+        assert result[-1]['rows'][0][-1] == {'kind': 'iri', 'value': 'https://example.org/orders/instance/north/42'}
 
         plan = studio_run(base, {**sample, 'mode': 'plan'})
         assert plan[-1]['kind'] == 'plan' and 'SELECT' in plan[-1]['plan'] and 'orders' in plan[-1]['plan'], plan
@@ -105,6 +113,7 @@ def verify_studio(cli, directory):
         asked = studio_run(base, {**edited, 'mode': 'query'})
         assert asked[-1].get('kind') == 'boolean' and asked[-1]['value'] is True, asked
         assert any(step.get('id') == 'reuse' and step['status'] == 'passed' for step in asked), asked
+        startup_archive.write_bytes(export_workspace(base, edited))
 
         construct = 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o } LIMIT 1'
         graph = studio_run(base, {**sample, 'mode': 'query', 'documents': {**sample['documents'], 'query': construct}})[-1]
@@ -124,6 +133,15 @@ def verify_studio(cli, directory):
             assert error.code == 403, error
         else:
             raise AssertionError('Studio accepted a cross-origin request')
+
+    token = 'studio-smoke-configured-token'
+    with service(cli, directory, listening, 'studio', '--workspace', startup_archive,
+                 environment={'DYONTOP_STUDIO_ACTION_TOKEN': token}) as base:
+        loaded = json_request(f'{base}/api/workspace')
+        assert loaded['startupWorkspace'] and loaded['configuredActionToken'], loaded
+        assert token not in json.dumps(loaded)
+        assert loaded['documents']['query'] == ask
+        assert studio_run(base, {**loaded, 'mode': 'query'})[-1]['value'] is True
 
 
 def verify(archive, directory):

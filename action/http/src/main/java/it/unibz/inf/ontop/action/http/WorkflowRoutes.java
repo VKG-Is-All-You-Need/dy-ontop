@@ -62,6 +62,14 @@ final class WorkflowRoutes {
             send(exchange, 200, service.catalog(principal));
             return true;
         }
+        if (path.equals("/v1/action-suggestions")) {
+            requireMethod(exchange, "POST");
+            requireNoQuery(exchange);
+            JsonNode request = readJson(exchange);
+            fields(request, Set.of("targetIri"));
+            send(exchange, 200, service.suggest(principal, text(request, "targetIri")));
+            return true;
+        }
         if (path.equals("/v1/automation-runs")) {
             requireMethod(exchange, "GET");
             String query = exchange.getRequestURI().getRawQuery();
