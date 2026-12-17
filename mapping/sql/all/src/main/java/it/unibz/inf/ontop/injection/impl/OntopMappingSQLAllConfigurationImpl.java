@@ -168,6 +168,9 @@ public class OntopMappingSQLAllConfigurationImpl extends OntopMappingSQLConfigur
 
         @Override
         public B r2rmlMappingFile(@Nonnull String mappingFilename) {
+            File localFile = new File(mappingFilename);
+            if (localFile.isFile()) return r2rmlMappingFile(localFile);
+
             declareMappingDefined();
             useR2rml = true;
 
@@ -322,6 +325,11 @@ public class OntopMappingSQLAllConfigurationImpl extends OntopMappingSQLConfigur
 
         protected final void setMappingFile(String mappingFilename) {
             declareMappingDefined();
+            File localFile = new File(mappingFilename);
+            if (localFile.isFile()) {
+                this.mappingFile = Optional.of(localFile);
+                return;
+            }
             try {
                 URI fileURI = new URI(mappingFilename);
                 String scheme = fileURI.getScheme();

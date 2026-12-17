@@ -9,10 +9,10 @@ public class OntopVersion implements OntopCommand{
 
     @Override
     public void run() {
-        //String version = getClass().getPackage().getImplementationVersion();
+        printVersion("ontop");
+    }
 
-        VersionInfo versionInfo = VersionInfo.getVersionInfo();
-
-        System.out.println(String.format("ontop version %s", versionInfo.toString()));
+    static void printVersion(String launcher) {
+        System.out.printf("%s version %s%n", launcher, VersionInfo.getVersionInfo());
     }
 }

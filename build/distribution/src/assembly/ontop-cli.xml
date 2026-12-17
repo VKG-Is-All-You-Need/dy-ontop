@@ -54,6 +54,8 @@
 			<outputDirectory>/lib</outputDirectory>
 			<excludes>
 				<exclude>com.h2database:h2*</exclude>
+				<exclude>org.duckdb:duckdb_jdbc</exclude>
+				<exclude>*:dy-ontop-action-http:*</exclude>
 				<exclude>*:ontop-distribution:*</exclude>
 			</excludes>
 		</dependencySet>

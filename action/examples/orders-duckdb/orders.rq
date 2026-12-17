@@ -1,0 +1,9 @@
+PREFIX ex: <https://example.org/orders/>
+SELECT ?tenant ?orderId ?status ?version WHERE {
+  ?order a ex:Order ;
+         ex:tenant ?tenant ;
+         ex:orderId ?orderId ;
+         ex:status ?status ;
+         ex:rowVersion ?version .
+}
+ORDER BY ?tenant ?orderId

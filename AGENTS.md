@@ -21,6 +21,7 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 - 修改 Action 契约时同步处理版本、配置校验、兼容行为和文档示例。保存经过删减的业务案例和本地合成测试数据。日志、测试输出和仓库文件遵循凭据和敏感业务值的脱敏要求。
 - `action/runtime` 负责发布计划、执行和治理，`action/http` 负责部署和传输。两者通过可选 `dy-ontop` profile 构建。发布目录和写映射参见[动态本体 v1](docs/dy-ontop/08-dynamic-ontology-v1.md)。
 - 工作流通过可选 `workflows.file` 发布。新增配置兼容性以公开 Foundry SDK 的字段和状态为依据。Agent 确认必须复用已审阅版本，自动化只读取已提交的成功审计并以稳定键执行效果。 [工作流部署](docs/dy-ontop/09-configured-workflows.md)
+- `dyontop` 发行包复用 Ontop 查询命令，内嵌 DuckDB 示例用于验证读映射和 SPARQL，Action CLI 使用同一发行包中的独立 PostgreSQL 服务 JAR。 [CLI 与样例](docs/dy-ontop/10-cli-and-duckdb.md)
 
 ## 测试要求
 

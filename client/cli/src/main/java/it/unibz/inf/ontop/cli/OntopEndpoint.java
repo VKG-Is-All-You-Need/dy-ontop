@@ -25,7 +25,11 @@ public class OntopEndpoint extends OntopMappingOntologyRelatedCommand {
 
     @Option(type = OptionType.COMMAND, name = {"--port"}, title = "port",
             description = "port of the SPARQL endpoint")
-    private int port = 8080;
+    int port = 8080;
+
+    @Option(type = OptionType.COMMAND, name = {"--host"}, title = "address",
+            description = "bind the SPARQL endpoint to this address")
+    String host;
 
     @Option(type = OptionType.COMMAND, name = {"--cors-allowed-origins"}, title = "origins",
             description = "CORS allowed origins")
@@ -84,6 +88,9 @@ public class OntopEndpoint extends OntopMappingOntologyRelatedCommand {
                 "--disable-portal-page=" + this.disablePortalPage,
                 "--enable-download-ontology=" + this.enableDownloadOntology
                 );
+
+        if (this.host != null)
+            argList.add("--server.address=" + this.host);
 
         if (this.propertiesFile != null)
             argList.add("--properties=" + this.propertiesFile);

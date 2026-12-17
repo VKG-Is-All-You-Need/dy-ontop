@@ -28,13 +28,22 @@ public final class ActionServerMain {
     }
 
     public static void main(String[] args) throws Exception {
-        boolean check = args.length == 2 && args[0].equals("--check");
-        if (args.length != 1 && !check) {
-            throw new IllegalArgumentException("Usage: java -jar dy-ontop-action-http.jar [--check] server.properties");
+        if (ActionServerOptions.requestsHelp(args)) {
+            ActionServerOptions.printUsage();
+            return;
         }
-        Path file = Path.of(args[check ? 1 : 0]).toAbsolutePath();
+        ActionServerOptions options;
+        try {
+            options = ActionServerOptions.parse(args);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Error: " + e.getMessage());
+            System.err.println("Run `dyontop action --help` for startup options");
+            System.exit(2);
+            return;
+        }
+        Path file = options.configuration;
         Path directory = file.getParent();
-        Properties settings = read(file);
+        Properties settings = options.applyTo(read(file));
         String url = required(settings, "jdbc.url");
         String user = required(settings, "jdbc.user");
         String password = System.getenv().getOrDefault("DY_ACTION_JDBC_PASSWORD", "");
@@ -92,7 +101,7 @@ public final class ActionServerMain {
             var address = new InetSocketAddress(settings.getProperty("listen.host", "127.0.0.1"),
                     Integer.parseInt(settings.getProperty("listen.port", "8090")));
             int pollInterval = positiveSetting(settings, "workflow.poll-interval-ms", 500);
-            if (check) {
+            if (options.check) {
                 new BearerAuthentication(identities);
                 pool.close();
                 System.out.println("Dy-Ontop deployment configuration validated");

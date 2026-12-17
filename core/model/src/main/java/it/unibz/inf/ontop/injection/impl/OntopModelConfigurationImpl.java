@@ -209,6 +209,8 @@ public class OntopModelConfigurationImpl implements OntopModelConfiguration {
     }
 
     public static File extractPropertyFile(String propertyFilePath) {
+        File localFile = new File(propertyFilePath);
+        if (localFile.isFile()) return localFile;
         try {
             URI fileURI = new URI(propertyFilePath);
             String scheme = fileURI.getScheme();

@@ -67,6 +67,50 @@
     </build>
 
     <profiles>
+        <profile>
+            <id>dy-ontop</id>
+            <dependencies>
+                <dependency>
+                    <groupId>org.duckdb</groupId>
+                    <artifactId>duckdb_jdbc</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>${project.groupId}</groupId>
+                    <artifactId>dy-ontop-action-http</artifactId>
+                    <version>${project.version}</version>
+                    <scope>runtime</scope>
+                    <!-- The Action server is an executable JAR with its own JDBC and runtime classpath. -->
+                    <exclusions>
+                        <exclusion>
+                            <groupId>*</groupId>
+                            <artifactId>*</artifactId>
+                        </exclusion>
+                    </exclusions>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-assembly-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>dyontop-cli-assembly</id>
+                                <phase>package</phase>
+                                <goals><goal>single</goal></goals>
+                                <configuration>
+                                    <descriptors>
+                                        <descriptor>src/assembly/dyontop-cli.xml</descriptor>
+                                    </descriptors>
+                                    <finalName>dyontop-${project.version}</finalName>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <!-- Enforce a specific ontop-cli assembly format by setting -Dassembly.cli.format (used by Docker build-image.sh)
              (implemented as automatically activated profile, so to preserve the original format in the
               XML assembly descriptor file in case property ${assembly.cli.format} is not specified)  -->

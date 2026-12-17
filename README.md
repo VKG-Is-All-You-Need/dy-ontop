@@ -19,6 +19,10 @@ It exposes the content of arbitrary relational databases as knowledge graphs. Th
 
 Ontop translates [SPARQL queries](https://www.w3.org/TR/sparql11-query/) expressed over the knowledge graphs into SQL queries executed by the relational data sources. It relies on [R2RML mappings](https://www.w3.org/TR/r2rml/) and can take advantage of lightweight ontologies.
 
+## Dy-Ontop CLI
+
+Build the `dy-ontop` profile to get a `dyontop` launcher for SPARQL and the PostgreSQL Action service. Run `dyontop demo --port 8091` in the extracted distribution for the embedded DuckDB order example. [Build, configuration, and startup guide](docs/dy-ontop/10-cli-and-duckdb.md)
+
 Compiling, packing, testing, etc.
 --------------------
 

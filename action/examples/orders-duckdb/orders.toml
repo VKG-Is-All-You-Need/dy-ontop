@@ -1,0 +1,21 @@
+title = "Dy-Ontop DuckDB Orders"
+
+[[tabGroups]]
+name = "Orders"
+
+[[tabGroups.tabs]]
+name = "List orders"
+query = """
+PREFIX ex: <https://example.org/orders/>
+SELECT ?order ?status ?version WHERE {
+  ?order a ex:Order ; ex:status ?status ; ex:rowVersion ?version .
+}
+ORDER BY ?order
+"""
+
+[[tabGroups.tabs]]
+name = "Is order 42 pending?"
+query = """
+PREFIX ex: <https://example.org/orders/>
+ASK { <https://example.org/orders/instance/north/42> ex:status "PENDING" }
+"""

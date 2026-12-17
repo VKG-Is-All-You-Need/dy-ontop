@@ -61,12 +61,25 @@ rem Assign ONTOP_FILE_ENCODING and ONTOP_LOG_CONFIG to their default values, if 
 if "%ONTOP_FILE_ENCODING%" == "" ( set "ONTOP_FILE_ENCODING=UTF-8" )
 if "%ONTOP_LOG_CONFIG%" == "" ( set "ONTOP_LOG_CONFIG=%ONTOP_HOME%\log\logback.xml" )
 
+set "MAIN=it.unibz.inf.ontop.cli.Ontop"
+if /i "%~n0" == "dyontop" (
+  if /i "%~1" == "action" goto dyontop_action
+  if /i "%~1" == "help" if /i "%~2" == "action" goto dyontop_action
+  set "MAIN=it.unibz.inf.ontop.cli.DyOntop"
+)
+
 rem Run Ontop replacing the shell running this script so to proper handle signals
 rem (note: ONTOP_JAVA_ARGS specified first and possibly overridden by following -D settings)
 "%JAVA%" ^
   %ONTOP_JAVA_ARGS% ^
+  "-Ddyontop.home=%ONTOP_HOME%" ^
   "-Dfile.encoding=%ONTOP_FILE_ENCODING%" ^
   "-Dlogback.configurationFile=%ONTOP_LOG_CONFIG%" ^
   "-Dlogging.config=%ONTOP_LOG_CONFIG%" ^
   -cp "%ONTOP_HOME%\lib\*;%ONTOP_HOME%\jdbc\*" ^
-  it.unibz.inf.ontop.cli.Ontop %*
+  %MAIN% %*
+exit /b %ERRORLEVEL%
+
+:dyontop_action
+"%JAVA%" %ONTOP_JAVA_ARGS% "-Dfile.encoding=%ONTOP_FILE_ENCODING%" "-Dlogging.config=%ONTOP_LOG_CONFIG%" -jar "%ONTOP_HOME%\action\server.jar" %*
+exit /b %ERRORLEVEL%

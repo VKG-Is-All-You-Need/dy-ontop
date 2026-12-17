@@ -9,38 +9,43 @@ import it.unibz.inf.ontop.cli.utils.EnvCli;
 public class Ontop {
 
     public static void main(String... args) {
+        run(getOntopCommandCLI(), args);
+    }
 
-        Cli<OntopCommand> ontopCommandCLI = getOntopCommandCLI();
-
-        OntopCommand command;
-
+    static int run(Cli<OntopCommand> cli, String... args) {
+        String launcher = cli.getMetadata().getName();
         try {
-            command = ontopCommandCLI.parse(args);
-            command.run();
+            cli.parse(args.length == 0 ? new String[]{"help"} : args).run();
+            return 0;
         } catch (ParseCommandMissingException e) {
-            main("help");
+            return run(cli, "help");
         } catch (ParseArgumentsUnexpectedException | ParseOptionMissingException | ParseArgumentsIllegalValueException e) {
             System.err.println("Error: " + e.getMessage());
             String commandName = args[0];
-            System.err.format("Run `ontop help %s` to see the help for the command `%s`\n", commandName, commandName);
+            System.err.format("Run `%s help %s` to see the help for the command `%s`%n", launcher, commandName, commandName);
         } catch (ParseException e) {
             System.err.println("Error: " + e.getMessage());
-            System.err.println("Run `ontop help` to see the help");
+            System.err.format("Run `%s help` to see the help%n", launcher);
         } catch (Exception e) {
             e.printStackTrace();
             throw new AssertionError();
         }
+        return 2;
     }
 
     static Cli<OntopCommand> getOntopCommandCLI() {
+        return EnvCli.wrap(commandBuilder("ontop", "Ontop system for Ontology based Data Access")
+                .withCommand(OntopVersion.class).build());
+    }
+
+    static CliBuilder<OntopCommand> commandBuilder(String launcher, String description) {
         //noinspection unchecked
-        CliBuilder<OntopCommand> builder = Cli.<OntopCommand>builder("ontop")
-                .withDescription("Ontop system for Ontology based Data Access")
+        CliBuilder<OntopCommand> builder = Cli.<OntopCommand>builder(launcher)
+                .withDescription(description)
                 .withCommands(
                         /**
                          * visible commands
                          */
-                        OntopVersion.class,
                         OntopHelp.class,
                         OntopQuery.class,
                         OntopMaterialize.class,
@@ -62,7 +67,7 @@ public class Ontop {
                 .withCommand(OntopR2RMLPrettify.class)
                 .withCommand(OntopMappingV1ToV3.class);
 
-        return EnvCli.wrap(builder.build());
+        return builder;
     }
 
 }
