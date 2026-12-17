@@ -1,0 +1,43 @@
+schemaVersion: 1
+ontology: orders
+
+actionTypes:
+  createOrder:
+    actionIri: https://example.org/orders/createOrder
+    actionVersion: '1.0.0'
+    objectType: Order
+    targetParameter: orderId
+    targetIriTemplate: https://example.org/orders/instance/{tenant}/{key}
+  approveOrder:
+    actionIri: https://example.org/orders/approveOrder
+    actionVersion: '1.0.0'
+    objectType: Order
+    targetParameter: order
+    targetIriTemplate: https://example.org/orders/instance/{tenant}/{key}
+  deleteOrder:
+    actionIri: https://example.org/orders/deleteOrder
+    actionVersion: '1.0.0'
+    objectType: Order
+    targetParameter: order
+    targetIriTemplate: https://example.org/orders/instance/{tenant}/{key}
+
+agents:
+  approvalAssistant:
+    actionType: approveOrder
+    roles: [order_approver]
+    actionInputs:
+      note: Confirmed from a reviewed plan
+
+automations:
+  approveNewOrders:
+    enabled: true
+    trigger:
+      type: objectAdded
+      actionType: createOrder
+    condition:
+      minimumPrimaryKey: 1000
+    effect:
+      type: action
+      actionType: approveOrder
+      actionInputs:
+        note: Approved by the configured automation

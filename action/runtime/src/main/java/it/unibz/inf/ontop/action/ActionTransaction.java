@@ -14,18 +14,19 @@ import static it.unibz.inf.ontop.action.ActionExecutionException.Code.OUTCOME_UN
 final class ActionTransaction {
     private static final Logger LOGGER = LoggerFactory.getLogger(ActionTransaction.class);
 
-    interface Work {
-        ActionResult execute(Connection connection) throws SQLException, OntopQueryEngineException, ActionExecutionException;
+    interface Work<T> {
+        T execute(Connection connection) throws SQLException, OntopQueryEngineException, ActionExecutionException;
     }
 
     private ActionTransaction() {
     }
 
-    static ActionResult run(DataSource source, Work work) throws ActionExecutionException {
-        ActionResult confirmed = null;
+    static <T> T run(DataSource source, Work<T> work) throws ActionExecutionException {
+        T confirmed = null;
+        boolean committed = false;
         try (Connection connection = source.getConnection()) {
             int originalIsolation = begin(connection);
-            ActionResult result;
+            T result;
             try {
                 result = work.execute(connection);
             } catch (ActionExecutionException failure) {
@@ -44,11 +45,12 @@ final class ActionTransaction {
                         "Commit could not be confirmed. Retry with the same idempotency key", e);
             }
             confirmed = result;
+            committed = true;
             restore(connection, originalIsolation);
             return result;
         } catch (SQLException | RuntimeException e) {
-            if (confirmed != null) {
-                LOGGER.warn("Connection cleanup failed after committing Action {}", confirmed.getExecutionId());
+            if (committed) {
+                LOGGER.warn("Connection cleanup failed after committing an Action transaction");
                 return confirmed;
             }
             throw new ActionExecutionException(EXECUTION_FAILED, "Could not open an Action transaction", e);

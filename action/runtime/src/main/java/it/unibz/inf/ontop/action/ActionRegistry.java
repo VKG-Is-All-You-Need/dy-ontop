@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -45,9 +46,14 @@ public final class ActionRegistry {
 
     public List<ActionType> list(ActionPrincipal principal) {
         return plans.values().stream().filter(plan -> permitted(plan, principal))
-                .map(plan -> new ActionType(plan.definition))
+                .map(ActionType::new)
                 .sorted(Comparator.comparing(ActionType::getActionIri).thenComparing(ActionType::getActionVersion))
                 .collect(Collectors.toUnmodifiableList());
+    }
+
+    /** Looks up the schema for a deployment-time reference. Request authorization stays in ActionService. */
+    public Optional<ActionType> describe(String iri, String version) {
+        return Optional.ofNullable(plans.get(List.of(iri, version))).map(ActionType::new);
     }
 
     /** Checks the installed audit schema, writable relations and the primary target identity constraints. */
@@ -97,10 +103,14 @@ public final class ActionRegistry {
         if (plan == null) {
             throw new ActionExecutionException(Code.ACTION_UNAVAILABLE, "The Action version is unavailable");
         }
+        requirePermission(plan, principal);
+        return plan;
+    }
+
+    private static void requirePermission(ActionPlan plan, ActionPrincipal principal) throws ActionExecutionException {
         if (!permitted(plan, principal)) {
             throw new ActionExecutionException(Code.FORBIDDEN, "The caller may not execute this Action");
         }
-        return plan;
     }
 
     private static boolean permitted(ActionPlan plan, ActionPrincipal principal) {
@@ -108,16 +118,26 @@ public final class ActionRegistry {
     }
 
     public static final class ActionType {
+        private final ActionPlan plan;
         private final ActionPlan.Definition definition;
 
-        ActionType(ActionPlan.Definition definition) {
-            this.definition = definition;
+        ActionType(ActionPlan plan) {
+            this.plan = plan;
+            this.definition = plan.definition;
         }
 
         public String getActionIri() { return definition.iri; }
         public String getActionVersion() { return definition.version; }
         public String getTargetClass() { return definition.targetClass.stringValue(); }
         public String getTargetMode() { return definition.mode.name(); }
+
+        public Parameter targetKey() { return new Parameter(definition.parameters.get(definition.key)); }
+
+        public Optional<String> creationIriTemplate() { return Optional.ofNullable(plan.iriTemplate); }
+
+        void requirePermission(ActionPrincipal principal) throws ActionExecutionException {
+            ActionRegistry.requirePermission(plan, principal);
+        }
 
         public List<Parameter> getInputs() {
             return definition.parameters.values().stream().filter(parameter -> !parameter.derived)
@@ -135,5 +155,10 @@ public final class ActionRegistry {
         public String getDatatype() { return parameter.type.datatype == null ? null : parameter.type.datatype.stringValue(); }
         public boolean isIri() { return parameter.type == ValueType.RESOURCE; }
         public boolean isRequired() { return parameter.required; }
+
+        public org.eclipse.rdf4j.model.Value parse(String lexical) {
+            var value = isIri() ? ValueType.iri(lexical) : ValueType.RDF.createLiteral(lexical, parameter.type.datatype);
+            return parameter.type.validate(value, parameter);
+        }
     }
 }

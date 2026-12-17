@@ -59,37 +59,76 @@ public final class ActionService {
 
     public ActionResult execute(ActionPrincipal principal, String actionIri, String version, String targetIri,
                                 String idempotencyKey, Map<String, Value> inputs) throws ActionExecutionException {
+        return execute(principal, actionIri, version, targetIri, idempotencyKey, inputs, null);
+    }
+
+    /** Executes a reviewed request with an optional row version pinned by its preflight or source event. */
+    public ActionResult execute(ActionPrincipal principal, String actionIri, String version, String targetIri,
+                                String idempotencyKey, Map<String, Value> inputs, Long expectedVersion)
+            throws ActionExecutionException {
         verifyPrincipal(principal);
         verifyText(version, "actionVersion", 64);
         verifyText(idempotencyKey, "idempotencyKey", 128);
-        IRI target;
-        try {
-            ValueType.iri(actionIri);
-            target = ValueType.iri(targetIri);
-        } catch (IllegalArgumentException | NullPointerException e) {
-            throw new ActionExecutionException(INVALID_INPUT, "Action and target must be absolute IRIs");
-        }
+        IRI target = target(actionIri, targetIri);
         try {
             ActionPlan plan = registry.get(actionIri, version, principal);
-            Map<String, Value> values = bindInputs(plan.definition, inputs);
-            if (plan.iriTemplate != null) {
-                String generated = plan.iriTemplate.replace("{tenant}", R2RMLIRISafeEncoder.encode(principal.getTenantId()))
-                        .replace("{key}", R2RMLIRISafeEncoder.encode(values.get(plan.definition.key).stringValue()));
-                if (!target.stringValue().equals(generated)) {
-                    throw new ActionExecutionException(INVALID_INPUT, "Target IRI does not match the registered creation rule");
-                }
+            if (expectedVersion != null && (expectedVersion < 0 || plan.selection == null)) {
+                throw new ActionExecutionException(INVALID_INPUT, "Reviewed versions require an existing target");
             }
-            byte[] hash = digest.current(plan.definition, targetIri, values);
-            byte[] legacyHash = digest.legacyApproval(plan.definition, targetIri, values);
-            values.put("tenant", ValueType.RDF.createLiteral(principal.getTenantId()));
-            values.put("actor", ValueType.RDF.createLiteral(principal.getActorId()));
-            values.put("target", target);
+            Map<String, Value> values = checkedInputs(principal, plan, target, inputs);
+            byte[] hash = digest.current(plan.definition, targetIri, values, expectedVersion);
+            byte[] legacyHash = expectedVersion == null ? digest.legacyApproval(plan.definition, targetIri, values) : null;
+            addContext(principal, target, values);
             return ActionTransaction.run(dataSource, connection -> execute(connection, principal, plan, targetIri,
-                    idempotencyKey, values, hash, legacyHash));
+                    idempotencyKey, values, hash, legacyHash, expectedVersion));
         } catch (ActionExecutionException failure) {
             recordAttempt(principal, actionIri, version, targetIri, failure);
             throw failure;
         }
+    }
+
+    /** Resolves inputs, permissions and ASK conditions without claiming an execution or performing DML. */
+    public Long validate(ActionPrincipal principal, String actionIri, String version, String targetIri,
+                         Map<String, Value> inputs) throws ActionExecutionException {
+        verifyPrincipal(principal);
+        verifyText(version, "actionVersion", 64);
+        IRI target = target(actionIri, targetIri);
+        ActionPlan plan = registry.get(actionIri, version, principal);
+        Map<String, Value> values = checkedInputs(principal, plan, target, inputs);
+        addContext(principal, target, values);
+        return ActionTransaction.run(dataSource, connection -> {
+            Long reviewedVersion = resolve(connection, principal, plan, values, null);
+            prepareArguments(plan, values);
+            return reviewedVersion;
+        });
+    }
+
+    private static IRI target(String actionIri, String targetIri) throws ActionExecutionException {
+        try {
+            ValueType.iri(actionIri);
+            return ValueType.iri(targetIri);
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new ActionExecutionException(INVALID_INPUT, "Action and target must be absolute IRIs");
+        }
+    }
+
+    private static Map<String, Value> checkedInputs(ActionPrincipal principal, ActionPlan plan, IRI target,
+                                                    Map<String, Value> inputs) throws ActionExecutionException {
+        Map<String, Value> values = bindInputs(plan.definition, inputs);
+        if (plan.iriTemplate != null) {
+            String generated = plan.iriTemplate.replace("{tenant}", R2RMLIRISafeEncoder.encode(principal.getTenantId()))
+                    .replace("{key}", R2RMLIRISafeEncoder.encode(values.get(plan.definition.key).stringValue()));
+            if (!target.stringValue().equals(generated)) {
+                throw new ActionExecutionException(INVALID_INPUT, "Target IRI does not match the registered creation rule");
+            }
+        }
+        return values;
+    }
+
+    private static void addContext(ActionPrincipal principal, IRI target, Map<String, Value> values) {
+        values.put("tenant", ValueType.RDF.createLiteral(principal.getTenantId()));
+        values.put("actor", ValueType.RDF.createLiteral(principal.getActorId()));
+        values.put("target", target);
     }
 
     public List<ActionHistoryEntry> history(ActionPrincipal principal, int limit, int offset) throws ActionExecutionException {
@@ -119,14 +158,34 @@ public final class ActionService {
     }
 
     private ActionResult execute(Connection connection, ActionPrincipal principal, ActionPlan plan, String targetIri,
-                                 String idempotencyKey, Map<String, Value> values, byte[] hash, byte[] legacyHash)
+                                 String idempotencyKey, Map<String, Value> values, byte[] hash, byte[] legacyHash,
+                                 Long expectedVersion)
             throws SQLException, OntopQueryEngineException, ActionExecutionException {
         var definition = plan.definition;
         UUID executionId = UUID.randomUUID();
         if (!ActionExecutionStore.reserve(connection, principal, definition, idempotencyKey, executionId, targetIri, hash)) {
             return ActionExecutionStore.replay(connection, principal, definition.iri, idempotencyKey, hash, legacyHash);
         }
+        Long previousVersion = resolve(connection, principal, plan, values, expectedVersion);
+        var primary = plan.steps.get(0);
+        Long rowVersion = primary.initialVersion;
+        if (primary.operation == ActionPlan.Operation.UPDATE) {
+            try {
+                rowVersion = Math.addExact(previousVersion, 1);
+            } catch (ArithmeticException e) {
+                throw new ActionExecutionException(BINDING_ERROR, "Target version cannot be incremented");
+            }
+        }
+        var affectedRows = executeSteps(connection, plan, prepareArguments(plan, values));
+        var result = new ActionResult(executionId, definition.iri, definition.version, targetIri, values.get(definition.key),
+                previousVersion, rowVersion, affectedRows);
+        ActionExecutionStore.auditSuccess(connection, result);
+        return result;
+    }
 
+    private Long resolve(Connection connection, ActionPrincipal principal, ActionPlan plan, Map<String, Value> values,
+                         Long expectedVersion) throws OntopQueryEngineException, ActionExecutionException {
+        var definition = plan.definition;
         var context = reformulator.getQueryContextFactory().create(ImmutableMap.of(
                 QueryContextImpl.USER_HTTP_HEADER_LOWERCASE, principal.getActorId(),
                 QueryContextImpl.ROLES_HTTP_HEADER_LOWERCASE, principal.getRoles().stream()
@@ -144,28 +203,17 @@ public final class ActionService {
             }
             bindDerived(rows.get(0), selection, definition, values);
         }
+        Long previousVersion = definition.rowVersion == null ? null : version(values.get(definition.rowVersion));
+        if (expectedVersion != null && !expectedVersion.equals(previousVersion)) {
+            throw new ActionExecutionException(WRITE_CONFLICT, "The reviewed target version has changed");
+        }
         for (var guard : definition.guards) {
             var ask = queryFactory.createAskQuery(guard.sparql, guard.query, bindings(guard.inputs, values));
             if (!queries.executeAsk(connection, reformulator, ask, context)) {
                 throw new ActionExecutionException(PRECONDITION_FAILED, "Action precondition failed: " + guard.name);
             }
         }
-
-        var primary = plan.steps.get(0);
-        Long previousVersion = definition.rowVersion == null ? null : version(values.get(definition.rowVersion));
-        Long rowVersion = primary.initialVersion;
-        if (primary.operation == ActionPlan.Operation.UPDATE) {
-            try {
-                rowVersion = Math.addExact(previousVersion, 1);
-            } catch (ArithmeticException e) {
-                throw new ActionExecutionException(BINDING_ERROR, "Target version cannot be incremented");
-            }
-        }
-        var affectedRows = executeSteps(connection, plan, values);
-        var result = new ActionResult(executionId, definition.iri, definition.version, targetIri, values.get(definition.key),
-                previousVersion, rowVersion, affectedRows);
-        ActionExecutionStore.auditSuccess(connection, result);
-        return result;
+        return previousVersion;
     }
 
     private static Map<String, Value> bindInputs(ActionPlan.Definition definition, Map<String, Value> inputs)
@@ -240,8 +288,8 @@ public final class ActionService {
         return bindings;
     }
 
-    private static Map<String, Integer> executeSteps(Connection connection, ActionPlan plan, Map<String, Value> values)
-            throws ActionExecutionException, SQLException {
+    private static List<List<Object>> prepareArguments(ActionPlan plan, Map<String, Value> values)
+            throws ActionExecutionException {
         var arguments = new ArrayList<List<Object>>();
         for (var step : plan.steps) {
             var row = new ArrayList<Object>();
@@ -257,6 +305,11 @@ public final class ActionService {
             }
             arguments.add(row);
         }
+        return arguments;
+    }
+
+    private static Map<String, Integer> executeSteps(Connection connection, ActionPlan plan, List<List<Object>> arguments)
+            throws ActionExecutionException, SQLException {
         var counts = new LinkedHashMap<String, Integer>();
         for (int index = 0; index < plan.steps.size(); index++) {
             var step = plan.steps.get(index);

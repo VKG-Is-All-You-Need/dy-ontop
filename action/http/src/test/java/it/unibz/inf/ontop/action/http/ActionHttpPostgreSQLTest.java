@@ -5,12 +5,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import it.unibz.inf.ontop.action.ActionPrincipal;
 import it.unibz.inf.ontop.action.ActionRegistry;
 import it.unibz.inf.ontop.action.ActionService;
+import it.unibz.inf.ontop.action.WorkflowConfiguration;
+import it.unibz.inf.ontop.action.WorkflowService;
 import it.unibz.inf.ontop.injection.OntopSQLOWLAPIConfiguration;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -34,15 +37,24 @@ public class ActionHttpPostgreSQLTest {
     private static final String ROOT = "/it/unibz/inf/ontop/action/";
     private static final String NS = "https://example.org/orders/";
     private static final String EXECUTIONS = "/v1/action-executions";
+    private static final String APPLICATION = "/api/v2/ontologies/orders/actions/";
+    private static final String PLANS = "/v1/agents/approvalAssistant/plans";
+    private static final String RUNS = "/v1/automation-runs";
     private static final String OWNER = "a".repeat(43);
     private static final String VIEWER = "b".repeat(43);
     private static final String AUDITOR = "c".repeat(43);
     private static final String OTHER_TENANT = "d".repeat(43);
+    private static final String OTHER_APPROVER = "e".repeat(43);
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private PGSimpleDataSource source;
     private boolean ownsSchemas;
+    private boolean ownsWorkflowTables;
     private ActionHttpServer server;
+    private ActionRegistry registry;
+    private ActionService service;
+    private Map<String, ActionPrincipal> identities;
+    private WorkflowService workflows;
 
     @Before
     public void setUp() throws Exception {
@@ -69,18 +81,19 @@ public class ActionHttpPostgreSQLTest {
                 .ontologyFile(Path.of(getClass().getResource("/orders-example/orders.ttl").toURI()).toFile())
                 .nativeOntopMappingFile(Path.of(getClass().getResource("/orders-example/orders.obda").toURI()).toFile())
                 .build();
-        ActionRegistry registry;
         try (var ttl = getClass().getResourceAsStream(ROOT + "order-actions.ttl");
              var yaml = getClass().getResourceAsStream(ROOT + "order-actions.yaml")) {
             registry = ActionRegistry.load("orders", ttl, yaml);
         }
         registry.validateDatabase(source);
-        var service = new ActionService(source, ontology, registry, new byte[32]);
-        server = new ActionHttpServer(new InetSocketAddress("127.0.0.1", 0), service, Map.of(
+        service = new ActionService(source, ontology, registry, new byte[32]);
+        identities = Map.of(
                 digest(OWNER), new ActionPrincipal("north", "editor", Set.of("order_editor", "order_approver", "action_history")),
                 digest(VIEWER), new ActionPrincipal("north", "viewer", Set.of("action_history")),
                 digest(AUDITOR), new ActionPrincipal("north", "auditor", Set.of("action_auditor")),
-                digest(OTHER_TENANT), new ActionPrincipal("south", "auditor", Set.of("action_auditor"))));
+                digest(OTHER_TENANT), new ActionPrincipal("south", "auditor", Set.of("action_auditor")),
+                digest(OTHER_APPROVER), new ActionPrincipal("north", "reviewer", Set.of("order_approver", "action_history")));
+        server = new ActionHttpServer(new InetSocketAddress("127.0.0.1", 0), service, identities);
         server.start();
     }
 
@@ -89,8 +102,12 @@ public class ActionHttpPostgreSQLTest {
         if (server != null) {
             server.close();
         }
+        if (workflows != null) workflows.close();
         if (ownsSchemas) {
             try (var connection = source.getConnection(); var statement = connection.createStatement()) {
+                if (ownsWorkflowTables) {
+                    statement.execute("DROP TABLE dy_action.automation_run, dy_action.automation_rule, dy_action.agent_plan");
+                }
                 statement.execute("DROP TABLE dy_action.success_audit, dy_action.execution, dy_action.attempt,"
                         + " app.order_notes, app.orders, app.order_identities;"
                         + " DROP FUNCTION app.preserve_order_identity(); DROP SCHEMA dy_action, app");
@@ -140,6 +157,142 @@ public class ActionHttpPostgreSQLTest {
                 .statusCode());
         assertEquals(400, request("POST", EXECUTIONS, OWNER, null, body("approveOrder", 42, "{}")).statusCode());
         assertEquals(413, request("POST", EXECUTIONS, OWNER, "oversize", " ".repeat(65_537)).statusCode());
+    }
+
+    @Test
+    public void configuredFoundryActionsValidateAndReturnObjectEdits() throws Exception {
+        startWorkflows();
+        var catalog = success(request("GET", "/v1/workflows", OWNER, null, null));
+        assertEquals("orders", catalog.path("ontology").asText());
+        assertEquals(3, catalog.path("actionTypes").size());
+        assertEquals("approvalAssistant", catalog.path("agents").get(0).path("apiName").asText());
+
+        String dryRun = "{\"parameters\":{\"order\":42},\"options\":{\"mode\":\"VALIDATE_ONLY\"}}";
+        var checked = apply("approveOrder", OWNER, null, dryRun);
+        assertEquals("VALID", success(checked).path("validation").path("result").asText());
+        assertFalse(checked.headers().firstValue("X-Dy-Execution-Id").isPresent());
+        assertEquals(0, success(request("GET", EXECUTIONS, OWNER, null, null)).size());
+
+        String execution = "{\"parameters\":{\"order\":42},\"options\":{\"mode\":\"VALIDATE_AND_EXECUTE\","
+                + "\"returnEdits\":\"ALL_V2_WITH_DELETIONS\"}}";
+        var applied = apply("approveOrder", OWNER, "osdk-approve", execution);
+        var edit = success(applied).path("edits").path("edits").get(0);
+        assertEquals("modifyObject", edit.path("type").asText());
+        assertEquals("Order", edit.path("objectType").asText());
+        assertEquals(42, edit.path("primaryKey").asInt());
+        assertEquals(applied.headers().firstValue("X-Dy-Execution-Id"),
+                apply("approveOrder", OWNER, "osdk-approve", execution).headers().firstValue("X-Dy-Execution-Id"));
+
+        var rejected = apply("approveOrder", OWNER, null, dryRun);
+        var validation = success(rejected).path("validation");
+        assertEquals("INVALID", validation.path("result").asText());
+        var criterion = validation.path("submissionCriteria").get(0);
+        assertEquals("INVALID", criterion.path("result").asText());
+        assertFalse(criterion.path("configuredFailureMessage").asText().isEmpty());
+        assertEquals("PRECONDITION_FAILED", rejected.headers().firstValue("X-Dy-Validation-Code").orElseThrow());
+        assertEquals(1, success(request("GET", EXECUTIONS, OWNER, null, null)).size());
+        var forbidden = apply("approveOrder", VIEWER, null, dryRun);
+        assertEquals(403, forbidden.statusCode());
+        assertEquals("PERMISSION_DENIED", JSON.readTree(forbidden.body()).path("errorCode").asText());
+        assertEquals(403, apply("approveOrder", VIEWER, null, "{\"parameters\":{\"order\":42,\"unknown\":true}}").statusCode());
+        assertEquals(400, apply("approveOrder", OWNER, null, "{\"parameters\":{\"order\":42},"
+                + "\"options\":{\"mode\":\"VALIDATE_AND_EXECUTE\",\"returnEdits\":\"unknown\"}}").statusCode());
+    }
+
+    @Test
+    public void configuredAgentPinsReviewedVersionAndKeepsConfirmationScopedAndIdempotent() throws Exception {
+        startWorkflows();
+        JsonNode stale = plan(42);
+        String stalePath = PLANS + "/" + stale.path("planId").asText() + "/apply";
+        assertEquals(7, stale.path("reviewedVersion").asInt());
+        assertEquals(0, success(request("GET", EXECUTIONS, OWNER, null, null)).size());
+        assertEquals(404, request("POST", stalePath, OTHER_APPROVER, null, null).statusCode());
+        success(apply("approveOrder", OWNER, "manual-approval", "{\"parameters\":{\"order\":42}}"));
+        var conflict = request("POST", stalePath, OWNER, null, null);
+        assertEquals(409, conflict.statusCode());
+        assertEquals("WRITE_CONFLICT", JSON.readTree(conflict.body()).path("code").asText());
+
+        success(apply("createOrder", OWNER, "new-order-for-plan", "{\"parameters\":{\"orderId\":74}}"));
+        String approvedPath = PLANS + "/" + plan(74).path("planId").asText() + "/apply";
+        JsonNode receipt = success(request("POST", approvedPath, OWNER, null, null));
+        assertEquals(1, receipt.path("rowVersion").asInt());
+        startWorkflows();
+        assertEquals(receipt, success(request("POST", approvedPath, OWNER, null, null)));
+    }
+
+    @Test
+    public void configuredAutomationConsumesOnlyCommittedNewObjectsAndCatchesUpAfterRestart() throws Exception {
+        success(request("POST", EXECUTIONS, OWNER, "existing-before-rule", body("createOrder", 1100,
+                "{\"orderId\":{\"lexical\":\"1100\",\"datatype\":\"http://www.w3.org/2001/XMLSchema#integer\"}}")));
+        startWorkflows();
+        String low = "{\"parameters\":{\"orderId\":999}}";
+        success(apply("createOrder", OWNER, "below-threshold", low));
+        assertEquals("SKIPPED", awaitRun(999, "SKIPPED").path("status").asText());
+
+        String high = "{\"parameters\":{\"orderId\":1101}}";
+        String created = apply("createOrder", OWNER, "event-key", high).headers().firstValue("X-Dy-Execution-Id").orElseThrow();
+        var approved = awaitRun(1101, "SUCCEEDED");
+        assertEquals(created, approved.path("sourceExecutionId").asText());
+        assertNotEquals(created, approved.path("effectExecutionId").asText());
+        assertEquals(created, apply("createOrder", OWNER, "event-key", high).headers().firstValue("X-Dy-Execution-Id").orElseThrow());
+        assertEquals(2, success(request("GET", RUNS, OWNER, null, null)).size());
+        assertEquals(0, success(request("GET", RUNS, OTHER_TENANT, null, null)).size());
+
+        workflows.close();
+        success(apply("createOrder", OWNER, "while-stopped", "{\"parameters\":{\"orderId\":1102}}"));
+        startWorkflows();
+        awaitRun(1102, "SUCCEEDED");
+        assertEquals(3, success(request("GET", RUNS, OWNER, null, null)).size());
+    }
+
+    @Test
+    public void rejectsConfigReferencingUnknownActionsOrMismatchedTargetTemplates() throws Exception {
+        String yaml = resource("/orders-example/workflows.yaml");
+        assertThrows(IllegalArgumentException.class, () -> configuration(yaml.replace("actionType: approveOrder", "actionType: missing")));
+        assertThrows(IllegalArgumentException.class, () -> configuration(yaml.replace("/instance/{tenant}/{key}", "/wrong/{tenant}/{key}")));
+    }
+
+    private void startWorkflows() throws Exception {
+        server.close();
+        if (workflows != null) workflows.close();
+        if (!ownsWorkflowTables) {
+            try (var connection = source.getConnection(); var statement = connection.createStatement()) {
+                statement.execute(resource(ROOT + "workflow-schema.sql"));
+            }
+            ownsWorkflowTables = true;
+        }
+        workflows = new WorkflowService(source, service, configuration(resource("/orders-example/workflows.yaml")), identities.values());
+        workflows.checkSchema();
+        workflows.start(35);
+        server = new ActionHttpServer(new InetSocketAddress("127.0.0.1", 0), service, identities, workflows);
+        server.start();
+    }
+
+    private WorkflowConfiguration configuration(String yaml) throws IOException {
+        return WorkflowConfiguration.load(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)), registry);
+    }
+
+    private HttpResponse<String> apply(String action, String token, String key, String body) throws Exception {
+        return request("POST", APPLICATION + action + "/apply", token, key, body);
+    }
+
+    private JsonNode plan(int id) throws Exception {
+        var response = request("POST", PLANS, OWNER, null, "{\"parameters\":{\"order\":" + id + "}}");
+        assertEquals(response.body(), 201, response.statusCode());
+        return JSON.readTree(response.body());
+    }
+
+    private JsonNode awaitRun(int orderId, String status) throws Exception {
+        long until = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+        while (System.nanoTime() < until) {
+            for (JsonNode run : success(request("GET", RUNS, OWNER, null, null))) {
+                if (run.path("targetIri").asText().endsWith("/" + orderId) && status.equals(run.path("status").asText())) {
+                    return run;
+                }
+            }
+            Thread.sleep(35);
+        }
+        throw new AssertionError("Automation did not reach " + status + " for " + orderId);
     }
 
     private HttpResponse<String> request(String method, String path, String token, String key, String body)

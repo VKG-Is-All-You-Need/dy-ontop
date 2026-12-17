@@ -23,7 +23,8 @@ import static it.unibz.inf.ontop.action.TurtleActions.require;
 final class YamlActionMappings {
     private static final int MAX_FILE_BYTES = 1_048_576;
     private static final YAMLFactory YAML = YAMLFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
-    private static final ObjectMapper READER = new ObjectMapper(YAML).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    private static final ObjectMapper READER = new ObjectMapper(YAML)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
 
     private final Map<String, SqlActionTemplate.Relation> relations = new LinkedHashMap<>();
     private final Map<String, Set<String>> policies = new LinkedHashMap<>();
@@ -186,7 +187,7 @@ final class YamlActionMappings {
         return strings;
     }
 
-    private static void fields(JsonNode node, String... fields) {
+    static void fields(JsonNode node, String... fields) {
         require(node.isObject(), "Expected a YAML object");
         var permitted = Set.of(fields);
         node.fieldNames().forEachRemaining(name -> require(permitted.contains(name), "Unknown YAML field " + name));
@@ -197,30 +198,30 @@ final class YamlActionMappings {
         return node;
     }
 
-    private static JsonNode required(JsonNode node, String field) {
+    static JsonNode required(JsonNode node, String field) {
         JsonNode value = node.get(field);
         require(value != null && !value.isNull(), "Missing YAML field " + field);
         return value;
     }
 
-    private static String text(JsonNode node, String field) {
+    static String text(JsonNode node, String field) {
         return text(required(node, field));
     }
 
-    private static String text(JsonNode node) {
+    static String text(JsonNode node) {
         require(node.isTextual() && !node.textValue().isBlank(), "Expected nonempty YAML text");
         return node.textValue();
     }
 
-    private static int integer(JsonNode node, String field) {
+    static int integer(JsonNode node, String field) {
         JsonNode value = required(node, field);
         require(value.isIntegralNumber() && value.canConvertToInt(), "Expected integer field " + field);
         return value.intValue();
     }
 
-    private static JsonNode read(InputStream input) throws IOException {
+    static JsonNode read(InputStream input) throws IOException {
         byte[] bytes = input.readNBytes(MAX_FILE_BYTES + 1);
-        require(bytes.length <= MAX_FILE_BYTES, "Action mapping file is too large");
+        require(bytes.length <= MAX_FILE_BYTES, "YAML configuration file is too large");
         try (var parser = YAML.createParser(bytes)) {
             while (parser.nextToken() != null) {
                 require(!parser.isCurrentAlias() && parser.getObjectId() == null && parser.getTypeId() == null,
@@ -228,7 +229,7 @@ final class YamlActionMappings {
             }
         }
         JsonNode root = READER.readTree(bytes);
-        require(root != null, "Empty YAML mapping");
+        require(root != null, "Empty YAML configuration");
         return root;
     }
 }

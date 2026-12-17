@@ -22,9 +22,13 @@ final class ActionRequestDigest {
         this.key = new SecretKeySpec(key, ALGORITHM);
     }
 
-    byte[] current(ActionPlan.Definition definition, String target, Map<String, Value> inputs)
+    byte[] current(ActionPlan.Definition definition, String target, Map<String, Value> inputs, Long expectedVersion)
             throws ActionExecutionException {
         var fields = new ArrayList<>(List.of("dy-action-request-v1", definition.iri, definition.version, target));
+        if (expectedVersion != null) {
+            fields.add("expectedVersion");
+            fields.add(Long.toString(expectedVersion));
+        }
         inputs.keySet().stream().sorted().forEach(name -> {
             Value value = inputs.get(name);
             fields.add(name);

@@ -37,6 +37,8 @@ java -jar action/http/target/dy-ontop-action-http-5.6.0-SNAPSHOT.jar \
 
 订单样例运行角色需要两个 schema 的 `USAGE`，`app.orders` 的 `SELECT`、`INSERT`、`UPDATE`、`DELETE`，`app.order_notes` 和 `app.order_identities` 的 `INSERT`，以及三个 `dy_action` 表的 `SELECT`、`INSERT`。在独立角色下执行迁移和审计保留作业。已有 Ontop 查询服务可使用自己的只读账号。
 
+用 `workflows.file` 可以在这套部署里加载 Agent、Automate 和 Foundry v2 Action 适配。 [工作流配置与部署](09-configured-workflows.md)
+
 ## 调用 API
 
 每个请求使用 `Authorization: Bearer <token>`。写请求提供 `Content-Type: application/json` 与单个 `Idempotency-Key`。

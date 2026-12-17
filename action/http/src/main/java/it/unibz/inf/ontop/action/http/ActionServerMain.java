@@ -5,6 +5,8 @@ import com.zaxxer.hikari.HikariDataSource;
 import it.unibz.inf.ontop.action.ActionPrincipal;
 import it.unibz.inf.ontop.action.ActionRegistry;
 import it.unibz.inf.ontop.action.ActionService;
+import it.unibz.inf.ontop.action.WorkflowConfiguration;
+import it.unibz.inf.ontop.action.WorkflowService;
 import it.unibz.inf.ontop.injection.OntopSQLOWLAPIConfiguration;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.parameters.Imports;
@@ -26,10 +28,11 @@ public final class ActionServerMain {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 1) {
-            throw new IllegalArgumentException("Usage: java -jar dy-ontop-action-http.jar server.properties");
+        boolean check = args.length == 2 && args[0].equals("--check");
+        if (args.length != 1 && !check) {
+            throw new IllegalArgumentException("Usage: java -jar dy-ontop-action-http.jar [--check] server.properties");
         }
-        Path file = Path.of(args[0]).toAbsolutePath();
+        Path file = Path.of(args[check ? 1 : 0]).toAbsolutePath();
         Path directory = file.getParent();
         Properties settings = read(file);
         String url = required(settings, "jdbc.url");
@@ -68,6 +71,7 @@ public final class ActionServerMain {
                 names(Stream.concat(ontology.dataPropertiesInSignature(Imports.INCLUDED),
                         ontology.objectPropertiesInSignature(Imports.INCLUDED))));
         Map<String, ActionPrincipal> identities = identities(read(resolve(directory, settings, "identities.file")));
+        WorkflowConfiguration workflowConfiguration = loadWorkflows(directory, settings, registry);
 
         var poolConfig = new HikariConfig();
         poolConfig.setJdbcUrl(url);
@@ -82,18 +86,44 @@ public final class ActionServerMain {
         try {
             registry.validateDatabase(pool);
             var service = new ActionService(pool, configuration, registry, key);
+            var workflows = workflowConfiguration == null ? null
+                    : new WorkflowService(pool, service, workflowConfiguration, identities.values());
+            if (workflows != null) workflows.checkSchema();
             var address = new InetSocketAddress(settings.getProperty("listen.host", "127.0.0.1"),
                     Integer.parseInt(settings.getProperty("listen.port", "8090")));
-            var server = new ActionHttpServer(address, service, identities);
+            int pollInterval = positiveSetting(settings, "workflow.poll-interval-ms", 500);
+            if (check) {
+                new BearerAuthentication(identities);
+                pool.close();
+                System.out.println("Dy-Ontop deployment configuration validated");
+                return;
+            }
+            var server = new ActionHttpServer(address, service, identities, workflows);
+            try {
+                if (workflows != null) workflows.start(pollInterval);
+                server.start();
+            } catch (Exception e) {
+                server.close();
+                if (workflows != null) workflows.close();
+                throw e;
+            }
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 server.close();
+                if (workflows != null) workflows.close();
                 pool.close();
             }));
-            server.start();
             System.out.println("Dy-Ontop Action API listening on " + server.getAddress());
         } catch (Exception e) {
             pool.close();
             throw e;
+        }
+    }
+
+    private static WorkflowConfiguration loadWorkflows(Path directory, Properties settings, ActionRegistry registry)
+            throws IOException {
+        if (!settings.containsKey("workflows.file")) return null;
+        try (var input = Files.newInputStream(resolve(directory, settings, "workflows.file"))) {
+            return WorkflowConfiguration.load(input, registry);
         }
     }
 

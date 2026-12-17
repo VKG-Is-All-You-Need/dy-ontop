@@ -14,6 +14,7 @@ import it.unibz.inf.ontop.action.ActionHistoryEntry;
 import it.unibz.inf.ontop.action.ActionPrincipal;
 import it.unibz.inf.ontop.action.ActionResult;
 import it.unibz.inf.ontop.action.ActionService;
+import it.unibz.inf.ontop.action.WorkflowService;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Value;
@@ -35,18 +36,26 @@ public final class ActionHttpServer implements AutoCloseable {
     private static final String TYPES = "/v1/action-types";
     private static final String EXECUTIONS = "/v1/action-executions";
     private static final int MAX_BODY_BYTES = 65536;
-    private static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder()
-            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build()).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private static final SimpleValueFactory RDF = SimpleValueFactory.getInstance();
 
     private final ActionService service;
     private final BearerAuthentication authentication;
     private final HttpServer server;
     private final ThreadPoolExecutor workers;
+    private final WorkflowRoutes workflows;
 
     public ActionHttpServer(InetSocketAddress address, ActionService service, Map<String, ActionPrincipal> identities)
             throws IOException {
+        this(address, service, identities, null);
+    }
+
+    public ActionHttpServer(InetSocketAddress address, ActionService service, Map<String, ActionPrincipal> identities,
+                            WorkflowService workflows) throws IOException {
         this.service = service;
+        this.workflows = workflows == null ? null : new WorkflowRoutes(workflows);
         this.authentication = new BearerAuthentication(identities);
         this.server = HttpServer.create(address, 32);
         this.workers = new ThreadPoolExecutor(8, 8, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(32),
@@ -66,21 +75,22 @@ public final class ActionHttpServer implements AutoCloseable {
     }
 
     private void handle(HttpExchange exchange) throws IOException {
+        boolean foundry = workflows != null && exchange.getRequestURI().getPath().startsWith(WorkflowRoutes.FOUNDRY_PREFIX);
         try {
             var principal = authentication.authenticate(exchange.getRequestHeaders().get("Authorization"));
             if (principal == null) {
                 exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
-                error(exchange, 401, "UNAUTHENTICATED", "A valid bearer token is required");
+                sendError(exchange, foundry, 401, "UNAUTHENTICATED", "A valid bearer token is required");
                 return;
             }
             route(exchange, principal);
         } catch (ActionExecutionException e) {
-            error(exchange, status(e.getCode()), e.getCode().name(), e.getMessage());
+            sendError(exchange, foundry, status(e.getCode()), e.getCode().name(), e.getMessage());
         } catch (RequestError e) {
-            error(exchange, e.status, e.status == 404 ? "NOT_FOUND" : e.status == 405 ? "METHOD_NOT_ALLOWED" : "INVALID_INPUT",
+            sendError(exchange, foundry, e.status, e.status == 404 ? "NOT_FOUND" : e.status == 405 ? "METHOD_NOT_ALLOWED" : "INVALID_INPUT",
                     e.getMessage());
         } catch (RuntimeException e) {
-            error(exchange, 500, "EXECUTION_FAILED", "Action request failed");
+            sendError(exchange, foundry, 500, "EXECUTION_FAILED", "Action request failed");
         } finally {
             exchange.close();
         }
@@ -112,30 +122,14 @@ public final class ActionHttpServer implements AutoCloseable {
                 throw new RequestError(404, "Execution is unavailable");
             }
             send(exchange, 200, history(service.history(principal, UUID.fromString(id))));
-        } else {
+        } else if (workflows == null || !workflows.route(exchange, principal)) {
             throw new RequestError(404, "Route is unavailable");
         }
     }
 
     private void execute(HttpExchange exchange, ActionPrincipal principal) throws IOException, ActionExecutionException {
-        List<String> keys = exchange.getRequestHeaders().get("Idempotency-Key");
-        if (keys == null || keys.size() != 1) {
-            throw new RequestError(400, "Exactly one Idempotency-Key header is required");
-        }
-        String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
-        if (contentType == null || !contentType.split(";", 2)[0].strip().equalsIgnoreCase("application/json")) {
-            throw new RequestError(415, "Expected application/json");
-        }
-        byte[] body = exchange.getRequestBody().readNBytes(MAX_BODY_BYTES + 1);
-        if (body.length > MAX_BODY_BYTES) {
-            throw new RequestError(413, "Action request is too large");
-        }
-        JsonNode request;
-        try {
-            request = JSON.readTree(body);
-        } catch (JsonProcessingException e) {
-            throw new RequestError(400, "Malformed JSON request");
-        }
+        String key = idempotencyKey(exchange, true);
+        JsonNode request = readJson(exchange);
         fields(request, Set.of("actionIri", "actionVersion", "targetIri", "inputs"));
         JsonNode inputs = request.get("inputs");
         if (inputs == null || !inputs.isObject()) {
@@ -144,8 +138,31 @@ public final class ActionHttpServer implements AutoCloseable {
         var values = new LinkedHashMap<String, Value>();
         inputs.fields().forEachRemaining(entry -> values.put(entry.getKey(), rdfValue(entry.getValue())));
         ActionResult result = service.execute(principal, text(request, "actionIri"), text(request, "actionVersion"),
-                text(request, "targetIri"), keys.get(0), values);
+                text(request, "targetIri"), key, values);
         send(exchange, 200, result(result).put("status", "SUCCEEDED"));
+    }
+
+    static String idempotencyKey(HttpExchange exchange, boolean required) {
+        List<String> keys = exchange.getRequestHeaders().get("Idempotency-Key");
+        if (keys == null && !required) return UUID.randomUUID().toString();
+        if (keys == null || keys.size() != 1) throw new RequestError(400, "Exactly one Idempotency-Key header is required");
+        return keys.get(0);
+    }
+
+    static JsonNode readJson(HttpExchange exchange) throws IOException {
+        String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+        if (contentType == null || !contentType.split(";", 2)[0].strip().equalsIgnoreCase("application/json")) {
+            throw new RequestError(415, "Expected application/json");
+        }
+        byte[] body = exchange.getRequestBody().readNBytes(MAX_BODY_BYTES + 1);
+        if (body.length > MAX_BODY_BYTES) {
+            throw new RequestError(413, "Action request is too large");
+        }
+        try {
+            return JSON.readTree(body);
+        } catch (JsonProcessingException e) {
+            throw new RequestError(400, "Malformed JSON request");
+        }
     }
 
     private static Map<String, Integer> historyPage(String query) {
@@ -184,7 +201,7 @@ public final class ActionHttpServer implements AutoCloseable {
         throw new RequestError(400, "RDF IRIs must be absolute");
     }
 
-    private static void fields(JsonNode node, Set<String> names) {
+    static void fields(JsonNode node, Set<String> names) {
         if (node == null || !node.isObject()) {
             throw new RequestError(400, "Expected a JSON object");
         }
@@ -195,7 +212,7 @@ public final class ActionHttpServer implements AutoCloseable {
         });
     }
 
-    private static String text(JsonNode parent, String field) {
+    static String text(JsonNode parent, String field) {
         JsonNode value = parent.get(field);
         if (value == null || !value.isTextual()) {
             throw new RequestError(400, "Expected text field " + field);
@@ -203,14 +220,14 @@ public final class ActionHttpServer implements AutoCloseable {
         return value.textValue();
     }
 
-    private static void requireMethod(HttpExchange exchange, String method) {
+    static void requireMethod(HttpExchange exchange, String method) {
         if (!exchange.getRequestMethod().equals(method)) {
             exchange.getResponseHeaders().set("Allow", method);
             throw new RequestError(405, "Unsupported method");
         }
     }
 
-    private static ObjectNode result(ActionResult result) {
+    static ObjectNode result(ActionResult result) {
         ObjectNode body = JSON.createObjectNode().put("executionId", result.getExecutionId().toString())
                 .put("actionIri", result.getActionIri()).put("actionVersion", result.getActionVersion())
                 .put("targetIri", result.getTargetIri()).put("previousVersion", result.getPreviousVersion())
@@ -256,11 +273,17 @@ public final class ActionHttpServer implements AutoCloseable {
         }
     }
 
-    private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {
-        send(exchange, status, JSON.createObjectNode().put("code", code).put("message", message));
+    private static void sendError(HttpExchange exchange, boolean foundry, int status, String code, String message)
+            throws IOException {
+        if (foundry) {
+            int responseStatus = status == 202 ? 503 : status;
+            send(exchange, responseStatus, WorkflowRoutes.error(responseStatus, code, message));
+        } else {
+            send(exchange, status, JSON.createObjectNode().put("code", code).put("message", message));
+        }
     }
 
-    private static void send(HttpExchange exchange, int status, Object value) throws IOException {
+    static void send(HttpExchange exchange, int status, Object value) throws IOException {
         byte[] body = JSON.writeValueAsBytes(value);
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
@@ -271,7 +294,7 @@ public final class ActionHttpServer implements AutoCloseable {
         }
     }
 
-    private static final class RequestError extends RuntimeException {
+    static final class RequestError extends RuntimeException {
         final int status;
 
         RequestError(int status, String message) {

@@ -1,0 +1,248 @@
+package it.unibz.inf.ontop.action;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.eclipse.rdf4j.model.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import javax.sql.DataSource;
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+import static it.unibz.inf.ontop.action.ActionExecutionException.Code.*;
+
+/** Configured Action aliases, reviewed Agent plans and durable effects on committed object additions. */
+public final class WorkflowService implements AutoCloseable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(WorkflowService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final int MAX_ATTEMPTS = 3;
+    private final WorkflowConfiguration configuration;
+    private final ActionService actions;
+    private final WorkflowStore store;
+    private final Map<List<String>, ActionPrincipal> principals;
+    private final List<WorkflowConfiguration.Automation> enabled;
+    private ScheduledExecutorService worker;
+
+    public WorkflowService(DataSource source, ActionService actions, WorkflowConfiguration configuration,
+                           Collection<ActionPrincipal> trustedPrincipals) {
+        this.configuration = configuration;
+        this.actions = actions;
+        this.store = new WorkflowStore(source);
+        this.enabled = configuration.automations.values().stream().filter(rule -> rule.enabled).collect(Collectors.toList());
+        var byActor = new HashMap<List<String>, ActionPrincipal>();
+        for (var principal : trustedPrincipals) {
+            var key = List.of(principal.getTenantId(), principal.getActorId());
+            var existing = byActor.putIfAbsent(key, principal);
+            if (existing != null && !existing.getRoles().equals(principal.getRoles())) {
+                throw new IllegalArgumentException("All credentials for a workflow actor must have the same roles");
+            }
+        }
+        this.principals = Map.copyOf(byActor);
+    }
+
+    public void checkSchema() throws SQLException {
+        store.checkSchema();
+    }
+
+    public void start(int intervalMillis) throws SQLException {
+        if (intervalMillis < 1 || worker != null) throw new IllegalArgumentException("Invalid automation worker start");
+        if (enabled.isEmpty()) return;
+        for (var rule : enabled) store.activate(rule);
+        worker = Executors.newSingleThreadScheduledExecutor(task -> new Thread(task, "dy-ontop-automations"));
+        worker.scheduleWithFixedDelay(this::poll, 0, intervalMillis, TimeUnit.MILLISECONDS);
+    }
+
+    @Override
+    public void close() {
+        if (worker == null) return;
+        worker.shutdownNow();
+        try {
+            worker.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Validation mode returns null and makes no writes. */
+    public ActionResult apply(ActionPrincipal principal, String ontology, String apiName, JsonNode parameters,
+                              boolean validateOnly, String key) throws ActionExecutionException {
+        var alias = configuration.actions.get(apiName);
+        if (!configuration.ontology.equals(ontology) || alias == null) {
+            throw new ActionExecutionException(ACTION_UNAVAILABLE, "The ontology or Action type is unavailable");
+        }
+        Value primaryKey;
+        Map<String, Value> inputs;
+        try {
+            if (parameters == null || !parameters.isObject()) throw new IllegalArgumentException("Expected Action parameters");
+            primaryKey = alias.key(parameters.get(alias.targetParameter));
+            inputs = alias.inputs(parameters, true);
+            alias.requireInputs(inputs);
+        } catch (IllegalArgumentException e) {
+            alias.type.requirePermission(principal);
+            throw new ActionExecutionException(INVALID_INPUT, e.getMessage());
+        }
+        String target = alias.target(principal, primaryKey);
+        if (validateOnly) {
+            actions.validate(principal, alias.type.getActionIri(), alias.type.getActionVersion(), target, inputs);
+            return null;
+        }
+        return actions.execute(principal, alias.type.getActionIri(), alias.type.getActionVersion(), target, key, inputs);
+    }
+
+    public ObjectNode edits(String apiName, ActionResult result) {
+        var alias = configuration.actions.get(apiName);
+        boolean added = result.getPreviousVersion() == null;
+        boolean deleted = result.getRowVersion() == null;
+        var edits = JSON.createObjectNode().put("type", "edits").put("addedObjectCount", added ? 1 : 0)
+                .put("deletedObjectsCount", deleted ? 1 : 0).put("modifiedObjectsCount", !added && !deleted ? 1 : 0)
+                .put("addedLinksCount", 0).put("deletedLinksCount", 0);
+        edits.putArray("edits").addObject().put("type", added ? "addObject" : deleted ? "deleteObject" : "modifyObject")
+                .put("objectType", alias.objectType).set("primaryKey", alias.primaryKey(result.getTargetKey()));
+        return edits;
+    }
+
+    public ObjectNode catalog(ActionPrincipal principal) throws ActionExecutionException {
+        Set<List<String>> permitted = actions.list(principal).stream()
+                .map(action -> List.of(action.getActionIri(), action.getActionVersion())).collect(Collectors.toSet());
+        ObjectNode root = JSON.createObjectNode().put("ontology", configuration.ontology);
+        var publicActions = root.putArray("actionTypes");
+        configuration.actions.values().stream().filter(alias -> permitted.contains(actionKey(alias)))
+                .sorted(java.util.Comparator.comparing(alias -> alias.name)).forEach(alias -> publicActions.addObject()
+                        .put("apiName", alias.name).put("objectType", alias.objectType).put("targetParameter", alias.targetParameter)
+                        .put("actionVersion", alias.type.getActionVersion()));
+        var publicAgents = root.putArray("agents");
+        configuration.agents.entrySet().stream().filter(entry -> entry.getValue().roles.stream().anyMatch(principal::hasRole)
+                && permitted.contains(actionKey(entry.getValue().action))).sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> publicAgents.addObject().put("apiName", entry.getKey()).put("actionType", entry.getValue().action.name));
+        var publicRules = root.putArray("automations");
+        configuration.automations.values().stream().filter(rule -> permitted.contains(actionKey(rule.source))
+                || principal.hasRole("action_auditor")).sorted(java.util.Comparator.comparing(rule -> rule.name))
+                .forEach(rule -> publicRules.addObject().put("apiName", rule.name).put("enabled", rule.enabled)
+                        .put("triggerActionType", rule.source.name).put("effectActionType", rule.action.name)
+                        .put("minimumPrimaryKey", rule.minimumPrimaryKey));
+        return root;
+    }
+
+    private static List<String> actionKey(WorkflowConfiguration.Alias alias) {
+        return List.of(alias.type.getActionIri(), alias.type.getActionVersion());
+    }
+
+    public ObjectNode prepare(ActionPrincipal principal, String agentName, JsonNode parameters) throws ActionExecutionException {
+        var agent = agent(principal, agentName);
+        Value key;
+        try {
+            if (parameters == null || !parameters.isObject() || parameters.size() != 1)
+                throw new IllegalArgumentException("Expected one target parameter");
+            key = agent.action.key(parameters.get(agent.action.targetParameter));
+        } catch (IllegalArgumentException e) {
+            throw new ActionExecutionException(INVALID_INPUT, e.getMessage());
+        }
+        String target = agent.action.target(principal, key);
+        long version = actions.validate(principal, agent.action.type.getActionIri(), agent.action.type.getActionVersion(), target, agent.inputs);
+        UUID planId = UUID.randomUUID();
+        try {
+            store.savePlan(principal, agentName, agent.revision, planId, key.stringValue(), version);
+        } catch (SQLException e) {
+            throw new ActionExecutionException(EXECUTION_FAILED, "Could not store the reviewed plan", e);
+        }
+        return JSON.createObjectNode().put("planId", planId.toString()).put("actionType", agent.action.name)
+                .put("targetIri", target).put("reviewedVersion", version).put("status", "AWAITING_CONFIRMATION");
+    }
+
+    public ActionResult confirm(ActionPrincipal principal, String agentName, UUID planId) throws ActionExecutionException {
+        var agent = agent(principal, agentName);
+        WorkflowStore.ReviewedTarget reviewed;
+        try {
+            reviewed = store.loadPlan(principal, agentName, agent.revision, planId)
+                    .orElseThrow(() -> new ActionExecutionException(EXECUTION_UNAVAILABLE, "The reviewed plan is unavailable"));
+        } catch (SQLException e) {
+            throw new ActionExecutionException(EXECUTION_FAILED, "Could not read the reviewed plan", e);
+        }
+        return execute(principal, agent.action, reviewed.key, agent.inputs, "agent-" + planId, reviewed.version);
+    }
+
+    private WorkflowConfiguration.Agent agent(ActionPrincipal principal, String name) throws ActionExecutionException {
+        var agent = configuration.agents.get(name);
+        if (agent == null) throw new ActionExecutionException(ACTION_UNAVAILABLE, "The agent is unavailable");
+        if (agent.roles.stream().noneMatch(principal::hasRole)) {
+            throw new ActionExecutionException(FORBIDDEN, "The caller may not use this agent");
+        }
+        agent.action.type.requirePermission(principal);
+        return agent;
+    }
+
+    public ArrayNode automationHistory(ActionPrincipal principal, int limit) throws ActionExecutionException {
+        if (!principal.hasRole("action_history") && !principal.hasRole("action_auditor")) {
+            throw new ActionExecutionException(FORBIDDEN, "Automation history requires a history role");
+        }
+        if (limit < 1 || limit > 200) throw new ActionExecutionException(INVALID_INPUT, "Invalid automation history limit");
+        try {
+            return store.history(principal, limit);
+        } catch (SQLException e) {
+            throw new ActionExecutionException(EXECUTION_FAILED, "Could not read automation history", e);
+        }
+    }
+
+    private void poll() {
+        for (var rule : enabled) {
+            try {
+                store.enqueue(rule);
+                for (int count = 0; count < 16 && !Thread.currentThread().isInterrupted(); count++) {
+                    var claim = store.claim(rule);
+                    if (claim.isEmpty()) break;
+                    deliver(rule, claim.get());
+                }
+            } catch (SQLException e) {
+                LOGGER.warn("Could not poll automation {} with SQL state {}", rule.name, e.getSQLState());
+            } catch (RuntimeException e) {
+                LOGGER.warn("Could not poll automation {}", rule.name);
+            }
+        }
+    }
+
+    private void deliver(WorkflowConfiguration.Automation rule, WorkflowStore.Claim claim) throws SQLException {
+        var principal = principals.get(List.of(claim.tenant, claim.actor));
+        if (principal == null) {
+            store.finish(rule, claim, "FAILED", null, FORBIDDEN.name());
+            return;
+        }
+        String identity = rule.name + "/" + rule.revision + "/" + claim.sourceId;
+        String key = "automate-" + UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
+        ActionResult result;
+        try {
+            result = execute(principal, rule.action, claim.key, rule.inputs, key, claim.version);
+        } catch (ActionExecutionException e) {
+            boolean retryable = e.getCode() == OUTCOME_UNKNOWN || e.getCode() == EXECUTION_FAILED;
+            String status = retryable && claim.attempts < MAX_ATTEMPTS ? "PENDING"
+                    : e.getCode() == OUTCOME_UNKNOWN ? "OUTCOME_UNKNOWN" : "FAILED";
+            store.finish(rule, claim, status, null, e.getCode().name());
+            return;
+        }
+        store.finish(rule, claim, "SUCCEEDED", result.getExecutionId(), null);
+    }
+
+    private ActionResult execute(ActionPrincipal principal, WorkflowConfiguration.Alias alias, String keyValue,
+                                 Map<String, Value> inputs, String idempotencyKey, long version) throws ActionExecutionException {
+        Value key;
+        try {
+            key = alias.type.targetKey().parse(keyValue);
+        } catch (IllegalArgumentException e) {
+            throw new ActionExecutionException(INVALID_INPUT, "The configured target key is invalid", e);
+        }
+        return actions.execute(principal, alias.type.getActionIri(), alias.type.getActionVersion(),
+                alias.target(principal, key), idempotencyKey, inputs, version);
+    }
+}
