@@ -1,5 +1,6 @@
 package it.unibz.inf.ontop.studio;
 
+import com.google.common.collect.ImmutableMultimap;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import it.unibz.inf.ontop.action.ActionRegistry;
@@ -30,7 +31,7 @@ final class StudioQuery implements AutoCloseable {
     synchronized ObjectNode run(JsonNode payload, StudioRun trace) throws Exception {
         var workspace = StudioWorkspace.read(payload);
         String mode = payload.path("mode").asText();
-        if (!mode.equals("validate") && !mode.equals("query")) throw new IllegalArgumentException("Choose validate or query");
+        if (!List.of("validate", "query", "plan").contains(mode)) throw new IllegalArgumentException("Choose validate, query or plan");
 
         var jdbc = trace.step("config", "Read JDBC configuration", () -> {
             var properties = workspace.properties("jdbc");
@@ -61,8 +62,13 @@ final class StudioQuery implements AutoCloseable {
                     .put("message", "Ontology, mapping and connection are ready.");
         }
         try (var connection = repository.getConnection()) {
+            String sparql = workspace.require("query");
+            if (mode.equals("plan")) {
+                String plan = trace.step("plan", "Reformulate SPARQL to SQL", () -> connection.reformulate(sparql, ImmutableMultimap.of()));
+                return StudioServer.JSON.createObjectNode().put("ok", true).put("kind", "plan").put("plan", plan);
+            }
             Query parsed = trace.step("sparql", "Parse SPARQL", () ->
-                    connection.prepareQuery(QueryLanguage.SPARQL, workspace.require("query"), (String) null));
+                    connection.prepareQuery(QueryLanguage.SPARQL, sparql, (String) null));
             parsed.setMaxExecutionTime(15);
             return trace.step("result", "Evaluate SPARQL", () -> evaluate(parsed));
         }

@@ -19,7 +19,7 @@ const dictionary = {
     restore: 'Restore sample', restoreQuestion: 'Replace the current draft with the order sample?', copy: 'Copy', save: 'Save file',
     runner: 'Run checks', runnerLead: 'Uses the current files in the editor.', actionLead: 'Uses the configuration published to the Action service.', validate: 'Validate', connection: 'JDBC URL',
     listOrders: 'List orders', pendingOrder: 'Check order 42', validateLead: 'Check ontology terms, read and write mappings, workflow references and JDBC metadata.',
-    token: 'Bearer token', parameters: 'Parameters', execute: 'Execute Action…', confirmTitle: 'Execute against the live service',
+    token: 'Bearer token', parameters: 'JSON parameters', execute: 'Review execution…', confirmTitle: 'Confirm this Action',
     confirm: 'Confirm execution', cancel: 'Cancel', output: 'Execution console', initialOutput: 'Results and trace events appear here.',
     trace: 'Live trace', results: 'Results', copyJson: 'Copy JSON', sourceCode: 'Source on GitHub',
     model: 'Ontology & data', behavior: 'Actions & workflows', tests: 'Tests', purposeOntology: 'OWL ontology',
@@ -35,7 +35,16 @@ const dictionary = {
     config: 'Read JDBC configuration', actions: 'Validate Actions and workflows', modelStep: 'Load ontology and mapping',
     source: 'Compile mapping against JDBC', reuse: 'Reuse compiled mapping', sparql: 'Parse SPARQL', result: 'Evaluate SPARQL', parametersStep: 'Prepare Action request',
     action: 'Call the Action service', kindBoolean: 'ASK result', importCount: 'Files imported', noImports: 'No matching configuration files found.',
-    badParams: 'Action parameters must be a JSON object.', confirmText: 'This will send the current parameters to the live Action service.',
+    inspectSql: 'Inspect SQL', plan: 'Reformulate SPARQL to SQL', nativePlan: 'Ontop plan · query not executed',
+    loadActions: 'Load Actions', publishedActions: 'Published Actions', customAction: 'Enter Action manually',
+    catalog: 'Load published Actions', catalogLoaded: 'Published Actions available for this token', noActions: 'This token has access to zero published Actions.',
+    form: 'Use form', editJson: 'Edit JSON', required: 'required', needsValue: 'Enter a value for',
+    reviewedVersion: 'Reviewed row version', reviewedCreate: 'Ready to create an object',
+    reviewStale: 'Run preflight to review the current parameters.', updateService: 'Update the Action service to confirm reviewed executions.',
+    retryAction: 'Retry submission…', unknownOutcome: 'The outcome is uncertain. Retry the same submission to recover its receipt.',
+    revisedConflict: 'The target or Action changed. Run preflight again.', rawResponse: 'Service response', uncertain: 'Outcome uncertain',
+    archiveOpened: 'Workspace opened', oneArchive: 'Open one Studio ZIP at a time.',
+    replaceDraft: 'Replace your current draft with this workspace?', duplicateImport: 'Multiple files match',
   },
   zh: {
     workspace: '工作台', history: '运行历史', export: '导出 ZIP', sample: '订单样例', modified: '已编辑工作区',
@@ -43,7 +52,7 @@ const dictionary = {
     automation: '自动化', eventAction: '事件 → Action', files: '项目文件', restore: '恢复样例', restoreQuestion: '用订单样例替换当前草稿？',
     copy: '复制', save: '下载文件', runner: '现场测试', runnerLead: '使用编辑器里的当前文件。', actionLead: '使用 Action 服务中已发布的配置。', validate: '配置校验', connection: 'JDBC URL',
     listOrders: '列出订单', pendingOrder: '检查订单 42', validateLead: '检查本体词汇、读写映射、工作流引用及 JDBC 元数据。',
-    token: 'Bearer 令牌', parameters: '执行参数', execute: '执行 Action…', confirmTitle: '执行真实 Action', confirm: '确认执行',
+    token: 'Bearer 令牌', parameters: 'JSON 参数', execute: '核对并执行…', confirmTitle: '确认执行此 Action', confirm: '确认执行',
     cancel: '取消', output: '执行控制台', initialOutput: '执行轨迹和查询结果会出现在这里。', trace: '实时轨迹', results: '执行结果',
     copyJson: '复制 JSON', sourceCode: 'GitHub 源码', model: '本体与数据', behavior: 'Action 与工作流', tests: '测试',
     purposeOntology: 'OWL 业务本体', purposeMapping: '虚拟图谱读映射', purposeJdbc: '查询服务连接配置', purposeDefinitions: 'RDF Action 定义',
@@ -56,14 +65,25 @@ const dictionary = {
     unreachable: '工作区加载失败。', interrupted: '引擎在返回结果前中断。', config: '读取 JDBC 配置', actions: '校验 Action 与工作流',
     modelStep: '加载本体与读映射', source: '连接 JDBC 并编译映射', reuse: '复用已编译映射', sparql: '解析 SPARQL', result: '执行 SPARQL',
     parametersStep: '准备 Action 请求', action: '调用 Action 服务', kindBoolean: 'ASK 结果', importCount: '个文件已导入',
-    noImports: '没有找到匹配的配置文件。', badParams: 'Action 参数必须是 JSON 对象。', confirmText: '当前参数会提交到正在运行的 Action 服务。',
+    noImports: '没有找到匹配的配置文件。',
+    inspectSql: '查看 SQL', plan: '将 SPARQL 改写为 SQL', nativePlan: 'Ontop 执行计划 · 尚未执行查询',
+    loadActions: '加载 Action', publishedActions: '已发布的 Action', customAction: '手动填写 Action',
+    catalog: '加载已发布的 Action', catalogLoaded: '当前令牌可使用的已发布 Action', noActions: '当前令牌可使用的已发布 Action 为零。',
+    form: '使用表单', editJson: '编辑 JSON', required: '必填', needsValue: '请输入参数',
+    reviewedVersion: '已预检的行版本', reviewedCreate: '可创建对象',
+    reviewStale: '请先预检当前参数。', updateService: '请更新 Action 服务，以启用预检后确认。',
+    retryAction: '重试本次提交…', unknownOutcome: '提交结果尚未确认。可重试同一次提交以获取回执。',
+    revisedConflict: '目标数据或 Action 已变化，请重新预检。', rawResponse: '服务响应', uncertain: '结果待核对',
+    archiveOpened: '已打开工作区', oneArchive: '每次可打开一个 Studio ZIP。',
+    replaceDraft: '用此工作区替换当前草稿？', duplicateImport: '多个文件匹配',
   },
 };
 
 const state = {
   locale: navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en',
-  originals: {}, documents: {}, format: 'obda', active: 'query', mode: 'query', connected: false,
-  busy: false, steps: new Map(), result: null, history: [], actionPort: 8090, keys: new Map(), test: 'query',
+  originals: {}, documents: {}, format: 'obda', originalFormat: 'obda', active: 'query', mode: 'query', connected: false,
+  busy: false, steps: new Map(), result: null, history: [], actionPort: 8090, test: 'query',
+  catalog: null, schema: null, rawParameters: true, review: null, pending: null, confirmation: null,
 };
 const t = key => dictionary[state.locale][key] ?? key;
 const node = (tag, text, className) => {
@@ -74,7 +94,7 @@ const node = (tag, text, className) => {
 };
 const fileName = file => file.id === 'mapping' && state.format === 'r2rml' ? 'orders.r2rml.ttl' : file.name;
 const fileType = file => file.id === 'mapping' && state.format === 'r2rml' ? 'R2RML' : file.type;
-const dirty = id => state.documents[id] !== state.originals[id];
+const dirty = id => state.documents[id] !== state.originals[id] || (id === 'mapping' && state.format !== state.originalFormat);
 const workspace = () => ({ format: state.format, documents: state.documents });
 const post = (path, payload) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
 
@@ -87,6 +107,7 @@ function drawLocale() {
   $('engine-status').textContent = t(state.connected ? 'local' : 'offline');
   drawFiles();
   drawEditorHeading();
+  drawActionFields();
   drawRunner();
   drawRun();
 }
@@ -201,14 +222,24 @@ function drawRunner() {
   $('runner-subtitle').textContent = t(state.mode === 'action' ? 'actionLead' : 'runnerLead');
   $('action-address').textContent = `http://127.0.0.1:${state.actionPort}`;
   $('run-label').textContent = t(state.busy ? 'running' : { query: 'runQuery', validate: 'runValidate', action: 'runAction' }[state.mode]);
-  for (const id of ['run', 'action-execute', 'export']) $(id).disabled = state.busy || !state.connected;
+  const disabled = state.busy || !state.connected;
+  for (const id of ['run', 'export', 'inspect-plan', 'load-actions', 'action-retry']) $(id).disabled = disabled;
+  $('action-execute').disabled = disabled || !state.review || !!state.pending;
+  $('action-retry').hidden = !state.pending;
+  $('action-review').textContent = state.pending ? t('unknownOutcome')
+    : state.review ? reviewVersion(state.review) : t('reviewStale');
+  $('action-review').dataset.ready = String(!!state.review && !state.pending);
 }
 
 const actionLabels = { config: 'config', actions: 'actions', model: 'modelStep', source: 'source', reuse: 'reuse', sparql: 'sparql',
-  result: 'result', parameters: 'parametersStep', action: 'action' };
+  result: 'result', parameters: 'parametersStep', action: 'action', catalog: 'catalog', plan: 'plan' };
 const milliseconds = value => value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${value} ms`;
-const modes = () => ({ query: t('runQuery'), validate: t('runValidate'), action: t('runAction'), execute: t('runningAction') });
-const status = () => state.busy ? 'running' : state.result ? state.result.ok ? 'passed' : 'failed' : 'ready';
+const modes = () => ({ query: t('runQuery'), validate: t('runValidate'), plan: t('inspectSql'), catalog: t('catalog'),
+  action: t('runAction'), execute: t('runningAction') });
+const outcome = result => result.uncertain ? 'uncertain' : result.ok ? 'passed' : 'failed';
+const status = () => state.busy ? 'running' : state.result ? outcome(state.result) : 'ready';
+const reviewVersion = review => review.reviewedVersion === undefined ? t('reviewedCreate')
+  : `${t('reviewedVersion')} ${review.reviewedVersion}`;
 
 function drawRun() {
   const label = status();
@@ -219,11 +250,19 @@ function drawRun() {
   $('output-detail').textContent = state.busy || state.result ? modes()[state.test] : t('initialOutput');
   const trace = $('trace');
   trace.replaceChildren();
+  const longest = Math.max(1, ...Array.from(state.steps.values(), step => step.milliseconds ?? 0));
   for (const step of state.steps.values()) {
     const row = node('li', undefined, 'trace-item');
     row.dataset.status = step.status;
     row.append(node('i'), node('span', actionLabels[step.id] ? t(actionLabels[step.id]) : step.label), node('small',
       step.milliseconds == null ? '…' : milliseconds(step.milliseconds)));
+    if (step.milliseconds > 0) {
+      const meter = node('progress', undefined, 'trace-meter');
+      meter.max = longest;
+      meter.value = step.milliseconds;
+      meter.setAttribute('aria-hidden', 'true');
+      row.append(meter);
+    }
     if (step.detail) row.append(node('p', step.detail));
     trace.append(row);
   }
@@ -261,17 +300,40 @@ function drawResult() {
     view.append(node('p', `${data.rows.length} ${t(data.rows.length === 1 ? 'row' : 'rows')}${data.truncated ? ` · ${t('omitted')}` : ''}`, 'result-message'), wrapper);
   } else if (data.kind === 'boolean') {
     const line = node('p', `${t('kindBoolean')} `, 'result-message');
-    line.append(node('strong', String(data.value)));
+    const value = node('strong', String(data.value));
+    value.dataset.value = String(data.value);
+    line.append(value);
     view.append(line);
-  } else if (data.kind === 'action') {
-    const message = data.ok ? data.executionId ? 'committed' : 'criteriaPassed' : 'rejected';
-    view.append(node('p', [t(message), `HTTP ${data.status}`, data.executionId].filter(Boolean).join(' · '), `result-message${data.ok ? '' : ' error'}`));
-    view.append(node('pre', JSON.stringify(data.response, null, 2), 'response-json'));
+  } else if (data.kind === 'plan') {
+    const plan = node('pre', data.plan, 'response-json native-plan');
+    plan.tabIndex = 0;
+    view.append(node('p', t('nativePlan'), 'result-message'), plan);
+  } else if (data.kind === 'action' || data.kind === 'catalog') {
+    drawServiceResult(view, data);
   } else if (data.kind === 'validation') {
     view.append(node('p', t('validated'), 'result-message'));
   } else {
     view.append(node('p', data.message ?? t(data.ok ? 'passed' : 'failed'), `result-message${data.ok ? '' : ' error'}`));
   }
+}
+
+function drawServiceResult(view, data) {
+  let message;
+  if (!data.ok) message = data.uncertain ? 'uncertain' : 'rejected';
+  else if (data.kind === 'catalog') message = data.response.actionTypes?.length ? 'catalogLoaded' : 'noActions';
+  else message = data.executionId ? 'committed' : 'criteriaPassed';
+  view.append(node('p', [t(message), `HTTP ${data.status}`, data.executionId].filter(Boolean).join(' · '),
+    `result-message${data.ok ? '' : ' error'}`));
+  if (data.kind === 'action' && data.ok && data.actionRevision) {
+    view.append(node('p', reviewVersion(data), 'result-detail'));
+  }
+  const detail = data.validationCode === 'WRITE_CONFLICT' ? t('revisedConflict')
+    : data.response.validation?.submissionCriteria?.[0]?.configuredFailureMessage
+      ?? data.response.parameters?.message ?? data.response.message;
+  if (detail) view.append(node('p', detail, 'result-message error'));
+  const raw = node('details', undefined, 'service-response');
+  raw.append(node('summary', t('rawResponse')), node('pre', JSON.stringify(data.response, null, 2), 'response-json'));
+  view.append(raw);
 }
 
 async function events(response, accept) {
@@ -297,39 +359,116 @@ async function events(response, accept) {
   }
 }
 
-function ordered(value) {
-  if (Array.isArray(value)) return value.map(ordered);
-  if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.keys(value).sort().map(key => [key, ordered(value[key])]));
-}
-
-function actionInput(execute) {
-  let parameters;
-  try {
-    parameters = JSON.parse($('action-parameters').value);
-  } catch {
-    throw new Error(t('badParams'));
+function drawActionFields() {
+  $('action-choice').hidden = !state.catalog?.actionTypes?.length;
+  $('action-names').hidden = !!state.schema;
+  $('action-schema').hidden = !state.schema;
+  $('action-version').textContent = state.schema ? `${state.schema.objectType} · v${state.schema.actionVersion}` : '';
+  $('action-fields').hidden = state.rawParameters;
+  $('action-json').hidden = !state.rawParameters;
+  $('action-parameter-mode').hidden = !state.schema?.parameters?.length;
+  $('action-parameter-mode').textContent = t(state.rawParameters ? 'form' : 'editJson');
+  const manual = $('action-catalog').querySelector('option[value=""]');
+  if (manual) manual.textContent = t('customAction');
+  for (const hint of $('action-fields').querySelectorAll('[data-parameter-type]')) {
+    hint.textContent = hint.dataset.parameterType + (hint.dataset.required === 'true' ? ` · ${t('required')}` : '');
   }
-  if (!parameters || Array.isArray(parameters) || typeof parameters !== 'object') throw new Error(t('badParams'));
-  const ontology = $('action-ontology').value.trim();
-  const action = $('action-name').value.trim();
-  const token = $('action-token').value.trim();
-  const identity = JSON.stringify([ontology, action, ordered(parameters)]);
-  if (execute && !state.keys.has(identity)) state.keys.set(identity, crypto.randomUUID());
-  return { ontology, action, parameters, token, execute, key: execute ? state.keys.get(identity) : undefined };
 }
 
-async function run(execute = false) {
+function chooseAction() {
+  state.schema = state.catalog?.actionTypes?.find(action => action.apiName === $('action-catalog').value) ?? null;
+  state.rawParameters = !state.schema?.parameters?.length;
+  state.review = null;
+  const fields = $('action-fields');
+  fields.replaceChildren();
+  if (state.schema) {
+    for (const parameter of state.schema.parameters ?? []) {
+      const type = parameter.datatype?.split('#').at(-1) ?? 'IRI';
+      const label = node('label', undefined, 'parameter-field');
+      const name = node('span', parameter.name);
+      const hint = node('small');
+      hint.dataset.parameterType = type;
+      hint.dataset.required = String(parameter.required);
+      const control = node(type === 'boolean' ? 'select' : 'input');
+      control.dataset.parameter = parameter.name;
+      control.dataset.datatype = type;
+      control.required = parameter.required;
+      control.autocomplete = 'off';
+      if (type === 'boolean') {
+        for (const value of ['', 'true', 'false']) {
+          const option = node('option', value || '—');
+          option.value = value;
+          control.append(option);
+        }
+      } else {
+        control.spellcheck = false;
+        if (type === 'integer' || type === 'decimal') control.inputMode = type === 'integer' ? 'numeric' : 'decimal';
+        if (state.catalog.ontology === 'orders' && state.schema.apiName === 'approveOrder' && parameter.name === 'order') {
+          control.value = '42';
+        }
+      }
+      label.append(name, hint, control);
+      fields.append(label);
+    }
+    $('action-parameters').value = JSON.stringify(formParameters(false), null, 2);
+  }
+  drawActionFields();
+  drawRunner();
+}
+
+function showCatalog(catalog) {
+  state.catalog = catalog;
+  const select = $('action-catalog');
+  const manual = node('option', t('customAction'));
+  manual.value = '';
+  select.replaceChildren(manual);
+  for (const action of catalog?.actionTypes ?? []) {
+    const option = node('option', action.apiName);
+    option.value = action.apiName;
+    select.append(option);
+  }
+  const actions = catalog?.actionTypes ?? [];
+  select.value = actions.find(action => action.apiName === $('action-name').value.trim())?.apiName ?? actions[0]?.apiName ?? '';
+  chooseAction();
+}
+
+function formParameters(requireValues) {
+  const parameters = Object.create(null);
+  for (const input of $('action-fields').querySelectorAll('[data-parameter]')) {
+    const name = input.dataset.parameter;
+    if (!input.value) {
+      if (requireValues && input.required) throw new Error(`${t('needsValue')} ${name}`);
+      continue;
+    }
+    parameters[name] = input.dataset.datatype === 'boolean' ? input.value === 'true' : input.value;
+  }
+  return parameters;
+}
+
+function actionInput() {
+  return {
+    ontology: state.schema ? state.catalog.ontology : $('action-ontology').value.trim(),
+    action: state.schema?.apiName ?? $('action-name').value.trim(),
+    parametersText: state.rawParameters ? $('action-parameters').value : JSON.stringify(formParameters(true), null, 2),
+    token: $('action-token').value.trim(),
+  };
+}
+
+async function run(test = state.mode, confirmation = null) {
   if (state.busy || !state.connected) return;
-  const mode = state.mode;
+  const action = ['action', 'catalog', 'execute'].includes(test);
   let input;
   try {
-    input = mode === 'action' ? actionInput(execute) : { mode, ...workspace() };
+    if (test === 'execute') input = { ...confirmation, execute: true };
+    else if (test === 'catalog') input = { catalog: true, token: $('action-token').value.trim() };
+    else if (test === 'action') input = actionInput();
+    else input = { mode: test, ...workspace() };
   } catch (error) {
     showStatus(error.message);
     return;
   }
-  state.test = execute ? 'execute' : mode;
+  if (action) state.review = null;
+  state.test = test;
   state.busy = true;
   state.result = null;
   state.steps = new Map();
@@ -338,7 +477,7 @@ async function run(execute = false) {
   drawRun();
   const started = performance.now();
   try {
-    await events(await post(mode === 'action' ? '/api/action' : '/api/run', input), event => {
+    await events(await post(action ? '/api/action' : '/api/run', input), event => {
       if (event.type === 'step') state.steps.set(event.id, event);
       if (event.type === 'result') state.result = event;
       drawRun();
@@ -348,11 +487,50 @@ async function run(execute = false) {
     state.result = { ok: false, message: error.message, milliseconds: Math.floor(performance.now() - started) };
   } finally {
     state.busy = false;
+    if (test === 'catalog' && input.token === $('action-token').value.trim()) {
+      showCatalog(state.result.ok ? state.result.response : null);
+    }
+    if (test === 'action' && state.result.ok) {
+      if (!state.result.actionRevision) showStatus(t('updateService'));
+      else if (sameActionInput(input)) {
+        state.review = { ...input, key: crypto.randomUUID(), actionRevision: state.result.actionRevision,
+          reviewedVersion: state.result.reviewedVersion };
+      }
+    }
+    if (test === 'execute') {
+      const uncertain = !state.result.kind || state.result.status >= 500;
+      state.result.uncertain = uncertain;
+      state.pending = uncertain ? confirmation : null;
+      if (uncertain) showStatus(t('unknownOutcome'));
+    }
     state.history.unshift({ time: new Date(), steps: new Map(state.steps), result: state.result, test: state.test });
     state.history.splice(16);
     drawRunner();
     drawRun();
   }
+}
+
+function sameActionInput(input) {
+  try {
+    const current = actionInput();
+    return Object.entries(current).every(([name, value]) => value === input[name]);
+  } catch {
+    return false;
+  }
+}
+
+function invalidateReview() {
+  state.review = null;
+  drawRunner();
+}
+
+function confirmAction(review) {
+  if (!review || state.busy) return;
+  state.confirmation = review;
+  $('write-detail').textContent = [`${review.ontology} / ${review.action}`, $('action-address').textContent,
+    reviewVersion(review)].join(' · ');
+  $('write-parameters').textContent = review.parametersText;
+  $('write-dialog').showModal();
 }
 
 function selectMode(mode) {
@@ -369,8 +547,10 @@ function history() {
   state.history.forEach(entry => {
     const item = node('button', undefined, 'history-item');
     item.type = 'button';
-    item.append(node('span', modes()[entry.test]), node('time', format.format(entry.time)),
-      node('span', t(entry.result.ok ? 'passed' : 'failed'), 'status'));
+    const label = outcome(entry.result);
+    const status = node('span', t(label), 'status');
+    status.dataset.status = label;
+    item.append(node('span', modes()[entry.test]), node('time', format.format(entry.time)), status);
     item.addEventListener('click', () => {
       if (state.busy) return;
       state.steps = new Map(entry.steps);
@@ -416,21 +596,36 @@ function identify(name, text, single) {
 }
 
 async function importFiles(selected) {
-  let first;
-  let count = 0;
+  const archive = selected.find(file => /\.zip$/i.test(file.name));
+  if (archive) {
+    if (selected.length !== 1) throw new Error(t('oneArchive'));
+    const response = await fetch('/api/import', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: archive });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message);
+    if (files.some(file => dirty(file.id)) && !window.confirm(t('replaceDraft'))) return;
+    state.documents = Object.fromEntries(files.map(file => [file.id, data.documents[file.id] ?? '']));
+    state.format = data.format;
+    openFile(Object.keys(data.documents)[0]);
+    syncJdbc();
+    showStatus(t('archiveOpened'));
+    return;
+  }
+  const documents = new Map();
+  let format = state.format;
   for (const file of selected) {
     if (file.size > 1024 * 1024) continue;
     const text = await file.text();
     const id = identify(file.name, text, selected.length === 1);
     if (!id) continue;
-    state.documents[id] = text;
-    if (id === 'mapping') state.format = /\.obda$/i.test(file.name) || /\[MappingDeclaration\]/.test(text) ? 'obda' : 'r2rml';
-    first ??= id;
-    count++;
+    if (documents.has(id)) throw new Error(`${t('duplicateImport')} ${fileName(files.find(item => item.id === id))}`);
+    documents.set(id, text);
+    if (id === 'mapping') format = /\.obda$/i.test(file.name) || /\[MappingDeclaration\]/.test(text) ? 'obda' : 'r2rml';
   }
-  if (first) openFile(first);
+  for (const [id, text] of documents) state.documents[id] = text;
+  state.format = format;
+  if (documents.size) openFile(documents.keys().next().value);
   syncJdbc();
-  showStatus(count ? `${count} ${t('importCount')}` : t('noImports'));
+  showStatus(documents.size ? `${documents.size} ${t('importCount')}` : t('noImports'));
 }
 
 document.addEventListener('click', event => {
@@ -461,11 +656,30 @@ $('jdbc-url').addEventListener('change', event => {
   if (state.active === 'jdbc') openFile('jdbc');
 });
 $('run').addEventListener('click', () => run());
-$('action-execute').addEventListener('click', () => {
-  $('write-detail').textContent = `${t('confirmText')} ${$('action-name').value} · ${$('action-address').textContent}`;
-  $('write-dialog').showModal();
+$('inspect-plan').addEventListener('click', () => run('plan'));
+$('load-actions').addEventListener('click', () => run('catalog'));
+$('action-catalog').addEventListener('change', chooseAction);
+$('action-token').addEventListener('input', () => showCatalog(null));
+for (const id of ['action-name', 'action-ontology', 'action-parameters', 'action-fields']) {
+  $(id).addEventListener('input', invalidateReview);
+}
+$('action-parameter-mode').addEventListener('click', () => {
+  if (!state.rawParameters) $('action-parameters').value = JSON.stringify(formParameters(false), null, 2);
+  state.rawParameters = !state.rawParameters;
+  drawActionFields();
+  invalidateReview();
 });
-$('confirm-execute').addEventListener('click', () => { $('write-dialog').close(); run(true); });
+$('action-execute').addEventListener('click', () => {
+  if (state.review && sameActionInput(state.review)) confirmAction(state.review);
+  else invalidateReview();
+});
+$('action-retry').addEventListener('click', () => confirmAction(state.pending));
+$('confirm-execute').addEventListener('click', () => {
+  const confirmed = state.confirmation;
+  $('write-dialog').close();
+  if (confirmed) run('execute', confirmed);
+});
+$('write-dialog').addEventListener('close', () => { state.confirmation = null; });
 $('history-open').addEventListener('click', history);
 $('locale').addEventListener('click', () => { state.locale = state.locale === 'en' ? 'zh' : 'en'; drawLocale(); });
 $('copy-file').addEventListener('click', () => copy(editor.value));
@@ -493,7 +707,7 @@ $('file-picker').addEventListener('change', async event => {
 $('restore').addEventListener('click', () => {
   if (files.some(file => dirty(file.id)) && !window.confirm(t('restoreQuestion'))) return;
   state.documents = { ...state.originals };
-  state.format = 'obda';
+  state.format = state.originalFormat;
   syncJdbc();
   openFile('query');
   showStatus('');
@@ -514,6 +728,7 @@ async function start() {
     state.originals = data.documents;
     state.documents = { ...state.originals };
     state.format = data.format;
+    state.originalFormat = data.format;
     state.actionPort = data.actionPort;
     state.connected = true;
     $('engine-state').dataset.state = 'ready';

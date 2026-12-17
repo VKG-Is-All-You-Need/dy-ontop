@@ -44,7 +44,7 @@
         <div class="panel-heading file-heading">
           <h2 id="files-title" data-i18n="files">Project files</h2>
           <button class="icon-button" type="button" id="import" title="Import configuration files" aria-label="Import configuration files">＋</button>
-          <input type="file" id="file-picker" multiple accept=".ttl,.owl,.obda,.properties,.yaml,.yml,.json,.rq,.sparql" hidden>
+          <input type="file" id="file-picker" multiple accept=".zip,.ttl,.owl,.obda,.properties,.yaml,.yml,.json,.rq,.sparql" hidden>
         </div>
         <div id="file-list" class="file-list"></div>
         <div class="file-footer"><button class="text-button" type="button" id="restore" data-i18n="restore">Restore sample</button></div>
@@ -80,22 +80,36 @@
           <div id="query-options" class="mode-options">
             <label for="jdbc-url" data-i18n="connection">JDBC URL</label>
             <input id="jdbc-url" type="text" placeholder="jdbc:duckdb:" spellcheck="false" autocomplete="off">
-            <div class="preset-row"><button class="button quiet small" type="button" data-query="select" data-i18n="listOrders">List orders</button><button class="button quiet small" type="button" data-query="ask" data-i18n="pendingOrder">Check order 42</button></div>
+            <div class="preset-row"><button class="button quiet small" type="button" data-query="select" data-i18n="listOrders">List orders</button><button class="button quiet small" type="button" data-query="ask" data-i18n="pendingOrder">Check order 42</button><button class="button quiet small" type="button" id="inspect-plan" data-i18n="inspectSql">Inspect SQL</button></div>
           </div>
           <div id="validation-options" class="mode-options" hidden>
             <p data-i18n="validateLead">Check ontology terms, read and write mappings, workflow references and JDBC metadata.</p>
           </div>
           <div id="action-options" class="mode-options" hidden>
             <p id="action-address" class="action-address"></p>
-            <div class="action-names">
+            <label for="action-token" data-i18n="token">Bearer token</label>
+            <div class="service-access">
+              <input id="action-token" type="password" placeholder="••••••••" autocomplete="off">
+              <button class="button quiet small" type="button" id="load-actions" data-i18n="loadActions">Load Actions</button>
+            </div>
+            <label id="action-choice" hidden><span data-i18n="publishedActions">Published Actions</span><select id="action-catalog"></select></label>
+            <div id="action-names" class="action-names">
               <label><span data-i18n="ontology">Ontology</span><input id="action-ontology" value="orders" spellcheck="false"></label>
               <label><span>Action</span><input id="action-name" value="approveOrder" spellcheck="false"></label>
             </div>
-            <label for="action-token" data-i18n="token">Bearer token</label>
-            <input id="action-token" type="password" placeholder="••••••••" autocomplete="off">
-            <label for="action-parameters" data-i18n="parameters">Parameters</label>
-            <textarea rows="2" id="action-parameters" spellcheck="false">{ "order": 42 }</textarea>
-            <button class="button write-button" type="button" id="action-execute" data-i18n="execute">Execute Action…</button>
+            <div class="action-schema" id="action-schema" hidden>
+              <span id="action-version"></span>
+              <button class="text-button" type="button" id="action-parameter-mode">Edit JSON</button>
+            </div>
+            <div id="action-fields" class="action-fields" hidden></div>
+            <label id="action-json"><span data-i18n="parameters">Parameters</span>
+              <textarea rows="3" id="action-parameters" spellcheck="false">{ "order": 42 }</textarea>
+            </label>
+            <p id="action-review" class="action-review" role="status"></p>
+            <div class="action-controls">
+              <button class="button write-button" type="button" id="action-execute" data-i18n="execute" disabled>Review execution…</button>
+              <button class="button quiet" type="button" id="action-retry" data-i18n="retryAction" hidden>Retry submission…</button>
+            </div>
           </div>
           <button class="run-button" type="button" id="run" disabled><span class="run-glyph" aria-hidden="true"></span><b id="run-label">Run SPARQL</b><kbd>Ctrl ↵</kbd></button>
           <p class="runner-note" id="runner-note" role="status"></p>
@@ -124,6 +138,7 @@
   <dialog id="write-dialog" aria-labelledby="write-title">
     <div class="dialog-head"><h2 id="write-title" data-i18n="confirmTitle">Execute against the live service</h2><button class="icon-button" type="button" data-close="write-dialog" aria-label="Close">×</button></div>
     <p id="write-detail"></p>
+    <pre id="write-parameters" class="response-json" tabindex="0" aria-label="Reviewed parameters"></pre>
     <div class="dialog-buttons"><button class="button quiet" type="button" data-close="write-dialog" data-i18n="cancel">Cancel</button><button class="button write-button" type="button" id="confirm-execute" data-i18n="confirm">Confirm execution</button></div>
   </dialog>
 </body>

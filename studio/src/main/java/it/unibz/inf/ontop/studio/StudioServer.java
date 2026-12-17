@@ -94,18 +94,34 @@ final class StudioServer implements AutoCloseable {
     }
 
     private void post(HttpExchange exchange, String path) throws IOException {
-        if (!Set.of("/api/export", "/api/run", "/api/action").contains(path)) {
+        if (!Set.of("/api/export", "/api/import", "/api/run", "/api/action").contains(path)) {
             error(exchange, 404, "Studio route is unavailable");
             return;
         }
+        boolean importing = path.equals("/api/import");
+        String mime = importing ? "application/zip" : "application/json";
         var contentType = exchange.getRequestHeaders().getFirst("Content-Type");
-        if (contentType == null || !contentType.split(";", 2)[0].strip().equalsIgnoreCase("application/json")) {
-            error(exchange, 415, "Expected JSON");
+        if (contentType == null || !contentType.split(";", 2)[0].strip().equalsIgnoreCase(mime)) {
+            error(exchange, 415, "Expected " + mime);
             return;
         }
         byte[] body = exchange.getRequestBody().readNBytes(MAX_BODY + 1);
         if (body.length > MAX_BODY) {
             error(exchange, 413, "The workspace exceeds 1 MiB");
+            return;
+        }
+        if (importing) {
+            ObjectNode workspace;
+            try {
+                workspace = StudioWorkspace.readArchive(body, MAX_BODY);
+            } catch (IOException e) {
+                error(exchange, 400, "Could not read this Studio ZIP");
+                return;
+            } catch (IllegalArgumentException e) {
+                error(exchange, 400, e.getMessage());
+                return;
+            }
+            sendJson(exchange, 200, workspace);
             return;
         }
         JsonNode input;

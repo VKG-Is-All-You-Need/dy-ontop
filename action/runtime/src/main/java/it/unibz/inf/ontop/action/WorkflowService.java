@@ -79,27 +79,76 @@ public final class WorkflowService implements AutoCloseable {
     /** Validation mode returns null and makes no writes. */
     public ActionResult apply(ActionPrincipal principal, String ontology, String apiName, JsonNode parameters,
                               boolean validateOnly, String key) throws ActionExecutionException {
+        if (validateOnly) {
+            review(principal, ontology, apiName, parameters);
+            return null;
+        }
+        return apply(principal, ontology, apiName, parameters, key, null, null);
+    }
+
+    public Review review(ActionPrincipal principal, String ontology, String apiName, JsonNode parameters)
+            throws ActionExecutionException {
+        var request = resolve(principal, ontology, apiName, parameters);
+        var type = request.alias.type;
+        Long version = actions.validate(principal, type.getActionIri(), type.getActionVersion(), request.target, request.inputs);
+        return new Review(request.alias.revision, version);
+    }
+
+    public ActionResult apply(ActionPrincipal principal, String ontology, String apiName, JsonNode parameters,
+                              String key, String reviewedRevision, Long reviewedVersion) throws ActionExecutionException {
+        var request = resolve(principal, ontology, apiName, parameters);
+        if (reviewedRevision != null && !reviewedRevision.equals(request.alias.revision)) {
+            throw new ActionExecutionException(WRITE_CONFLICT, "The published Action changed after review");
+        }
+        if (reviewedRevision != null && !request.alias.creates() && reviewedVersion == null) {
+            throw new ActionExecutionException(INVALID_INPUT, "An existing target requires the reviewed row version");
+        }
+        var type = request.alias.type;
+        return actions.execute(principal, type.getActionIri(), type.getActionVersion(), request.target, key,
+                request.inputs, reviewedVersion);
+    }
+
+    private ApplyRequest resolve(ActionPrincipal principal, String ontology, String apiName, JsonNode parameters)
+            throws ActionExecutionException {
         var alias = configuration.actions.get(apiName);
         if (!configuration.ontology.equals(ontology) || alias == null) {
             throw new ActionExecutionException(ACTION_UNAVAILABLE, "The ontology or Action type is unavailable");
         }
-        Value primaryKey;
-        Map<String, Value> inputs;
+        alias.type.requirePermission(principal);
         try {
             if (parameters == null || !parameters.isObject()) throw new IllegalArgumentException("Expected Action parameters");
-            primaryKey = alias.key(parameters.get(alias.targetParameter));
-            inputs = alias.inputs(parameters, true);
+            Value primaryKey = alias.key(parameters.get(alias.targetParameter));
+            Map<String, Value> inputs = alias.inputs(parameters, true);
             alias.requireInputs(inputs);
+            return new ApplyRequest(alias, alias.target(principal, primaryKey), inputs);
         } catch (IllegalArgumentException e) {
-            alias.type.requirePermission(principal);
             throw new ActionExecutionException(INVALID_INPUT, e.getMessage());
         }
-        String target = alias.target(principal, primaryKey);
-        if (validateOnly) {
-            actions.validate(principal, alias.type.getActionIri(), alias.type.getActionVersion(), target, inputs);
-            return null;
+    }
+
+    public static final class Review {
+        private final String actionRevision;
+        private final Long rowVersion;
+
+        private Review(String actionRevision, Long rowVersion) {
+            this.actionRevision = actionRevision;
+            this.rowVersion = rowVersion;
         }
-        return actions.execute(principal, alias.type.getActionIri(), alias.type.getActionVersion(), target, key, inputs);
+
+        public String getActionRevision() { return actionRevision; }
+        public Long getRowVersion() { return rowVersion; }
+    }
+
+    private static final class ApplyRequest {
+        private final WorkflowConfiguration.Alias alias;
+        private final String target;
+        private final Map<String, Value> inputs;
+
+        private ApplyRequest(WorkflowConfiguration.Alias alias, String target, Map<String, Value> inputs) {
+            this.alias = alias;
+            this.target = target;
+            this.inputs = inputs;
+        }
     }
 
     public ObjectNode edits(String apiName, ActionResult result) {
@@ -120,9 +169,7 @@ public final class WorkflowService implements AutoCloseable {
         ObjectNode root = JSON.createObjectNode().put("ontology", configuration.ontology);
         var publicActions = root.putArray("actionTypes");
         configuration.actions.values().stream().filter(alias -> permitted.contains(actionKey(alias)))
-                .sorted(java.util.Comparator.comparing(alias -> alias.name)).forEach(alias -> publicActions.addObject()
-                        .put("apiName", alias.name).put("objectType", alias.objectType).put("targetParameter", alias.targetParameter)
-                        .put("actionVersion", alias.type.getActionVersion()));
+                .sorted(java.util.Comparator.comparing(alias -> alias.name)).forEach(alias -> describe(publicActions, alias));
         var publicAgents = root.putArray("agents");
         configuration.agents.entrySet().stream().filter(entry -> entry.getValue().roles.stream().anyMatch(principal::hasRole)
                 && permitted.contains(actionKey(entry.getValue().action))).sorted(Map.Entry.comparingByKey())
@@ -134,6 +181,17 @@ public final class WorkflowService implements AutoCloseable {
                         .put("triggerActionType", rule.source.name).put("effectActionType", rule.action.name)
                         .put("minimumPrimaryKey", rule.minimumPrimaryKey));
         return root;
+    }
+
+    private static void describe(ArrayNode catalog, WorkflowConfiguration.Alias alias) {
+        var parameters = catalog.addObject().put("apiName", alias.name).put("objectType", alias.objectType)
+                .put("targetParameter", alias.targetParameter).put("targetMode", alias.type.getTargetMode())
+                .put("actionVersion", alias.type.getActionVersion()).putArray("parameters");
+        parameters.addObject().put("name", alias.targetParameter).put("datatype", alias.type.targetKey().getDatatype())
+                .put("required", true);
+        alias.type.getInputs().stream().filter(input -> !input.getName().equals(alias.targetParameter)).forEach(input ->
+                parameters.addObject().put("name", input.getName()).put("datatype", input.getDatatype())
+                        .put("required", input.isRequired()));
     }
 
     private static List<String> actionKey(WorkflowConfiguration.Alias alias) {

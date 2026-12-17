@@ -20,41 +20,75 @@ final class StudioActions {
     }
 
     ObjectNode run(JsonNode input, StudioRun trace) throws Exception {
+        if (input.path("catalog").asBoolean(false)) {
+            return trace.step("catalog", "Load published Actions", () -> catalog(input));
+        }
         var request = trace.step("parameters", "Prepare Action request", () -> request(input));
-        return trace.step("action", "Call the Action service", () -> apply(request));
+        return trace.step("action", "Call the Action service", () -> apply(request, input.path("execute").asBoolean(false)));
+    }
+
+    private ObjectNode catalog(JsonNode input) throws IOException, InterruptedException {
+        var response = send(request("/v1/workflows", input).GET().build());
+        JsonNode body = read(response);
+        var result = StudioServer.JSON.createObjectNode().put("kind", "catalog").put("status", response.statusCode())
+                .put("ok", response.statusCode() == 200);
+        result.set("response", body);
+        return result;
     }
 
     private HttpRequest request(JsonNode input) throws IOException {
         String ontology = name(input, "ontology");
         String action = name(input, "action");
-        String token = input.path("token").asText();
-        if (!token.matches("[!-~]{1,512}")) throw new IllegalArgumentException("Supply a valid Action service token");
-        JsonNode parameters = input.path("parameters");
-        if (!parameters.isObject()) throw new IllegalArgumentException("Action parameters must be a JSON object");
         boolean execute = input.path("execute").asBoolean(false);
         var body = StudioServer.JSON.createObjectNode();
-        body.set("parameters", parameters);
+        body.set("parameters", parameters(input));
         body.putObject("options").put("mode", execute ? "VALIDATE_AND_EXECUTE" : "VALIDATE_ONLY")
                 .put("returnEdits", execute ? "ALL_V2_WITH_DELETIONS" : "NONE");
-        var request = HttpRequest.newBuilder(URI.create(origin + "/api/v2/ontologies/" + ontology + "/actions/" + action + "/apply"))
-                .timeout(Duration.ofSeconds(35))
-                .header("Authorization", "Bearer " + token).header("Content-Type", "application/json")
+        var request = request("/api/v2/ontologies/" + ontology + "/actions/" + action + "/apply", input)
+                .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(StudioServer.JSON.writeValueAsBytes(body)));
         if (execute) {
             String key = input.path("key").asText();
             if (!key.matches("[A-Za-z0-9_.-]{1,128}")) throw new IllegalArgumentException("Supply an idempotency key for execution");
             request.header("Idempotency-Key", key);
+            if (input.has("actionRevision"))
+                request.header("X-Dy-Action-Revision", header(input, "actionRevision", "[A-Za-z0-9_-]{43}"));
+            if (input.has("reviewedVersion"))
+                request.header("X-Dy-Reviewed-Version", header(input, "reviewedVersion", "[0-9]{1,19}"));
         }
         return request.build();
     }
 
-    private ObjectNode apply(HttpRequest request) throws IOException, InterruptedException {
-        HttpResponse<java.io.InputStream> response;
+    private HttpRequest.Builder request(String path, JsonNode input) {
+        String token = header(input, "token", "[!-~]{1,512}");
+        return HttpRequest.newBuilder(URI.create(origin + path)).timeout(Duration.ofSeconds(35))
+                .header("Authorization", "Bearer " + token).header("Accept", "application/json");
+    }
+
+    private static JsonNode parameters(JsonNode input) {
+        JsonNode parameters = input.path("parameters");
+        if (input.has("parametersText")) {
+            if (!parameters.isMissingNode() || !input.get("parametersText").isTextual())
+                throw new IllegalArgumentException("Supply parameters as one JSON object");
+            try {
+                parameters = StudioServer.JSON.readTree(input.get("parametersText").textValue());
+            } catch (IOException e) {
+                throw new IllegalArgumentException("Action parameters contain invalid JSON or duplicate fields");
+            }
+        }
+        if (parameters == null || !parameters.isObject()) throw new IllegalArgumentException("Action parameters must be a JSON object");
+        return parameters;
+    }
+
+    private HttpResponse<java.io.InputStream> send(HttpRequest request) throws IOException, InterruptedException {
         try {
-            response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            return http.send(request, HttpResponse.BodyHandlers.ofInputStream());
         } catch (IOException e) {
             throw new IOException("Cannot reach the Action service at " + origin, e);
         }
+    }
+
+    private static JsonNode read(HttpResponse<java.io.InputStream> response) throws IOException {
         JsonNode body;
         try (var stream = response.body()) {
             byte[] bytes = stream.readNBytes(RESPONSE_LIMIT + 1);
@@ -62,17 +96,31 @@ final class StudioActions {
             body = StudioServer.JSON.readTree(bytes);
         }
         if (body == null || !body.isObject()) throw new IOException("The Action service did not return a JSON object");
+        return body;
+    }
+
+    private ObjectNode apply(HttpRequest request, boolean execute) throws IOException, InterruptedException {
+        var response = send(request);
+        JsonNode body = read(response);
         boolean valid = response.statusCode() == 200 && body.path("validation").path("result").asText().equals("VALID");
+        var receipt = response.headers().firstValue("X-Dy-Execution-Id");
+        if (valid && execute && receipt.isEmpty()) throw new IOException("The Action service returned no execution receipt");
         var result = StudioServer.JSON.createObjectNode().put("ok", valid).put("kind", "action").put("status", response.statusCode());
-        response.headers().firstValue("X-Dy-Execution-Id").ifPresent(id -> result.put("executionId", id));
+        receipt.ifPresent(id -> result.put("executionId", id));
         response.headers().firstValue("X-Dy-Validation-Code").ifPresent(code -> result.put("validationCode", code));
+        response.headers().firstValue("X-Dy-Action-Revision").ifPresent(value -> result.put("actionRevision", value));
+        response.headers().firstValue("X-Dy-Reviewed-Version").ifPresent(value -> result.put("reviewedVersion", value));
         result.set("response", body);
         return result;
     }
 
     private static String name(JsonNode input, String field) {
+        return header(input, field, "[A-Za-z][A-Za-z0-9_-]{0,63}");
+    }
+
+    private static String header(JsonNode input, String field, String pattern) {
         String value = input.path(field).asText();
-        if (!value.matches("[A-Za-z][A-Za-z0-9_-]{0,63}")) throw new IllegalArgumentException("Invalid " + field + " name");
+        if (!value.matches(pattern)) throw new IllegalArgumentException("Invalid Action " + field);
         return value;
     }
 }

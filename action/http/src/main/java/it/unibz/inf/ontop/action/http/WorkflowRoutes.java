@@ -17,6 +17,8 @@ import static it.unibz.inf.ontop.action.http.ActionHttpServer.*;
 
 final class WorkflowRoutes {
     static final String FOUNDRY_PREFIX = "/api/v2/ontologies/";
+    private static final String ACTION_REVISION = "X-Dy-Action-Revision";
+    private static final String REVIEWED_VERSION = "X-Dy-Reviewed-Version";
     private static final String NAME = "([A-Za-z][A-Za-z0-9_-]{0,63})";
     private static final Pattern APPLY = Pattern.compile(FOUNDRY_PREFIX + NAME + "/actions/" + NAME + "/apply");
     private static final Pattern AGENT = Pattern.compile("/v1/agents/" + NAME
@@ -86,12 +88,28 @@ final class WorkflowRoutes {
         if (!Set.of("NONE", "ALL_V2_WITH_DELETIONS").contains(edits)) throw new RequestError(400, "Unsupported returnEdits mode");
         boolean validateOnly = mode.equals("VALIDATE_ONLY");
         JsonNode parameters = parameters(request);
-        String key = validateOnly ? null : idempotencyKey(exchange, false);
+        String revision = reviewHeader(exchange, ACTION_REVISION, "[A-Za-z0-9_-]{43}");
+        String rowVersion = reviewHeader(exchange, REVIEWED_VERSION, "[0-9]{1,19}");
+        if ((revision != null && validateOnly) || (rowVersion != null && revision == null)) {
+            throw new RequestError(400, "Review headers require a reviewed execution");
+        }
+        Long expectedVersion;
+        try {
+            expectedVersion = rowVersion == null ? null : Long.valueOf(rowVersion);
+        } catch (NumberFormatException invalid) {
+            throw new RequestError(400, "Invalid reviewed row version");
+        }
+        String key = validateOnly ? null : idempotencyKey(exchange, revision != null);
         if (key != null) exchange.getResponseHeaders().set("Idempotency-Key", key);
         ObjectNode response = JSON.createObjectNode();
         try {
-            var receipt = service.apply(principal, ontology, action, parameters, validateOnly, key);
-            if (receipt != null) {
+            if (validateOnly) {
+                var review = service.review(principal, ontology, action, parameters);
+                exchange.getResponseHeaders().set(ACTION_REVISION, review.getActionRevision());
+                if (review.getRowVersion() != null)
+                    exchange.getResponseHeaders().set(REVIEWED_VERSION, review.getRowVersion().toString());
+            } else {
+                var receipt = service.apply(principal, ontology, action, parameters, key, revision, expectedVersion);
                 exchange.getResponseHeaders().set("X-Dy-Execution-Id", receipt.getExecutionId().toString());
                 if (edits.equals("ALL_V2_WITH_DELETIONS")) response.set("edits", service.edits(action, receipt));
             }
@@ -102,6 +120,13 @@ final class WorkflowRoutes {
             validation(response, e.getMessage());
         }
         send(exchange, 200, response);
+    }
+
+    private static String reviewHeader(HttpExchange exchange, String header, String pattern) {
+        var values = exchange.getRequestHeaders().get(header);
+        if (values == null) return null;
+        if (values.size() != 1 || !values.get(0).matches(pattern)) throw new RequestError(400, "Invalid " + header);
+        return values.get(0);
     }
 
     private static JsonNode parameters(JsonNode request) {

@@ -56,7 +56,8 @@ public final class TransactionalQueryExecutor {
         }
 
         try (Statement jdbcStatement = openJdbcStatement(connection)) {
-            SQLQuestStatement statement = createQueryStatement(jdbcStatement, reformulator);
+            jdbcStatement.setMaxRows(maxRows);
+            SQLQuestStatement statement = createQueryStatement(jdbcStatement, reformulator, maxRows);
             QueryLogger logger = createLogger(reformulator, select, context);
             var executableQuery = reformulator.reformulateIntoNativeQuery(select, context, logger, false);
             try (TupleResultSet result = statement.executeSelectQuery(executableQuery, logger)) {
@@ -74,7 +75,7 @@ public final class TransactionalQueryExecutor {
     public boolean executeAsk(Connection connection, QueryReformulator reformulator, AskQuery ask, QueryContext context)
             throws OntopConnectionException, OntopQueryAnsweringException {
         try (Statement jdbcStatement = openJdbcStatement(connection)) {
-            SQLQuestStatement statement = createQueryStatement(jdbcStatement, reformulator);
+            SQLQuestStatement statement = createQueryStatement(jdbcStatement, reformulator, 0);
             QueryLogger logger = createLogger(reformulator, ask, context);
             var executableQuery = reformulator.reformulateIntoNativeQuery(ask, context, logger, false);
             try (BooleanResultSet result = statement.executeBooleanQuery(executableQuery, logger)) {
@@ -95,11 +96,11 @@ public final class TransactionalQueryExecutor {
         return connection.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
     }
 
-    private SQLQuestStatement createQueryStatement(Statement statement, QueryReformulator reformulator)
+    private SQLQuestStatement createQueryStatement(Statement statement, QueryReformulator reformulator, int maxRows)
             throws SQLException {
         int fetchSize = settings.getFetchSize();
         if (fetchSize > 0) {
-            statement.setFetchSize(fetchSize);
+            statement.setFetchSize(maxRows > 0 ? Math.min(fetchSize, maxRows) : fetchSize);
         }
         int timeout = settings.getDefaultQueryTimeout().orElse(0);
         if (timeout > 0) {

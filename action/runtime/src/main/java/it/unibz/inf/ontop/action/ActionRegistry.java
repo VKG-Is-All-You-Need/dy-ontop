@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /** Immutable release of Action definitions and reviewed write mappings for one data source. */
@@ -56,7 +58,7 @@ public final class ActionRegistry {
         return Optional.ofNullable(plans.get(List.of(iri, version))).map(ActionType::new);
     }
 
-    /** Checks the installed audit schema, writable relations and the primary target identity constraints. */
+    /** Checks the installed audit schema, columns used by DML, and primary target identity constraints. */
     public void validateDatabase(DataSource source) throws SQLException {
         try (Connection connection = source.getConnection(); var statement = connection.createStatement()) {
             try (var result = statement.executeQuery("SELECT pg_is_in_recovery() OR current_setting('transaction_read_only')::boolean")) {
@@ -67,8 +69,11 @@ public final class ActionRegistry {
             statement.execute("SELECT request_digest FROM dy_action.execution WHERE FALSE");
             statement.execute("SELECT target_key FROM dy_action.success_audit WHERE FALSE");
             statement.execute("SELECT attempt_id FROM dy_action.attempt WHERE FALSE");
-            for (String table : plans.values().stream().flatMap(plan -> plan.steps.stream())
-                    .map(step -> step.table).collect(Collectors.toSet())) {
+            var required = new TreeMap<String, Set<String>>();
+            plans.values().forEach(plan -> plan.steps.forEach(step ->
+                    required.computeIfAbsent(step.table, table -> new TreeSet<>()).addAll(step.columns)));
+            for (var entry : required.entrySet()) {
+                String table = entry.getKey();
                 var relation = relations.get(table);
                 String[] name = table.split("\\.");
                 var columns = new HashSet<String>();
@@ -79,9 +84,13 @@ public final class ActionRegistry {
                         }
                     }
                 }
-                if (!columns.contains(relation.tenant) || !columns.contains(relation.key)
-                        || relation.version != null && !columns.contains(relation.version)) {
-                    throw new SQLException("Missing mapped columns for " + table);
+                var missing = entry.getValue();
+                missing.add(relation.tenant);
+                missing.add(relation.key);
+                if (relation.version != null) missing.add(relation.version);
+                missing.removeAll(columns);
+                if (!missing.isEmpty()) {
+                    throw new SQLException("Missing mapped columns in " + table + " (" + String.join(", ", missing) + ")");
                 }
                 if (relation.version != null) {
                     var key = new HashSet<String>();

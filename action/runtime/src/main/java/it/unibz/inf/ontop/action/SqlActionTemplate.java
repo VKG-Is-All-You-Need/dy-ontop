@@ -1,10 +1,12 @@
 package it.unibz.inf.ontop.action;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import static it.unibz.inf.ontop.action.TurtleActions.require;
@@ -33,6 +35,14 @@ final class SqlActionTemplate {
 
     static SqlActionTemplate parse(String sql) {
         return new Parser(sql).parse();
+    }
+
+    Set<String> columns() {
+        var columns = new HashSet<>(assignments.keySet());
+        columns.addAll(conditions.keySet());
+        assignments.values().stream().filter(value -> value.kind == Kind.INCREMENT)
+                .map(value -> value.text).forEach(columns::add);
+        return Set.copyOf(columns);
     }
 
     Long verify(Relation relation, ActionPlan.Definition action, List<ActionPlan.Slot> slots, boolean primary) {

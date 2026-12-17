@@ -49,11 +49,13 @@ curl --fail-with-body "$BASE/api/v2/ontologies/orders/actions/approveOrder/apply
 
 把 `mode` 改为 `VALIDATE_AND_EXECUTE` 即可执行。整型键可用整数或十进制字符串传递。需要重试写入时，请发送稳定的 `Idempotency-Key`。提交后用响应头 `X-Dy-Execution-Id` 在原审计接口查找收据。原 `/v1/action-executions` 路径和请求格式继续适用。
 
+Dy-Ontop 的审阅确认扩展通过 HTTP 头传递。预检通过时返回 `X-Dy-Action-Revision`，已有对象还返回 `X-Dy-Reviewed-Version`。Studio 在确认时连同原参数、这两个返回头和 `Idempotency-Key` 一起提交。服务核对已发布的 Action 版本与别名，进入写事务后再次绑定目标并检查行版本。收到 `WRITE_CONFLICT` 后需重新预检。重试同一次确认时复用原版本与幂等键。
+
 ## Agent 审阅和 Automate
 
 | 入口 | 用法 |
 | --- | --- |
-| `GET /v1/workflows` | 查看当前身份的 Action 别名、Agent 和相关自动化规则。 |
+| `GET /v1/workflows` | 查看当前身份的 Action 别名、发布版本、目标类型和参数名、RDF 数据类型及必填约束，以及相关 Agent 和自动化规则。 |
 | `POST /v1/agents/approvalAssistant/plans` | 提交 `{"parameters":{"order":42}}`，返回 `planId` 和 `reviewedVersion`。成功预检会持久化计划，业务行保持预检时的状态。 |
 | `POST /v1/agents/approvalAssistant/plans/{planId}/apply` | 用同一操作者以空请求体确认。重试返回原收据。行版本已变化时返回 `WRITE_CONFLICT`，应重新预检。 |
 | `GET /v1/automation-runs?limit=50` | 查看作用域内的运行结果、来源与效果执行 ID。与 Action 历史使用相同的个人和租户审计范围。 |

@@ -122,16 +122,18 @@ final class ActionPlan {
         final String id;
         final Operation operation;
         final String table;
+        final Set<String> columns;
         final String sql;
         final List<Slot> slots;
         final int min;
         final int max;
         final Long initialVersion;
 
-        Step(String id, Operation operation, String table, String sql, List<Slot> slots, int min, int max, Long initialVersion) {
+        Step(String id, SqlActionTemplate template, String sql, List<Slot> slots, int min, int max, Long initialVersion) {
             this.id = id;
-            this.operation = operation;
-            this.table = table;
+            this.operation = template.operation;
+            this.table = template.table;
+            this.columns = template.columns();
             this.sql = sql;
             this.slots = List.copyOf(slots);
             this.min = min;

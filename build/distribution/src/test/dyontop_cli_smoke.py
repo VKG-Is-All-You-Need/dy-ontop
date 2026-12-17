@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import re
@@ -10,6 +11,7 @@ from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from zipfile import ZIP_DEFLATED, ZipFile
 
 
 def invoke(cli, directory, *args):
@@ -54,11 +56,32 @@ def json_request(url):
         return json.load(response)
 
 
-def studio_run(base, body):
-    request = Request(f'{base}/api/run', data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
+def studio_run(base, body, route='run'):
+    request = Request(f'{base}/api/{route}', data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
     with urlopen(request, timeout=20) as response:
         assert response.headers.get_content_type() == 'application/x-ndjson'
         return [json.loads(line) for line in response]
+
+
+def verify_workspace_archive(base):
+    drafted = {'format': 'r2rml', 'documents': {'mapping': '# R2RML 中文\n', 'query': 'ASK { ?s ?p ?o }'}}
+    export = Request(f'{base}/api/export', data=json.dumps(drafted).encode(), headers={'Content-Type': 'application/json'})
+    with urlopen(export, timeout=10) as response:
+        contents = response.read()
+    upload = Request(f'{base}/api/import', data=contents, headers={'Content-Type': 'application/zip'})
+    with urlopen(upload, timeout=10) as response:
+        assert json.load(response) == drafted
+
+    with io.BytesIO() as buffer:
+        with ZipFile(buffer, 'w', ZIP_DEFLATED) as archive:
+            archive.writestr('orders.rq', ' ' * (1024 * 1024 + 1))
+        upload = Request(f'{base}/api/import', data=buffer.getvalue(), headers={'Content-Type': 'application/zip'})
+    try:
+        urlopen(upload, timeout=10).close()
+    except HTTPError as error:
+        assert error.code == 400 and 'exceeds' in json.load(error)['message']
+    else:
+        raise AssertionError('Studio accepted a workspace above the expanded text limit')
 
 
 def verify_studio(cli, directory):
@@ -67,6 +90,15 @@ def verify_studio(cli, directory):
         result = studio_run(base, {**sample, 'mode': 'query'})
         assert result[0]['status'] == 'running'
         assert result[-1]['ok'] and len(result[-1]['rows']) == 3, result
+
+        plan = studio_run(base, {**sample, 'mode': 'plan'})
+        assert plan[-1]['kind'] == 'plan' and 'SELECT' in plan[-1]['plan'] and 'orders' in plan[-1]['plan'], plan
+        assert any(step.get('id') == 'reuse' and step['status'] == 'passed' for step in plan), plan
+        assert all(step.get('id') != 'result' for step in plan), plan
+
+        duplicate = studio_run(base, {'ontology': 'orders', 'action': 'approveOrder', 'token': 'studio-test',
+                                      'parametersText': '{"order":42,"order":74}'}, 'action')
+        assert not duplicate[-1]['ok'] and 'duplicate' in duplicate[-1]['message'], duplicate
 
         ask = 'ASK { <https://example.org/orders/instance/north/42> <https://example.org/orders/status> "PENDING" }'
         edited = {**sample, 'documents': {**sample['documents'], 'query': ask}}
@@ -83,6 +115,7 @@ def verify_studio(cli, directory):
         broken = {**sample, 'documents': {**sample['documents'], 'workflows': 'schemaVersion: 500'}}
         result = studio_run(base, {**broken, 'mode': 'validate'})
         assert not result[-1]['ok'] and result[-2]['status'] == 'failed' and result[-2]['id'] == 'actions', result
+        verify_workspace_archive(base)
 
         request = Request(f'{base}/api/run', data=b'{}', headers={'Origin': 'https://example.org', 'Content-Type': 'application/json'})
         try:

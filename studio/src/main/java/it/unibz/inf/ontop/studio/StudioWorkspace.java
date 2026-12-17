@@ -7,6 +7,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringReader;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,12 +16,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 final class StudioWorkspace {
     private static final String POSTGRES = "action/examples/orders/";
     private static final String DUCKDB = "examples/orders-duckdb/";
     private static final String RUNTIME = "action/runtime/src/main/resources/it/unibz/inf/ontop/action/";
+    private static final String R2RML_FILE = "orders.r2rml.ttl";
     private static final List<List<String>> FILES = List.of(
             List.of("ontology", "orders.ttl", DUCKDB), List.of("mapping", "orders.obda", DUCKDB),
             List.of("jdbc", "orders.properties", DUCKDB), List.of("definitions", "order-actions.ttl", RUNTIME),
@@ -61,6 +64,31 @@ final class StudioWorkspace {
         return new StudioWorkspace(documents, format);
     }
 
+    static ObjectNode readArchive(byte[] archive, int maxTextBytes) throws IOException {
+        var response = StudioServer.JSON.createObjectNode().put("format", "obda");
+        var documents = response.putObject("documents");
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
+            ZipEntry entry;
+            int remaining = maxTextBytes;
+            while ((entry = zip.getNextEntry()) != null) {
+                String name = entry.getName();
+                boolean r2rml = name.equals(R2RML_FILE);
+                String key = r2rml ? "mapping" : FILES.stream().filter(file -> file.get(1).equals(name))
+                        .map(file -> file.get(0)).findFirst().orElseThrow(() ->
+                                new IllegalArgumentException("Open a ZIP exported from Studio"));
+                if (documents.has(key)) throw new IllegalArgumentException("Duplicate workspace document " + key);
+                byte[] bytes = zip.readNBytes(remaining + 1);
+                if (bytes.length > remaining) throw new IllegalArgumentException("The workspace text exceeds 1 MiB");
+                remaining -= bytes.length;
+                String content = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+                documents.put(key, content);
+                if (r2rml) response.put("format", "r2rml");
+            }
+        }
+        if (documents.isEmpty()) throw new IllegalArgumentException("This ZIP has no Studio documents");
+        return response;
+    }
+
     String get(String key) { return documents.get(key); }
 
     boolean has(String key) { return !get(key).isBlank(); }
@@ -92,7 +120,7 @@ final class StudioWorkspace {
             for (var file : FILES) {
                 String key = file.get(0);
                 if (!has(key)) continue;
-                String name = key.equals("mapping") && isR2rml() ? "orders.r2rml.ttl" : file.get(1);
+                String name = key.equals("mapping") && isR2rml() ? R2RML_FILE : file.get(1);
                 zip.putNextEntry(new ZipEntry(name));
                 zip.write(get(key).getBytes(StandardCharsets.UTF_8));
                 zip.closeEntry();

@@ -152,7 +152,7 @@ final class YamlActionMappings {
                 require(!template.table.equals(primary), "Additional steps must use dependent relations");
             }
             Long initialVersion = template.verify(relation, definition, slots, first);
-            steps.add(new ActionPlan.Step(id, template.operation, template.table, sql, slots, min, max, initialVersion));
+            steps.add(new ActionPlan.Step(id, template, sql, slots, min, max, initialVersion));
         }
         require(!steps.isEmpty(), "The Action must contain a SQL step");
         return steps;

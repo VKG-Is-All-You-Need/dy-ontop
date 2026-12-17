@@ -162,6 +162,7 @@ public final class WorkflowConfiguration {
         final String objectType;
         final String targetParameter;
         final String template;
+        final String revision;
         private final Map<String, ActionRegistry.Parameter> inputSchema;
 
         Alias(String name, ActionRegistry.ActionType type, String objectType, String targetParameter, String template) {
@@ -182,6 +183,7 @@ public final class WorkflowConfiguration {
             } else {
                 require(!inputSchema.containsKey(targetParameter), "Target parameter overlaps an Action input");
             }
+            this.revision = signature(this, Map.of(), targetParameter);
         }
 
         boolean creates() { return type.getTargetMode().equals("CREATE"); }

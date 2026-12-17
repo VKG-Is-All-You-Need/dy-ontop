@@ -18,9 +18,13 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.io.StringReader;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Properties;
 import java.util.UUID;
 
@@ -51,7 +55,7 @@ public class TransactionalQueryPostgreSQLTest {
         properties.setProperty("jdbc.user", System.getProperty("ontop.test.postgresql.user", "postgres"));
         properties.setProperty("jdbc.password", System.getProperty("ontop.test.postgresql.password", ""));
         properties.setProperty("jdbc.driver", "org.postgresql.Driver");
-        properties.setProperty("jdbc.fetchSize", "1");
+        properties.setProperty("jdbc.fetchSize", "500");
         table = "dy_action_test_" + UUID.randomUUID().toString().replace("-", "");
         try (Connection connection = openConnection(); var statement = connection.createStatement()) {
             statement.executeUpdate("CREATE TABLE " + table
@@ -117,6 +121,39 @@ public class TransactionalQueryPostgreSQLTest {
             assertEquals(7, storedVersion(observer));
             transaction.commit();
             assertEquals(8, storedVersion(observer));
+        }
+    }
+
+    @Test
+    public void capsJdbcRowsBeforeExecutingSelect() throws Exception {
+        try (Connection transaction = openConnection()) {
+            transaction.setAutoCommit(false);
+            var trackingConnection = (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
+                    new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+                        Object result = invoke(transaction, method, args);
+                        if (!method.getName().equals("createStatement")) return result;
+                        var statement = (Statement) result;
+                        return Proxy.newProxyInstance(Statement.class.getClassLoader(), new Class<?>[]{Statement.class},
+                                (ignored, operation, parameters) -> {
+                                    if (operation.getName().equals("executeQuery")) {
+                                        assertEquals(2, statement.getMaxRows());
+                                        assertEquals(2, statement.getFetchSize());
+                                    }
+                                    return invoke(statement, operation, parameters);
+                                });
+                    });
+            var allVersions = reformulator.getInputQueryFactory().createSelectQuery(SELECT_VERSION);
+            assertEquals(2, executor.executeSelect(trackingConnection, reformulator, allVersions, context, 2).size());
+            assertFalse(transaction.getAutoCommit());
+            transaction.rollback();
+        }
+    }
+
+    private static Object invoke(Object target, Method method, Object[] args) throws Throwable {
+        try {
+            return method.invoke(target, args);
+        } catch (InvocationTargetException e) {
+            throw e.getCause();
         }
     }
 

@@ -165,6 +165,12 @@ public class ActionHttpPostgreSQLTest {
         var catalog = success(request("GET", "/v1/workflows", OWNER, null, null));
         assertEquals("orders", catalog.path("ontology").asText());
         assertEquals(3, catalog.path("actionTypes").size());
+        var approval = catalog.path("actionTypes").get(0);
+        assertEquals("approveOrder", approval.path("apiName").asText());
+        assertEquals("order", approval.path("parameters").get(0).path("name").asText());
+        assertEquals("http://www.w3.org/2001/XMLSchema#integer", approval.path("parameters").get(0).path("datatype").asText());
+        assertTrue(approval.path("parameters").get(0).path("required").asBoolean());
+        assertEquals(0, success(request("GET", "/v1/workflows", VIEWER, null, null)).path("actionTypes").size());
         assertEquals("approvalAssistant", catalog.path("agents").get(0).path("apiName").asText());
 
         String dryRun = "{\"parameters\":{\"order\":42},\"options\":{\"mode\":\"VALIDATE_ONLY\"}}";
@@ -197,6 +203,39 @@ public class ActionHttpPostgreSQLTest {
         assertEquals(403, apply("approveOrder", VIEWER, null, "{\"parameters\":{\"order\":42,\"unknown\":true}}").statusCode());
         assertEquals(400, apply("approveOrder", OWNER, null, "{\"parameters\":{\"order\":42},"
                 + "\"options\":{\"mode\":\"VALIDATE_AND_EXECUTE\",\"returnEdits\":\"unknown\"}}").statusCode());
+    }
+
+    @Test
+    public void reviewedExecutionRejectsVersionDriftAndReplaysTheSameReceipt() throws Exception {
+        startWorkflows();
+        String path = APPLICATION + "approveOrder/apply";
+        String dryRun = "{\"parameters\":{\"order\":42},\"options\":{\"mode\":\"VALIDATE_ONLY\"}}";
+        String execution = "{\"parameters\":{\"order\":42}}";
+        var preflight = apply("approveOrder", OWNER, null, dryRun);
+        String revision = preflight.headers().firstValue("X-Dy-Action-Revision").orElseThrow();
+        assertEquals("7", preflight.headers().firstValue("X-Dy-Reviewed-Version").orElseThrow());
+        try (var connection = source.getConnection(); var statement = connection.createStatement()) {
+            assertEquals(1, statement.executeUpdate("UPDATE app.orders SET row_version = 8 WHERE order_id = 42"));
+        }
+        var stale = request("POST", path, OWNER, "reviewed-42", execution,
+                Map.of("X-Dy-Action-Revision", revision, "X-Dy-Reviewed-Version", "7"));
+        assertEquals("WRITE_CONFLICT", stale.headers().firstValue("X-Dy-Validation-Code").orElseThrow());
+        var history = success(request("GET", EXECUTIONS, OWNER, null, null));
+        assertEquals(1, history.size());
+        assertEquals("WRITE_CONFLICT", history.get(0).path("errorCode").asText());
+
+        var current = Map.of("X-Dy-Action-Revision", revision, "X-Dy-Reviewed-Version", "8");
+        var accepted = request("POST", path, OWNER, "reviewed-42", execution, current);
+        assertEquals("VALID", success(accepted).path("validation").path("result").asText());
+        String executionId = accepted.headers().firstValue("X-Dy-Execution-Id").orElseThrow();
+        var replay = request("POST", path, OWNER, "reviewed-42", execution, current);
+        assertEquals(executionId, replay.headers().firstValue("X-Dy-Execution-Id").orElseThrow());
+        try (var connection = source.getConnection(); var statement = connection.createStatement();
+             var result = statement.executeQuery("SELECT status, row_version FROM app.orders WHERE order_id = 42")) {
+            assertTrue(result.next());
+            assertEquals("APPROVED", result.getString(1));
+            assertEquals(9, result.getLong(2));
+        }
     }
 
     @Test
@@ -297,8 +336,14 @@ public class ActionHttpPostgreSQLTest {
 
     private HttpResponse<String> request(String method, String path, String token, String key, String body)
             throws IOException, InterruptedException {
+        return request(method, path, token, key, body, Map.of());
+    }
+
+    private HttpResponse<String> request(String method, String path, String token, String key, String body,
+                                         Map<String, String> headers) throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + path))
                 .timeout(Duration.ofSeconds(15)).header("X-Tenant", "north").header("X-Roles", "order_editor,action_auditor");
+        headers.forEach(request::header);
         if (token != null) {
             request.header("Authorization", "Bearer " + token);
         }

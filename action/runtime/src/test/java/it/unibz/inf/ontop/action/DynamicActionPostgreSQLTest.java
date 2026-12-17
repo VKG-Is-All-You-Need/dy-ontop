@@ -72,6 +72,15 @@ public class DynamicActionPostgreSQLTest {
     }
 
     @Test
+    public void checksEveryMappedColumnAtDeployment() throws Exception {
+        registry.validateDatabase(source);
+        String invalid = resource("order-actions.yaml").replace("SET status =", "SET mistyped_status =");
+        var misconfigured = load(resource("order-actions.ttl"), invalid);
+        var failure = assertThrows(SQLException.class, () -> misconfigured.validateDatabase(source));
+        assertTrue(failure.getMessage().contains("app.orders (mistyped_status)"));
+    }
+
+    @Test
     public void createsApprovesAndDeletesAcrossPublishedActionTypes() throws Exception {
         ActionResult created = invoke("createOrder", 100, "create", key(100));
         assertEquals(Long.valueOf(0), created.getRowVersion());
