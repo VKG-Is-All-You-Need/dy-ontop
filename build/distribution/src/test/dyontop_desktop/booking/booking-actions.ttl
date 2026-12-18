@@ -1,0 +1,27 @@
+@prefix dy: <https://example.org/dy-ontop/action#> .
+@prefix b: <https://example.org/bookings/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+b:confirmBookingV1 a dy:Action ;
+    dy:actionIri b:confirmBooking ;
+    dy:version "1.0.0" ;
+    dy:target [
+        dy:class b:Booking ; dy:mode dy:Existing ;
+        dy:tenantPredicate b:tenant ; dy:keyPredicate b:bookingId ; dy:keyParameter "bookingId" ;
+        dy:versionPredicate b:revision ; dy:versionParameter "revision"
+    ] ;
+    dy:policy b:bookingPolicy ;
+    dy:parameter [
+        dy:name "duration" ; dy:source dy:Input ; dy:datatype xsd:integer ;
+        dy:required true ; dy:minInclusive 15 ; dy:maxInclusive 120
+    ], [
+        dy:name "bookingId" ; dy:source dy:Derived ; dy:datatype xsd:integer ; dy:required true
+    ], [
+        dy:name "revision" ; dy:source dy:Derived ; dy:datatype xsd:integer ; dy:required true
+    ] ;
+    dy:preconditions ( b:requested ) .
+
+b:requested dy:name "requested" ; dy:uses "target", "tenant" ; dy:ask """
+PREFIX b: <https://example.org/bookings/>
+ASK { ?target a b:Booking ; b:tenant ?tenant ; b:status "REQUESTED" . }
+""" .

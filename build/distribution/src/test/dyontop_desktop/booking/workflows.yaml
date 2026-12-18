@@ -1,0 +1,9 @@
+schemaVersion: 1
+ontology: bookings
+actionTypes:
+  confirmBooking:
+    actionIri: https://example.org/bookings/confirmBooking
+    actionVersion: '1.0.0'
+    objectType: Booking
+    targetParameter: booking
+    targetIriTemplate: https://example.org/bookings/instance/{tenant}/{key}

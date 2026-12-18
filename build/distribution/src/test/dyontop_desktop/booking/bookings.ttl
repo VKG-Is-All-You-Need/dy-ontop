@@ -1,0 +1,12 @@
+@prefix b: <https://example.org/bookings/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+b:ontology a owl:Ontology .
+b:Booking a owl:Class ; rdfs:label "Room booking" .
+b:tenant a owl:DatatypeProperty .
+b:bookingId a owl:DatatypeProperty .
+b:revision a owl:DatatypeProperty .
+b:status a owl:DatatypeProperty .
+b:title a owl:DatatypeProperty .
+b:duration a owl:DatatypeProperty .

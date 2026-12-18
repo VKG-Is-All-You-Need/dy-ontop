@@ -39,7 +39,8 @@ public final class DesktopSmokeAgent {
     private static void run() {
         Path report = Path.of(System.getProperty("desktop.smoke.report"));
         try {
-            verify();
+            if ("booking".equals(System.getProperty("desktop.smoke.scenario"))) verifyBooking();
+            else verify();
             Files.writeString(report, "OK\n");
             SwingUtilities.invokeLater(() -> {
                 Window window = (Window) find("studio.window");
@@ -60,7 +61,8 @@ public final class DesktopSmokeAgent {
 
     private static void verify() throws Exception {
         await("visible desktop window", () -> find("studio.window") != null);
-        await("order 42 in the default inbox", () -> {
+        click("studio.nav.orders");
+        await("order 42 in the sample inbox", () -> {
             var orders = (JTable) find("studio.orders.table");
             return orders != null && orders.isEnabled() && row("studio.orders.table", "42", "Pending") >= 0;
         });
@@ -129,6 +131,105 @@ public final class DesktopSmokeAgent {
         if (Boolean.getBoolean("desktop.smoke.drivers")) {
             verifyDrivers();
         }
+    }
+
+    private static void verifyBooking() throws Exception {
+        String queue = "studio.business.queue";
+        await("eligible booking in the configured worklist", () -> row(queue, "Panel rehearsal") >= 0);
+        click("studio.business.setup");
+        click("studio.setup.discover");
+        await("Booking class discovered from the mapped data", () -> selectedChoice("studio.setup.class", "Room booking"));
+        click("studio.setup.catalog");
+        await("booking Action discovered from the deployed service", () -> selectedChoice("studio.setup.action", "confirmBooking"));
+        click("studio.setup.browse");
+        await("PostgreSQL booking table discovered", () -> hasChoice("studio.setup.table", "app.bookings", false));
+        onEdt(() -> {
+            if (!hasChoice("studio.setup.table", "app.bookings", true)) {
+                throw new AssertionError("The PostgreSQL booking table was unavailable");
+            }
+            return null;
+        });
+        click("studio.setup.generate");
+        await("published class and IRI pattern prefilled from the Action", () ->
+                text("studio.setup.import.classIri").equals("https://example.org/bookings/Booking")
+                        && text("studio.setup.import.template").equals("https://example.org/bookings/instance/{tenant}/{key}"));
+        click("studio.setup.import.confirm");
+        await("Booking class discovered in the generated ontology", () ->
+                selectedChoice("studio.setup.class", "https://example.org/bookings/Booking")
+                        && !selectedChoice("studio.setup.class", "Room booking"));
+        click("studio.setup.save");
+        await("configured worklist reopened", () -> row(queue, "Panel rehearsal") >= 0);
+        onEdt(() -> {
+            if (row(queue, "Closed rehearsal") >= 0) {
+                throw new AssertionError("The available worklist included a cancelled booking");
+            }
+            var bookings = (JTable) find(queue);
+            bookings.changeSelection(row(queue, "Panel rehearsal"), 0, false, false);
+            return null;
+        });
+        await("booking properties loaded from the mapped table", () ->
+                containsText(find("studio.business.detail"), "REQUESTED"));
+        click("studio.business.openAction");
+        String duration = "studio.business.action.field.duration";
+        await("published duration input", () -> find(duration) instanceof JTextComponent);
+        onEdt(() -> {
+            ((JTextComponent) find(duration)).setText("5");
+            return null;
+        });
+        click("studio.business.action.submit");
+        await("server rejects a duration below the published minimum", () ->
+                text("studio.business.action.feedback").contains("did not meet the action requirements")
+                        && find("studio.business.action.confirm") == null);
+        onEdt(() -> {
+            ((JTextComponent) find(duration)).setText("45");
+            return null;
+        });
+        click("studio.business.action.submit");
+        click("studio.business.action.confirm");
+        await("confirmed booking receipt", () -> text("studio.business.receipt").matches(
+                "Action completed for Panel rehearsal\\. Receipt [0-9a-fA-F-]{36}"));
+        await("confirmed booking removed from available work", () -> row(queue, "Panel rehearsal") < 0);
+        onEdt(() -> {
+            ((JComboBox<?>) find("studio.business.filter")).setSelectedIndex(1);
+            return null;
+        });
+        await("all objects shows both blocked bookings", () -> row(queue, "Panel rehearsal", "Requirements not met") >= 0
+                && row(queue, "Closed rehearsal", "Requirements not met") >= 0);
+        onEdt(() -> {
+            ((JTable) find(queue)).changeSelection(row(queue, "Panel rehearsal"), 0, false, false);
+            return null;
+        });
+        await("committed booking status and duration", () -> {
+            Component detail = find("studio.business.detail");
+            return containsText(detail, "CONFIRMED") && containsText(detail, "45");
+        });
+    }
+
+    private static boolean hasChoice(String name, String value, boolean select) {
+        var choices = (JComboBox<?>) find(name);
+        if (choices == null) return false;
+        for (int index = 0; index < choices.getItemCount(); index++) {
+            if (!value.equals(String.valueOf(choices.getItemAt(index)))) continue;
+            if (select) choices.setSelectedIndex(index);
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean selectedChoice(String name, String value) {
+        var choices = (JComboBox<?>) find(name);
+        return choices != null && String.valueOf(choices.getSelectedItem()).contains(value);
+    }
+
+    private static boolean containsText(Component component, String value) {
+        if (component instanceof JLabel && ((JLabel) component).getText().contains(value)) return true;
+        if (component instanceof JTextComponent && ((JTextComponent) component).getText().contains(value)) return true;
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                if (containsText(child, value)) return true;
+            }
+        }
+        return false;
     }
 
     private static void verifyDrivers() throws Exception {
@@ -220,7 +321,7 @@ public final class DesktopSmokeAgent {
     }
 
     private static void await(String description, Callable<Boolean> condition) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(45);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(75);
         do {
             if (onEdt(condition)) return;
             Thread.sleep(100);

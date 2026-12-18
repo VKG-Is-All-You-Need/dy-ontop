@@ -164,6 +164,12 @@ final class StudioWorkbench extends JPanel {
         updateControls();
     }
 
+    ObjectNode snapshot() { return workspace.deepCopy(); }
+
+    void adoptProject(ObjectNode workspace) {
+        if (this.workspace.equals(baseline)) setWorkspace(workspace, null);
+    }
+
     private void showDocument() {
         loading = true;
         setSyntax();

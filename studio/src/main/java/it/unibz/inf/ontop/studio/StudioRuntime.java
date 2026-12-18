@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.nio.file.Path;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** A Studio session shared by the desktop workbench and the optional HTTP workbench. */
@@ -25,11 +26,13 @@ final class StudioRuntime implements AutoCloseable {
     private final StudioQuery query;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final String configuredToken;
+    private final Path applicationData;
     private StudioActions actions;
     private int actionPort;
 
     StudioRuntime(int actionPort, ObjectNode sample, String actionToken, Path bundle, Path applicationData) {
         configuredToken = actionToken;
+        this.applicationData = applicationData;
         configureActionPort(actionPort);
         this.sample = sample;
         drivers = new StudioDrivers(applicationData.resolve("drivers"));
@@ -46,6 +49,19 @@ final class StudioRuntime implements AutoCloseable {
     int actionPort() { return actionPort; }
     boolean hasConfiguredToken() { return actions.hasConfiguredToken(); }
     boolean hasLocalOrders() { return examples.hasLocalOrders(); }
+    Path applicationData() { return applicationData; }
+
+    ClassLoader prepareDriver(Properties settings) throws Exception { return drivers.prepare(settings); }
+
+    boolean hasTokenFor(String endpoint) {
+        var uri = StudioActions.checkedEndpoint(endpoint);
+        return hasConfiguredToken() && uri.getScheme().equals("http") && StudioActions.loopback(uri.getHost())
+                && uri.getPort() == actionPort;
+    }
+
+    StudioActions actionClient(String endpoint, String token) {
+        return new StudioActions(endpoint, token.isBlank() && hasTokenFor(endpoint) ? configuredToken : token);
+    }
 
     ObjectNode workspace() {
         return sample.deepCopy().put("actionPort", actionPort).put("localExamples", hasLocalOrders())

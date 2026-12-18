@@ -220,12 +220,14 @@ public final class WorkflowService implements AutoCloseable {
         parameter(parameters, alias.targetParameter, key);
         new TreeMap<>(request.inputs).forEach((name, value) -> parameter(parameters, name, value));
         var missing = alias.missingInputs(request.inputs);
-        if (!missing.isEmpty()) {
-            var required = item.put("status", "INPUT_REQUIRED").putArray("missingInputs");
-            missing.forEach(required::add);
-            return item;
-        }
         try {
+            if (!missing.isEmpty()) {
+                actions.checkSuggestion(principal, alias.type.getActionIri(), alias.type.getActionVersion(),
+                        request.target, request.inputs);
+                var required = item.put("status", "INPUT_REQUIRED").putArray("missingInputs");
+                missing.forEach(required::add);
+                return item;
+            }
             var reviewed = review(principal, request);
             return item.put("status", "READY").put("actionRevision", reviewed.getActionRevision())
                     .put("reviewedVersion", reviewed.getRowVersion().toString());
@@ -253,6 +255,7 @@ public final class WorkflowService implements AutoCloseable {
 
     private static ObjectNode describe(WorkflowConfiguration.Alias alias) {
         var action = JSON.createObjectNode().put("apiName", alias.name).put("objectType", alias.objectType)
+                .put("targetClassIri", alias.type.getTargetClass()).put("targetIriTemplate", alias.template)
                 .put("targetParameter", alias.targetParameter).put("targetMode", alias.type.getTargetMode())
                 .put("actionVersion", alias.type.getActionVersion());
         var parameters = action.putArray("parameters");

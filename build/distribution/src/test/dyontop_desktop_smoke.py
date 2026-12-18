@@ -1,6 +1,7 @@
 """Drive the Swing controls through the shipped native launcher and its runtime."""
 
 import argparse
+from contextlib import nullcontext
 import os
 from pathlib import Path
 import platform
@@ -43,7 +44,7 @@ def compile_agent(folder):
     return jar
 
 
-def run(package, test_drivers):
+def run(package, test_drivers, workspace=None):
     installed = platform.system() == "Windows" and package.suffix == ".exe"
     temp_root = os.environ.get("RUNNER_TEMP", package.parent) if installed else package.parent
     with TemporaryDirectory(prefix="dyontop-desktop-", dir=temp_root) as temp:
@@ -59,8 +60,11 @@ def run(package, test_drivers):
         env = {**os.environ, "JAVA_HOME": str(folder / "no-system-java"),
                "JAVA_TOOL_OPTIONS": java_options, "ONTOP_LOG_LEVEL": "WARN"}
         log = folder / "launcher.log"
-        with log.open("w") as stream:
-            app = subprocess.Popen([launcher, "--language", "en"], cwd=folder, env=env,
+        configuration = workspace(launcher, folder) if workspace else nullcontext(([], {}, "sample"))
+        with configuration as (arguments, additions, scenario), log.open("w") as stream:
+            env.update(additions)
+            env["JAVA_TOOL_OPTIONS"] += f' "-Ddesktop.smoke.scenario={scenario}"'
+            app = subprocess.Popen([launcher, "--language", "en", *arguments], cwd=folder, env=env,
                                    stdout=stream, stderr=subprocess.STDOUT)
             try:
                 app.wait(timeout=240)

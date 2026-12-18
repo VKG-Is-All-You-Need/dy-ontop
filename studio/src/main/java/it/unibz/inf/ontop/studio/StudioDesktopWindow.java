@@ -7,13 +7,15 @@ import javax.swing.BoxLayout;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import javax.swing.JProgressBar;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Dimension;
@@ -24,6 +26,8 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +46,12 @@ final class StudioDesktopWindow extends JFrame {
     private final JProgressBar progress = new JProgressBar();
     private final StudioBusiness business;
     private final StudioWorkbench workbench;
+    private final StudioBusinessClient client;
+    private final StudioConfiguredInbox configured;
+    private final StudioProjectSetup setup;
+    private final Path rememberedWorkspace;
+    private StudioProject project;
+    private boolean setupOpened;
     private boolean busy;
     private String active;
 
@@ -55,10 +65,16 @@ final class StudioDesktopWindow extends JFrame {
         setSize(1336, 866);
         setLocationRelativeTo(null);
         business = new StudioBusiness(this);
+        client = new StudioBusinessClient(runtime);
+        configured = new StudioConfiguredInbox(this, client);
         workbench = new StudioWorkbench(this, runtime.workspace(), initialFile);
+        setup = new StudioProjectSetup(this, client);
+        rememberedWorkspace = runtime.applicationData().resolve("business-workspace.zip");
+        pages.add(configured, "business");
         pages.add(business.inbox(), "orders");
         pages.add(business.inventory(), "inventory");
         pages.add(business.automation(), "automation");
+        pages.add(setup, "setup");
         pages.add(workbench, "workbench");
         var content = panel(new BorderLayout(), BASE);
         content.add(header(icon), BorderLayout.NORTH);
@@ -67,12 +83,12 @@ final class StudioDesktopWindow extends JFrame {
         setContentPane(content);
         addWindowListener(new WindowAdapter() {
             @Override public void windowOpened(WindowEvent event) {
-                navigate(initialFile == null && runtime.hasLocalOrders() ? "orders" : "workbench");
+                start(initialFile);
             }
             @Override public void windowClosing(WindowEvent event) {
                 if (busy) {
                     message(text.get("wait.end"), false);
-                } else if (business.canClose() && workbench.mayReplace()) {
+                } else if (configured.canClose() && business.canClose() && workbench.mayReplace()) {
                     dispose();
                     System.exit(0);
                 }
@@ -92,13 +108,15 @@ final class StudioDesktopWindow extends JFrame {
         brand.add(label(text.get("app.title"), 18f, Font.BOLD, TEXT));
         header.add(brand, BorderLayout.WEST);
         var nav = panel(new FlowLayout(FlowLayout.LEADING, 6, 0), PANEL);
+        addNavigation(nav, "business", text.get("nav.business"));
         addNavigation(nav, "orders", text.get("nav.orders"));
         addNavigation(nav, "inventory", text.get("nav.inventory"));
         addNavigation(nav, "automation", text.get("nav.automation"));
         header.add(nav, BorderLayout.CENTER);
-        var setup = panel(new FlowLayout(FlowLayout.TRAILING, 0, 0), PANEL);
-        addNavigation(setup, "workbench", text.get("nav.workbench"));
-        header.add(setup, BorderLayout.EAST);
+        var tools = panel(new FlowLayout(FlowLayout.TRAILING, 6, 0), PANEL);
+        addNavigation(tools, "setup", text.get("nav.setup"));
+        addNavigation(tools, "workbench", text.get("nav.workbench"));
+        header.add(tools, BorderLayout.EAST);
         return header;
     }
 
@@ -130,7 +148,130 @@ final class StudioDesktopWindow extends JFrame {
             control.setFont(control.getFont().deriveFont(id.equals(page) ? Font.BOLD : Font.PLAIN));
         });
         message(text.get("app.local"), false);
+        if (page.equals("business")) configured.open(project);
+        if (page.equals("setup") && !setupOpened) {
+            setup.open(project);
+            setupOpened = true;
+        }
         business.open(page);
+    }
+
+    private void start(Path initialFile) {
+        var initial = runtime.workspace();
+        if (initial.has("business")) {
+            loadProject(initial, false);
+        } else if (initialFile != null) {
+            navigate("workbench");
+        } else if (Files.isRegularFile(rememberedWorkspace)) {
+            navigate("business");
+            readProject(rememberedWorkspace, false);
+        } else {
+            navigate("business");
+        }
+    }
+
+    ObjectNode workspaceDraft() { return workbench.snapshot(); }
+
+    void openProject() {
+        var chooser = new JFileChooser();
+        chooser.setFileFilter(new FileNameExtensionFilter(text.get("project.zip"), "zip"));
+        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) readProject(chooser.getSelectedFile().toPath(), true);
+    }
+
+    private void readProject(Path file, boolean remember) {
+        work(text.get("project.opening"), () -> StudioWorkspace.openArchive(file).put("ok", true), false, result -> {
+            if (result.path("ok").asBoolean()) {
+                if (result.has("business")) loadProject(result, remember);
+                else {
+                    navigate("setup");
+                    setup.importedWorkspace(result, file.getFileName().toString());
+                }
+            } else {
+                message(result.path("message").asText(text.get("failure.generic")), true);
+            }
+        });
+    }
+
+    private void loadProject(ObjectNode workspace, boolean remember) {
+        try {
+            var initial = new StudioProject(workspace, (ObjectNode) workspace.path("business"), "");
+            var loaded = initial;
+            if (initial.needsJdbcPassword() || !runtime.hasTokenFor(initial.endpoint())) {
+                loaded = requestCredentials(initial);
+                if (loaded == null) {
+                    navigate("setup");
+                    setup.open(initial);
+                    return;
+                }
+            }
+            if (remember) useProject(loaded); else activateProject(loaded);
+        } catch (Exception e) {
+            navigate("setup");
+            message(e.getMessage(), true);
+        }
+    }
+
+    private StudioProject requestCredentials(StudioProject loaded) throws Exception {
+        boolean askDatabase = loaded.needsJdbcPassword();
+        boolean askToken = !runtime.hasTokenFor(loaded.endpoint());
+        var database = new JPasswordField(28);
+        database.setName("studio.project.databasePassword");
+        var action = new JPasswordField(28);
+        action.setName("studio.project.actionToken");
+        var body = vertical(PANEL);
+        var name = label(loaded.name(), 16f, Font.BOLD, TEXT);
+        name.putClientProperty("html.disable", true);
+        stacked(body, name, 10);
+        if (askDatabase) {
+            stacked(body, label(text.get("project.databasePassword"), 13f, Font.PLAIN, MUTED), 4);
+            stacked(body, database, 8);
+        }
+        if (askToken) {
+            stacked(body, label(text.get("project.actionToken", loaded.endpoint()), 13f, Font.PLAIN, MUTED), 4);
+            stacked(body, action, 0);
+        }
+        if (!confirm(text.get("project.connect"), body, "studio.project.connect", text.get("project.connect"))) return null;
+        char[] databaseValue = database.getPassword();
+        char[] tokenValue = action.getPassword();
+        try {
+            return loaded.withCredentials(askDatabase ? new String(databaseValue) : null, new String(tokenValue));
+        } finally {
+            Arrays.fill(databaseValue, '\0');
+            Arrays.fill(tokenValue, '\0');
+            database.setText("");
+            action.setText("");
+        }
+    }
+
+    void useProject(StudioProject selection) {
+        if (!configured.canClose()) return;
+        work(text.get("project.checking"), trace -> {
+            if (selection.needsJdbcPassword()) throw new IllegalArgumentException(text.get("project.databasePassword"));
+            var check = client.validate(selection, trace);
+            if (!check.path("ok").asBoolean()) return check;
+            byte[] archive = StudioWorkspace.read(selection.workspace()).archive();
+            StudioWorkspace.readArchive(archive);
+            Files.createDirectories(rememberedWorkspace.getParent());
+            Path staging = Files.createTempFile(rememberedWorkspace.getParent(), ".business-workspace-", ".zip");
+            try {
+                Files.write(staging, archive);
+                Files.move(staging, rememberedWorkspace, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                Files.deleteIfExists(staging);
+            }
+            return check;
+        }, false, result -> {
+            if (result.path("ok").asBoolean()) activateProject(selection);
+            else message(result.path("message").asText(text.get("failure.generic")), true);
+        });
+    }
+
+    private void activateProject(StudioProject selected) {
+        project = selected;
+        setupOpened = false;
+        workbench.adoptProject(selected.workspace());
+        if ("business".equals(active)) configured.open(project);
+        else navigate("business");
     }
 
     boolean busy() { return busy; }
@@ -177,9 +318,9 @@ final class StudioDesktopWindow extends JFrame {
     }
 
     @FunctionalInterface
-    private interface Task { ObjectNode perform(StudioRun trace) throws Exception; }
+    interface Task { ObjectNode perform(StudioRun trace) throws Exception; }
 
-    private void work(String title, Task task, boolean diagnostics, Consumer<ObjectNode> finished) {
+    void work(String title, Task task, boolean diagnostics, Consumer<ObjectNode> finished) {
         if (busy) return;
         setBusy(true);
         message(title, false);
@@ -222,6 +363,8 @@ final class StudioDesktopWindow extends JFrame {
         progress.setIndeterminate(working);
         progress.setVisible(working);
         business.updateControls();
+        configured.updateControls();
+        setup.updateControls();
         workbench.updateControls();
     }
 

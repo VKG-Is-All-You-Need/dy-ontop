@@ -146,7 +146,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--version", default="0.1.5")
+    parser.add_argument("--version", default="0.1.6")
     parser.add_argument("--java-home", default=os.environ.get("JAVA_HOME", ""))
     parser.add_argument("--jpackage", default="jpackage")
     parser.add_argument("--postgres-archive", type=Path)

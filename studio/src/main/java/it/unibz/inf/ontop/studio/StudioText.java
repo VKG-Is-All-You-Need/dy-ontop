@@ -13,6 +13,8 @@ final class StudioText {
                 ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
     }
 
+    Locale locale() { return locale; }
+
     String get(String key, Object... arguments) {
         String text = words.getString(key);
         return arguments.length == 0 ? text : String.format(locale, text, arguments);

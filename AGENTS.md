@@ -22,7 +22,7 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 - `action/runtime` 负责发布计划、执行和治理，`action/http` 负责部署和传输。两者通过可选 `dy-ontop` profile 构建。发布目录和写映射参见[动态本体 v1](docs/dy-ontop/08-dynamic-ontology-v1.md)。
 - 工作流通过可选 `workflows.file` 发布。新增配置兼容性以公开 Foundry SDK 的字段和状态为依据。Agent 确认必须复用已审阅版本，自动化只读取已提交的成功审计并以稳定键执行效果。 [工作流部署](docs/dy-ontop/09-configured-workflows.md)
 - `dyontop` 发行包复用 Ontop 查询命令，内嵌 DuckDB 示例用于验证读映射和 SPARQL，Action CLI 使用同一发行包中的独立 PostgreSQL 服务 JAR。 [CLI 与样例](docs/dy-ontop/10-cli-and-duckdb.md)
-- `studio` 桌面版默认进入订单审批队列。普通流程由选择对象、查看前置检查、确认提交和查看回执组成。SPARQL、SQL 和配置编辑从高级工作台进入。CLI 的 `dyontop studio` 提供可选的本地 Web 开发工作台。
+- `studio` 桌面版从业务待办进入，通过 JDBC 读连接、本体、读映射和已发布 Action 生成对象列表、详情及类型化表单。基于 JDBC 元数据生成的映射只处理已有表的读取，使用稳定主键构造对象 IRI，并与发布的对象类和 IRI 契约对齐。写入继续由 PostgreSQL Action 服务处理。复用业务工作区 ZIP 时按会话提供 JDBC 密码和 Action 令牌。内置订单、库存与自动化从导航打开，SPARQL、SQL 和配置编辑从 **配置与调试** 进入。CLI 的 `dyontop studio` 提供可选的本地 Web 开发工作台。
 - Studio 草稿校验复用 Ontop 和 Action 目录解析。Action 服务按规范 IRI、身份和发布配置执行对象匹配和预检。用户确认的参数、对象与版本随写请求提交。 [Studio 使用说明](docs/dy-ontop/11-studio.md)
 - Studio 预览版使用 `dyontop-studio-v<版本>-preview.<序号>` 标签发布。GitHub Actions 验证实际桌面启动、内置数据库示例、CLI 和 Action 后发布同次运行的文件及 SHA-256 校验。桌面示例使用独立本地数据库，托管驱动从固定目录下载并校验后加载。
 
@@ -32,4 +32,5 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 - 对 Action 关键路径覆盖参数和 RDF 类型、未绑定或多行结果、ASK 拒绝、SQL 行数、前置权限、幂等和审计。用真实 PostgreSQL 验证同连接、提交、回滚、并发和未知提交结果。H2 用于轻量功能验证。
 - 跨 Action 运行时和 HTTP 的修改运行[动态本体验收命令](docs/dy-ontop/05-roadmap-and-testing.md#动态本体验收)。实库测试使用可以独立创建和清理 fixture 的空测试库。
 - 端到端写回测试通过正常 Action 入口执行，随后通过原有 SPARQL 入口验证可见效果。保留 Action 未启用时的向后兼容检查。
+- 修改 Studio 的业务工作区、表映射或 Action 表单时，运行原生桌面验收。预约 fixture 通过真实 JDBC 元数据和已发布的 Action 生成待办，再用独立连接检查业务更新与成功审计。
 - 汇报实际测试命令、结果和仍待验证的环境或行为。文档改动检查相对链接、Mermaid 图及示例的一致性。

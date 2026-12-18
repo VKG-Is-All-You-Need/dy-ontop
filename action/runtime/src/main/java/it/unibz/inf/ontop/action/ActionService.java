@@ -75,7 +75,7 @@ public final class ActionService {
             if (expectedVersion != null && (expectedVersion < 0 || plan.selection == null)) {
                 throw new ActionExecutionException(INVALID_INPUT, "Reviewed versions require an existing target");
             }
-            Map<String, Value> values = checkedInputs(principal, plan, target, inputs);
+            Map<String, Value> values = checkedInputs(principal, plan, target, inputs, false);
             byte[] hash = digest.current(plan.definition, targetIri, values, expectedVersion);
             byte[] legacyHash = expectedVersion == null ? digest.legacyApproval(plan.definition, targetIri, values) : null;
             addContext(principal, target, values);
@@ -94,12 +94,28 @@ public final class ActionService {
         verifyText(version, "actionVersion", 64);
         IRI target = target(actionIri, targetIri);
         ActionPlan plan = registry.get(actionIri, version, principal);
-        Map<String, Value> values = checkedInputs(principal, plan, target, inputs);
+        Map<String, Value> values = checkedInputs(principal, plan, target, inputs, false);
         addContext(principal, target, values);
         return ActionTransaction.run(dataSource, connection -> {
-            Long reviewedVersion = resolve(connection, principal, plan, values, null);
+            Long reviewedVersion = resolve(connection, principal, plan, values, null, false);
             prepareArguments(plan, values);
             return reviewedVersion;
+        });
+    }
+
+    /** Checks the target and preconditions that can be resolved before all required inputs are supplied. */
+    void checkSuggestion(ActionPrincipal principal, String actionIri, String version, String targetIri,
+                         Map<String, Value> inputs) throws ActionExecutionException {
+        verifyPrincipal(principal);
+        verifyText(version, "actionVersion", 64);
+        IRI target = target(actionIri, targetIri);
+        ActionPlan plan = registry.get(actionIri, version, principal);
+        Map<String, Value> values = checkedInputs(principal, plan, target, inputs, true);
+        addContext(principal, target, values);
+        ActionTransaction.run(dataSource, connection -> {
+            resolve(connection, principal, plan, values, null, true);
+            prepareArguments(plan, values);
+            return null;
         });
     }
 
@@ -113,9 +129,9 @@ public final class ActionService {
     }
 
     private static Map<String, Value> checkedInputs(ActionPrincipal principal, ActionPlan plan, IRI target,
-                                                    Map<String, Value> inputs) throws ActionExecutionException {
-        Map<String, Value> values = bindInputs(plan.definition, inputs);
-        if (plan.iriTemplate != null) {
+                                                    Map<String, Value> inputs, boolean allowMissing) throws ActionExecutionException {
+        Map<String, Value> values = bindInputs(plan.definition, inputs, allowMissing);
+        if (plan.iriTemplate != null && (!allowMissing || values.containsKey(plan.definition.key))) {
             String generated = plan.iriTemplate.replace("{tenant}", R2RMLIRISafeEncoder.encode(principal.getTenantId()))
                     .replace("{key}", R2RMLIRISafeEncoder.encode(values.get(plan.definition.key).stringValue()));
             if (!target.stringValue().equals(generated)) {
@@ -166,7 +182,7 @@ public final class ActionService {
         if (!ActionExecutionStore.reserve(connection, principal, definition, idempotencyKey, executionId, targetIri, hash)) {
             return ActionExecutionStore.replay(connection, principal, definition.iri, idempotencyKey, hash, legacyHash);
         }
-        Long previousVersion = resolve(connection, principal, plan, values, expectedVersion);
+        Long previousVersion = resolve(connection, principal, plan, values, expectedVersion, false);
         var primary = plan.steps.get(0);
         Long rowVersion = primary.initialVersion;
         if (primary.operation == ActionPlan.Operation.UPDATE) {
@@ -184,14 +200,14 @@ public final class ActionService {
     }
 
     private Long resolve(Connection connection, ActionPrincipal principal, ActionPlan plan, Map<String, Value> values,
-                         Long expectedVersion) throws OntopQueryEngineException, ActionExecutionException {
+                         Long expectedVersion, boolean allowMissing) throws OntopQueryEngineException, ActionExecutionException {
         var definition = plan.definition;
         var context = reformulator.getQueryContextFactory().create(ImmutableMap.of(
                 QueryContextImpl.USER_HTTP_HEADER_LOWERCASE, principal.getActorId(),
                 QueryContextImpl.ROLES_HTTP_HEADER_LOWERCASE, principal.getRoles().stream()
                         .filter(role -> role.matches("[A-Za-z_][A-Za-z0-9_.:-]{0,63}"))
                         .sorted().collect(Collectors.joining(","))));
-        if (plan.selection != null) {
+        if (plan.selection != null && (!allowMissing || values.keySet().containsAll(plan.selection.inputs))) {
             var selection = plan.selection;
             var select = queryFactory.createSelectQuery(selection.sparql, selection.query, bindings(selection.inputs, values));
             var rows = queries.executeSelect(connection, reformulator, select, context, 2);
@@ -203,11 +219,13 @@ public final class ActionService {
             }
             bindDerived(rows.get(0), selection, definition, values);
         }
-        Long previousVersion = definition.rowVersion == null ? null : version(values.get(definition.rowVersion));
+        Long previousVersion = definition.rowVersion == null || allowMissing && !values.containsKey(definition.rowVersion)
+                ? null : version(values.get(definition.rowVersion));
         if (expectedVersion != null && !expectedVersion.equals(previousVersion)) {
             throw new ActionExecutionException(WRITE_CONFLICT, "The reviewed target version has changed");
         }
         for (var guard : definition.guards) {
+            if (allowMissing && !values.keySet().containsAll(guard.inputs)) continue;
             var ask = queryFactory.createAskQuery(guard.sparql, guard.query, bindings(guard.inputs, values));
             if (!queries.executeAsk(connection, reformulator, ask, context)) {
                 throw new ActionExecutionException(PRECONDITION_FAILED, "Action precondition failed: " + guard.name);
@@ -216,7 +234,8 @@ public final class ActionService {
         return previousVersion;
     }
 
-    private static Map<String, Value> bindInputs(ActionPlan.Definition definition, Map<String, Value> inputs)
+    private static Map<String, Value> bindInputs(ActionPlan.Definition definition, Map<String, Value> inputs,
+                                                 boolean allowMissing)
             throws ActionExecutionException {
         if (inputs == null) {
             throw new ActionExecutionException(INVALID_INPUT, "Action inputs must be supplied");
@@ -233,6 +252,7 @@ public final class ActionService {
                 throw new ActionExecutionException(INVALID_INPUT, "Invalid input " + parameter.name);
             }
         }
+        if (allowMissing) return result;
         for (var parameter : definition.parameters.values()) {
             if (!parameter.derived && parameter.required && !result.containsKey(parameter.name)) {
                 throw new ActionExecutionException(INVALID_INPUT, "Missing input " + parameter.name);

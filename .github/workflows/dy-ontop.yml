@@ -149,6 +149,9 @@ jobs:
       - name: Open the native window and use the database examples
         shell: bash
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} python build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-${{ matrix.target }}.${{ matrix.package }} ${{ runner.os == 'Linux' && '--test-drivers' || '' }}
+      - name: Verify a published booking Action through the native worklist
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python build/distribution/src/test/dyontop_desktop_booking.py out/dyontop-studio-linux-x64.tar.gz
       - name: Verify Windows installation and removal
         if: runner.os == 'Windows'
         shell: pwsh

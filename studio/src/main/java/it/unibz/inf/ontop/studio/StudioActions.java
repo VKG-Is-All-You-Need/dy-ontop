@@ -5,10 +5,13 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 final class StudioActions {
@@ -19,11 +22,36 @@ final class StudioActions {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
     StudioActions(int port, String configuredToken) {
-        origin = "http://127.0.0.1:" + port;
+        this("http://127.0.0.1:" + port, configuredToken);
+    }
+
+    StudioActions(String endpoint, String configuredToken) {
+        origin = checkedEndpoint(endpoint).toString();
         this.configuredToken = configuredToken == null || configuredToken.isBlank() ? "" : configuredToken;
         if (hasConfiguredToken() && !this.configuredToken.matches(TOKEN_PATTERN)) {
-            throw new IllegalArgumentException("Invalid DYONTOP_STUDIO_ACTION_TOKEN");
+            throw new IllegalArgumentException("Invalid Action service token");
         }
+    }
+
+    static URI checkedEndpoint(String endpoint) {
+        try {
+            URI uri = new URI(endpoint.strip());
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            String host = uri.getHost();
+            int port = uri.getPort();
+            if (host != null && uri.getRawUserInfo() == null && uri.getRawQuery() == null && uri.getRawFragment() == null
+                    && (uri.getRawPath().isEmpty() || uri.getRawPath().equals("/")) && port != 0 && port <= 65535
+                    && (scheme.equals("https") || scheme.equals("http") && loopback(host))) {
+                return new URI(scheme, null, host.toLowerCase(Locale.ROOT), port, null, null, null);
+            }
+        } catch (URISyntaxException ignored) {
+            // Report the same guidance for malformed addresses and unsupported origins.
+        }
+        throw new IllegalArgumentException("Use the HTTPS address of the Action service or an HTTP loopback address");
+    }
+
+    static boolean loopback(String host) {
+        return Set.of("127.0.0.1", "localhost", "[::1]").contains(host.toLowerCase(Locale.ROOT));
     }
 
     boolean hasConfiguredToken() { return !configuredToken.isEmpty(); }

@@ -25,6 +25,7 @@ final class StudioWorkspace {
     private static final String DUCKDB = "examples/orders-duckdb/";
     private static final String RUNTIME = "action/runtime/src/main/resources/it/unibz/inf/ontop/action/";
     private static final String R2RML_FILE = "orders.r2rml.ttl";
+    private static final String BUSINESS_FILE = "business.json";
     private static final List<List<String>> FILES = List.of(
             List.of("ontology", "orders.ttl", DUCKDB), List.of("mapping", "orders.obda", DUCKDB),
             List.of("jdbc", "orders.properties", DUCKDB), List.of("definitions", "order-actions.ttl", RUNTIME),
@@ -33,10 +34,12 @@ final class StudioWorkspace {
 
     private final Map<String, String> documents;
     private final String format;
+    private final ObjectNode business;
 
-    private StudioWorkspace(Map<String, String> documents, String format) {
+    private StudioWorkspace(Map<String, String> documents, String format, ObjectNode business) {
         this.documents = documents;
         this.format = format;
+        this.business = business;
     }
 
     static ObjectNode sample(Path bundle) throws IOException {
@@ -62,7 +65,8 @@ final class StudioWorkspace {
         }
         String format = payload.path("format").asText("obda");
         if (!format.equals("obda") && !format.equals("r2rml")) throw new IllegalArgumentException("Choose OBDA or R2RML");
-        return new StudioWorkspace(documents, format);
+        return new StudioWorkspace(documents, format,
+                payload.has("business") ? StudioProject.cleanSettings(payload.path("business")) : null);
     }
 
     static ObjectNode openArchive(Path file) throws IOException {
@@ -80,14 +84,20 @@ final class StudioWorkspace {
             int remaining = MAX_BYTES;
             while ((entry = zip.getNextEntry()) != null) {
                 String name = entry.getName();
+                byte[] bytes = zip.readNBytes(remaining + 1);
+                if (bytes.length > remaining) throw new IllegalArgumentException("The workspace text exceeds 1 MiB");
+                remaining -= bytes.length;
+                if (name.equals(BUSINESS_FILE)) {
+                    if (response.has("business")) throw new IllegalArgumentException("Duplicate business workspace settings");
+                    if (bytes.length > 16 * 1024) throw new IllegalArgumentException("The business workspace settings exceed 16 KiB");
+                    response.set("business", StudioProject.cleanSettings(StudioRuntime.JSON.readTree(bytes)));
+                    continue;
+                }
                 boolean r2rml = name.equals(R2RML_FILE);
                 String key = r2rml ? "mapping" : FILES.stream().filter(file -> file.get(1).equals(name))
                         .map(file -> file.get(0)).findFirst().orElseThrow(() ->
                                 new IllegalArgumentException("Open a ZIP exported from Studio"));
                 if (documents.has(key)) throw new IllegalArgumentException("Duplicate workspace document " + key);
-                byte[] bytes = zip.readNBytes(remaining + 1);
-                if (bytes.length > remaining) throw new IllegalArgumentException("The workspace text exceeds 1 MiB");
-                remaining -= bytes.length;
                 String content = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
                 documents.put(key, content);
                 if (r2rml) response.put("format", "r2rml");
@@ -124,13 +134,20 @@ final class StudioWorkspace {
 
     byte[] archive() throws IOException {
         var output = new ByteArrayOutputStream();
+        var settings = business == null ? null : business.deepCopy();
         try (var zip = new ZipOutputStream(output)) {
             for (var file : FILES) {
                 String key = file.get(0);
                 if (!has(key)) continue;
                 String name = key.equals("mapping") && isR2rml() ? R2RML_FILE : file.get(1);
                 zip.putNextEntry(new ZipEntry(name));
-                zip.write(get(key).getBytes(StandardCharsets.UTF_8));
+                String content = settings != null && key.equals("jdbc") ? StudioProject.jdbcForArchive(get(key), settings) : get(key);
+                zip.write(content.getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+            if (settings != null) {
+                zip.putNextEntry(new ZipEntry(BUSINESS_FILE));
+                zip.write(StudioRuntime.JSON.writeValueAsBytes(settings));
                 zip.closeEntry();
             }
         }

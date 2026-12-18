@@ -1,0 +1,9 @@
+[PrefixDeclaration]
+b: https://example.org/bookings/
+xsd: http://www.w3.org/2001/XMLSchema#
+
+[MappingDeclaration] @collection [[
+mappingId ReadBooking
+target b:instance/{tenant_id}/{booking_id} a b:Booking ; b:title {title}^^xsd:string ; b:tenant {tenant_id}^^xsd:string ; b:bookingId {booking_id}^^xsd:integer ; b:revision {revision}^^xsd:integer ; b:status {status}^^xsd:string ; b:duration {duration}^^xsd:integer .
+source SELECT tenant_id, booking_id, revision, title, status, duration FROM app.bookings
+]]

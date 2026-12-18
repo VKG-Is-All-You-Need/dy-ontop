@@ -42,6 +42,10 @@
             <artifactId>owlapi-api</artifactId>
         </dependency>
         <dependency>
+            <groupId>net.sourceforge.owlapi</groupId>
+            <artifactId>owlapi-apibinding</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.eclipse.rdf4j</groupId>
             <artifactId>rdf4j-model-api</artifactId>
         </dependency>

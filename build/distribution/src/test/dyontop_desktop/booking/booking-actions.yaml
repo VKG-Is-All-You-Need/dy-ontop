@@ -1,0 +1,30 @@
+schemaVersion: 1
+relations:
+  app.bookings: { tenantColumn: tenant_id, keyColumn: booking_id, versionColumn: revision }
+policies:
+  https://example.org/bookings/bookingPolicy: { roles: [booking_editor] }
+mappings:
+  - actionIri: https://example.org/bookings/confirmBooking
+    actionVersion: "1.0.0"
+    dataSource: bookings
+    dialect: postgresql
+    bindings:
+      inputs: [target, tenant]
+      outputs: { bookingId: bookingId, revision: revision }
+      select: |
+        PREFIX b: <https://example.org/bookings/>
+        SELECT ?bookingId ?revision WHERE {
+          ?target a b:Booking ; b:tenant ?tenant ; b:bookingId ?bookingId ; b:revision ?revision .
+        }
+    steps:
+      - id: confirm
+        operation: UPDATE
+        sql: |
+          UPDATE app.bookings SET status = 'CONFIRMED', duration = ?, revision = revision + 1
+          WHERE tenant_id = ? AND booking_id = ? AND revision = ? AND status = 'REQUESTED'
+        parameters:
+          - { parameter: duration, jdbcType: INTEGER }
+          - { parameter: tenant, jdbcType: VARCHAR }
+          - { parameter: bookingId, jdbcType: BIGINT }
+          - { parameter: revision, jdbcType: BIGINT }
+        expectedRows: { min: 1, max: 1 }
