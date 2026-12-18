@@ -1,8 +1,9 @@
 import java.awt.Component;
 import java.awt.Container;
-import java.awt.Window;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.Robot;
+import java.awt.Window;
 import java.awt.event.InputEvent;
 import java.awt.event.WindowEvent;
 import java.io.PrintWriter;
@@ -12,6 +13,8 @@ import java.lang.instrument.Instrumentation;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -21,6 +24,7 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JMenuBar;
+import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
@@ -202,7 +206,11 @@ public final class DesktopSmokeAgent {
         await("schema graph contains only the three object types", () -> graphCells().length == 3);
         click("studio.ontology.live");
         await("live graph contains only the nine current objects", () -> graphCells().length == 9);
+        click("studio.ontology.zoom.in");
+        onEdt(() -> verifyGraphLayout(8));
+        verifyNarrowGraphFit();
         selectGraphNode("Northline Supply");
+        var routes = onEdt(() -> verifyGraphLayout(8));
         submitGraphAction("pauseSupplier");
         await("supplier write and linked purchase approval change", () -> {
             Component receipt = find("studio.ontology.receipt");
@@ -210,6 +218,10 @@ public final class DesktopSmokeAgent {
                     && containsText(receipt, "Warehouse safety equipment · Approve purchase order · Ready to review → Blocked")
                     && containsText(receipt, "Receipt · ");
         });
+        if (!routes.equals(onEdt(() -> verifyGraphLayout(8)))) {
+            throw new AssertionError("Refreshing supplier status changed the layout of the same eight relationships");
+        }
+        assertCardText("Northline Supply", "ON HOLD");
         selectGraphNode("Warehouse safety equipment");
         await("linked order shows the published blocker before submission", () -> {
             var approve = (AbstractButton) find("studio.ontology.action.approveOrder");
@@ -220,6 +232,10 @@ public final class DesktopSmokeAgent {
         submitGraphAction("resumeSupplier");
         await("resumption restores the order's eligibility", () -> containsText(find("studio.ontology.receipt"),
                 "Warehouse safety equipment · Approve purchase order · Blocked → Ready to review"));
+        if (!routes.equals(onEdt(() -> verifyGraphLayout(8)))) {
+            throw new AssertionError("Resuming a supplier moved the relationship labels or routes");
+        }
+        assertCardText("Northline Supply", "ACTIVE");
         selectGraphNode("Warehouse safety equipment");
         submitGraphAction("approveOrder");
         await("order receipt shows the actual change", () -> containsText(find("studio.ontology.receipt"),
@@ -308,7 +324,7 @@ public final class DesktopSmokeAgent {
         for (Object cell : graphCells()) {
             Object caption = cell.getClass().getMethod("getValue").invoke(cell);
             if (!caption.toString().contains(text)) continue;
-            var state = view.getClass().getMethod("getState", Object.class).invoke(view, cell);
+            var state = graphState(view, cell);
             if (state == null) continue;
             var rectangle = graphRectangle(state);
             var control = find("studio.ontology.graphControl");
@@ -326,12 +342,106 @@ public final class DesktopSmokeAgent {
         return (Object[]) graph.getClass().getMethod("getChildVertices", Object.class).invoke(graph, parent);
     }
 
-    private static java.awt.Rectangle graphRectangle(Object state) throws ReflectiveOperationException {
+    private static Object graphState(Object view, Object cell) throws ReflectiveOperationException {
+        return view.getClass().getMethod("getState", Object.class).invoke(view, cell);
+    }
+
+    private static Rectangle graphRectangle(Object state) throws ReflectiveOperationException {
         var type = state.getClass();
-        return new java.awt.Rectangle(((Number) type.getMethod("getX").invoke(state)).intValue(),
+        return new Rectangle(((Number) type.getMethod("getX").invoke(state)).intValue(),
                 ((Number) type.getMethod("getY").invoke(state)).intValue(),
                 ((Number) type.getMethod("getWidth").invoke(state)).intValue(),
                 ((Number) type.getMethod("getHeight").invoke(state)).intValue());
+    }
+
+    private static void verifyNarrowGraphFit() throws Exception {
+        int previous = onEdt(() -> {
+            var split = (JSplitPane) find("studio.ontology.canvas").getParent();
+            int divider = split.getDividerLocation();
+            split.setDividerLocation(290);
+            return divider;
+        });
+        click("studio.ontology.zoom.fit");
+        onEdt(() -> {
+            var canvas = (JScrollPane) find("studio.ontology.canvas");
+            var graph = canvas.getClass().getMethod("getGraph").invoke(canvas);
+            var bounds = graphRectangle(graph.getClass().getMethod("getGraphBounds").invoke(graph));
+            if (!canvas.getViewport().getViewRect().contains(bounds)) {
+                throw new AssertionError("Fit clipped the graph in a narrow pane: " + bounds);
+            }
+            verifyGraphLayout(8);
+            ((JSplitPane) canvas.getParent()).setDividerLocation(previous);
+            return null;
+        });
+        click("studio.ontology.zoom.fit");
+    }
+
+    private static List<List<Object>> verifyGraphLayout(int expectedEdges) throws Exception {
+        var canvas = find("studio.ontology.canvas");
+        var graph = canvas.getClass().getMethod("getGraph").invoke(canvas);
+        var view = graph.getClass().getMethod("getView").invoke(graph);
+        var parent = graph.getClass().getMethod("getDefaultParent").invoke(graph);
+        var cards = new ArrayList<Rectangle>();
+        for (Object cell : graphCells()) {
+            var bounds = graphRectangle(graphState(view, cell));
+            var previousRows = new ArrayList<Rectangle>();
+            var rows = new ArrayList<String>();
+            int rowCount = (int) cell.getClass().getMethod("getChildCount").invoke(cell);
+            for (int i = 0; i < rowCount; i++) {
+                var row = cell.getClass().getMethod("getChildAt", int.class).invoke(cell, i);
+                var state = graphState(view, row);
+                var rowBounds = graphRectangle(state);
+                var textBounds = graphRectangle(state.getClass().getMethod("getLabelBounds").invoke(state));
+                if (!bounds.contains(textBounds) || previousRows.stream().anyMatch(rowBounds::intersects)) {
+                    throw new AssertionError("Card text extends beyond its space: " + caption(cell));
+                }
+                previousRows.add(rowBounds);
+                rows.add(caption(row));
+            }
+            String title = caption(cell);
+            if (List.of("Harbor Distribution Center", "Warehouse safety equipment", "Barcode scanner replacement").contains(title)
+                    && !String.join(" ", rows).contains(title)) {
+                throw new AssertionError("The example title should be readable on the card: " + title);
+            }
+            cards.add(bounds);
+        }
+        var edges = (Object[]) graph.getClass().getMethod("getChildEdges", Object.class).invoke(graph, parent);
+        if (edges.length != expectedEdges) throw new AssertionError("Wrong number of routed links: " + edges.length);
+        var labels = new ArrayList<Rectangle>();
+        var routes = new ArrayList<List<Object>>();
+        for (Object edge : edges) {
+            var label = edge.getClass().getMethod("getChildAt", int.class).invoke(edge, 0);
+            var bounds = graphRectangle(graphState(view, label));
+            if (cards.stream().anyMatch(bounds::intersects) || labels.stream().anyMatch(bounds::intersects)) {
+                throw new AssertionError("Relationship label overlaps the graph: " + caption(label) + " at " + bounds);
+            }
+            labels.add(bounds);
+            var state = graphState(view, edge);
+            var points = (List<?>) state.getClass().getMethod("getAbsolutePoints").invoke(state);
+            var route = new ArrayList<>(List.of(edge, bounds));
+            for (Object point : points) route.add(point.getClass().getMethod("getPoint").invoke(point));
+            routes.add(route);
+        }
+        return routes;
+    }
+
+    private static String caption(Object cell) throws ReflectiveOperationException {
+        return cell.getClass().getMethod("getValue").invoke(cell).toString();
+    }
+
+    private static void assertCardText(String title, String text) throws Exception {
+        if (onEdt(() -> {
+            for (Object cell : graphCells()) {
+                if (!caption(cell).equals(title)) continue;
+                int count = (int) cell.getClass().getMethod("getChildCount").invoke(cell);
+                for (int i = 0; i < count; i++) {
+                    var row = cell.getClass().getMethod("getChildAt", int.class).invoke(cell, i);
+                    if (text.equals(caption(row))) return true;
+                }
+            }
+            return false;
+        })) return;
+        throw new AssertionError(title + " did not display " + text + " on the card");
     }
 
     private static void verifyBooking() throws Exception {

@@ -8,13 +8,13 @@ Dy-Ontop 以 Ontop 为底座，把业务本体、数据查询、动作和自动�
 
 ## Download Studio
 
-Preview 9 opens a live procurement ontology in the native desktop app. Explore purchase orders, suppliers, and warehouses. Select an object to check its Actions, then see the changed properties, effects on connected objects, and execution receipt. The package includes Java, the example PostgreSQL server, and DuckDB and PostgreSQL JDBC drivers. [Download Dy-Ontop Studio](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
+Preview 10 brings Eclipse Layout Kernel to the native desktop graph. Explore purchase orders, suppliers, and warehouses with wrapped object names and routed relationship labels. Select an object to review an Action and see its effects on linked objects. The package includes Java, the example PostgreSQL server, and DuckDB and PostgreSQL JDBC drivers. [Download Dy-Ontop Studio](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.10)
 
 | System | Open Studio |
 | --- | --- |
-| Windows x64 | Launch Dy-Ontop Studio from Start after running the installer, or open `Dy-Ontop Studio.exe` from the portable package. [Installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dyontop-studio-v0.1.0-preview.9-windows-x64.msi) · [Portable ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dyontop-studio-v0.1.0-preview.9-windows-x64.zip) |
-| macOS | Extract the ZIP and open `Dy-Ontop Studio.app`. [Apple silicon](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dyontop-studio-v0.1.0-preview.9-macos-arm64.zip) · [Intel](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dyontop-studio-v0.1.0-preview.9-macos-x64.zip) |
-| Linux x64 | Extract the archive and open `Dy-Ontop Studio/bin/Dy-Ontop Studio`. [Linux archive](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dyontop-studio-v0.1.0-preview.9-linux-x64.tar.gz) |
+| Windows x64 | Launch Dy-Ontop Studio from Start after running the installer, or open `Dy-Ontop Studio.exe` from the portable package. [Installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-windows-x64.msi) · [Portable ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-windows-x64.zip) |
+| macOS | Extract the ZIP and open `Dy-Ontop Studio.app`. [Apple silicon](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-macos-arm64.zip) · [Intel](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-macos-x64.zip) |
+| Linux x64 | Extract the archive and open `Dy-Ontop Studio/bin/Dy-Ontop Studio`. [Linux archive](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-linux-x64.tar.gz) |
 
 ## Why a business ontology
 
@@ -22,11 +22,11 @@ A purchase order belongs in a decision alongside its supplier and destination. T
 
 ## Watch the graph in action
 
-The recording shows the packaged app running the procurement example against local PostgreSQL. Follow the approval dependency from a supplier to a purchase order, then add a business object type through a form.
+The recording shows the packaged app running the procurement example against local PostgreSQL. Zoom into the graph, follow the approval dependency from a supplier to a purchase order, then add a business object type through a form.
 
-[![Dy-Ontop Studio showing the live procurement ontology and Action effects](docs/dy-ontop/assets/dy-ontop-studio-demo.gif)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dy-ontop-studio-demo.mp4)
+[![Dy-Ontop Studio showing the live procurement ontology and Action effects](docs/dy-ontop/assets/dy-ontop-studio-demo.gif)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dy-ontop-studio-demo.mp4)
 
-[Watch the full demo (MP4)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dy-ontop-studio-demo.mp4)
+[Watch the full demo (MP4)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dy-ontop-studio-demo.mp4)
 
 ## Connect and design with forms
 

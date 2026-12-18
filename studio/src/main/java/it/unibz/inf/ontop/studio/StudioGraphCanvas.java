@@ -1,16 +1,24 @@
 package it.unibz.inf.ontop.studio;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.mxgraph.layout.hierarchical.mxHierarchicalLayout;
+import com.mxgraph.model.mxGeometry;
 import com.mxgraph.swing.mxGraphComponent;
+import com.mxgraph.util.mxPoint;
 import com.mxgraph.view.mxGraph;
+import org.eclipse.elk.graph.ElkEdge;
 
-import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.Point;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.font.FontRenderContext;
+import java.awt.font.LineBreakMeasurer;
+import java.awt.font.TextAttribute;
+import java.text.AttributedString;
+import java.text.BreakIterator;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,15 +30,36 @@ import java.util.function.Consumer;
 final class StudioGraphCanvas extends mxGraphComponent {
     private static final Color BACKGROUND = new Color(0x101419);
     private static final List<String> COLORS = List.of("#6DE7C6", "#9BB2FF", "#FFC476", "#D5A9FF", "#FBADB4");
+    private static final int CARD_WIDTH = 234;
+    private static final int CARD_PADDING = 12;
+    private static final int ROW_WIDTH = CARD_WIDTH - 2 * CARD_PADDING;
+    private static final int TEXT_WIDTH = ROW_WIDTH - 10;
+    private static final int LINK_HEIGHT = 23;
+    private static final int MAX_LINK_TEXT_WIDTH = 150;
+    private static final Font TITLE = new Font(Font.DIALOG, Font.BOLD, 15);
+    private static final Font CAPTION = new Font(Font.DIALOG, Font.PLAIN, 12);
+    private static final Font LINK = new Font(Font.DIALOG, Font.PLAIN, 13);
+    private static final FontRenderContext FONT_CONTEXT = new FontRenderContext(null, true, false);
     private final Map<String, Object> cells = new LinkedHashMap<>();
-    private final Map<String, JsonNode> nodes = new LinkedHashMap<>();
     private final Map<String, String> colors = new LinkedHashMap<>();
     private final Consumer<JsonNode> selection;
+    private Map<String, JsonNode> nodes = Map.of();
+    private Set<JsonNode> links = Set.of();
+    private boolean schemaMode;
 
     StudioGraphCanvas(Consumer<JsonNode> select) {
         super(new mxGraph() {
             @Override public boolean isCellSelectable(Object cell) {
-                return getModel().isVertex(cell) && super.isCellSelectable(cell);
+                return getModel().isVertex(cell) && getModel().getParent(cell) == getDefaultParent()
+                        && super.isCellSelectable(cell);
+            }
+
+            @Override public String getToolTipForCell(Object cell) {
+                while (cell != null && getModel().getParent(cell) != getDefaultParent()) {
+                    cell = getModel().getParent(cell);
+                }
+                String title = cell == null ? "" : convertValueToString(cell);
+                return title.isBlank() ? null : "<html>" + html(title) + "</html>";
             }
         });
         selection = select;
@@ -44,6 +73,8 @@ final class StudioGraphCanvas extends mxGraphComponent {
         setGridVisible(true);
         setAntiAlias(true);
         setTextAntiAlias(true);
+        setToolTips(true);
+        setFoldingEnabled(false);
         setConnectable(false);
         setPanning(true);
         setCenterZoom(true);
@@ -54,7 +85,8 @@ final class StudioGraphCanvas extends mxGraphComponent {
         graph.setCellsDeletable(false);
         graph.setCellsSelectable(true);
         graph.setCellsMovable(false);
-        graph.setHtmlLabels(true);
+        graph.setKeepEdgesInBackground(true);
+        graph.setDefaultLoopStyle(null);
         graph.getSelectionModel().setSingleSelection(true);
         getGraphControl().addMouseWheelListener(event -> {
             if (event.getWheelRotation() < 0) zoomIn(); else zoomOut();
@@ -69,7 +101,7 @@ final class StudioGraphCanvas extends mxGraphComponent {
             @Override public void mouseReleased(MouseEvent e) {
                 if (pressed == null || pressed.distance(e.getPoint()) > 5) return;
                 pressed = null;
-                // Links may cross a vertex's bounds. Treat a click within the visible object card as an object selection.
+                // All text rows in a card select the same business object.
                 for (var entry : cells.entrySet()) {
                     var bounds = graph.getView().getState(entry.getValue());
                     if (bounds != null && bounds.getRectangle().contains(e.getPoint())) {
@@ -86,60 +118,109 @@ final class StudioGraphCanvas extends mxGraphComponent {
     }
 
     void draw(JsonNode scene, boolean schema, String selected, Set<String> changed) {
+        var nextNodes = new LinkedHashMap<String, JsonNode>();
+        scene.path("nodes").forEach(node -> nextNodes.put(node.path("iri").asText(), node));
+        var nextLinks = new LinkedHashSet<JsonNode>();
+        for (var link : scene.path("edges")) {
+            if (nextNodes.containsKey(link.path("source").asText()) && nextNodes.containsKey(link.path("target").asText())) {
+                nextLinks.add(link);
+            }
+        }
+        boolean relayout = schema != schemaMode || !nodes.keySet().equals(nextNodes.keySet()) || !links.equals(nextLinks);
         Object parent = graph.getDefaultParent();
-        Set<String> keys = new LinkedHashSet<>();
-        scene.path("nodes").forEach(node -> keys.add(node.path("iri").asText()));
-        boolean sameScene = !cells.isEmpty() && cells.keySet().equals(keys)
-                && graph.getChildEdges(parent).length == scene.path("edges").size();
-        var positions = new LinkedHashMap<String, com.mxgraph.model.mxGeometry>();
-        if (sameScene) cells.forEach((iri, cell) -> positions.put(iri, graph.getModel().getGeometry(cell)));
         graph.getModel().beginUpdate();
         try {
-            graph.clearSelection();
-            var model = graph.getModel();
-            while (model.getChildCount(parent) > 0) model.remove(model.getChildAt(parent, model.getChildCount(parent) - 1));
-            cells.clear();
-            nodes.clear();
-            int index = 0;
-            for (JsonNode node : scene.path("nodes")) {
-                String iri = node.path("iri").asText();
-                String type = node.path("type").asText();
-                String color = color(schema ? iri : type);
-                String body = nodeLabel(node, schema, color);
-                String fill = changed.contains(iri) ? "#203b36" : "#1B252F";
-                String style = "rounded=1;arcSize=18;fillColor=" + fill + ";gradientColor=#18202a;strokeColor=" + color
-                        + ";strokeWidth=" + (changed.contains(iri) ? 2.5 : 1.25) + ";whiteSpace=wrap;align=left;verticalAlign=middle;";
-                var position = positions.get(iri);
-                double x = position == null ? 24 + index % 3 * 238 : position.getX();
-                double y = position == null ? 24 + index / 3 * 90 : position.getY();
-                var cell = graph.insertVertex(parent, null, body, x, y, 220, schema ? 60 : 90, style);
-                cells.put(iri, cell);
-                nodes.put(iri, node);
-                index++;
-            }
-            for (JsonNode link : scene.path("edges")) {
-                var source = cells.get(link.path("source").asText());
-                var target = cells.get(link.path("target").asText());
-                if (source == null || target == null) continue;
-                var edge = graph.insertEdge(parent, null, "<span style='font-size:10px;color:#c3d2e2'>"
-                                + html(shorten(link.path("label").asText(), 26)) + "</span>", source, target,
-                        "edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;strokeColor=#6c8ca6;strokeWidth=1.5;"
-                                + "labelBackgroundColor=#101419;spacing=4;");
-                graph.getModel().setStyle(edge, graph.getModel().getStyle(edge) + "movable=0;selectable=0;");
-            }
-            if (!sameScene && !cells.isEmpty() && !scene.path("edges").isEmpty()) {
-                var layout = new mxHierarchicalLayout(graph, SwingConstants.WEST);
-                layout.setIntraCellSpacing(23);
-                layout.setInterRankCellSpacing(95);
-                layout.setInterHierarchySpacing(28);
-                layout.execute(parent);
-            }
-            var selectedCell = cells.get(selected);
-            if (selectedCell != null) graph.setSelectionCell(selectedCell);
+            if (relayout) rebuild(parent, nextNodes.keySet(), nextLinks, schema);
+            nextNodes.forEach((iri, node) -> {
+                var cell = cells.get(iri);
+                String accent = color(schema ? iri : node.path("type").asText());
+                graph.getModel().setStyle(cell, cardStyle(accent, changed.contains(iri)));
+                if (relayout || !node.equals(nodes.get(iri))) updateCard(cell, node, schema, accent);
+            });
+            nodes = nextNodes;
+            links = nextLinks;
+            schemaMode = schema;
+            graph.setSelectionCell(cells.get(selected));
         } finally {
             graph.getModel().endUpdate();
         }
-        if (!sameScene) SwingUtilities.invokeLater(this::fit);
+        if (relayout) SwingUtilities.invokeLater(this::fit);
+    }
+
+    private void rebuild(Object parent, Set<String> iris, Set<JsonNode> nextLinks, boolean schema) {
+        var captions = new LinkedHashMap<JsonNode, String>();
+        nextLinks.forEach(link -> captions.put(link, ellipsize(singleLine(link.path("label").asText()), LINK, MAX_LINK_TEXT_WIDTH)));
+        var layout = new StudioGraphLayout(iris, captions, CARD_WIDTH, schema ? 62 : 92,
+                caption -> Math.ceil(width(caption, LINK)) + 14, LINK_HEIGHT);
+        graph.clearSelection();
+        graph.removeCells(graph.getChildCells(parent), false);
+        cells.clear();
+        for (String iri : iris) {
+            var node = layout.node(iri);
+            cells.put(iri, graph.insertVertex(parent, null, "", node.getX(), node.getY(), node.getWidth(), node.getHeight(), ""));
+        }
+        layout.edges().forEach((link, edge) -> insertLink(parent, link, edge));
+    }
+
+    private void insertLink(Object parent, JsonNode link, ElkEdge edge) {
+        var section = edge.getSections().get(0);
+        var source = edge.getSources().get(0);
+        var target = edge.getTargets().get(0);
+        String style = "noLabel=1;noEdgeStyle=1;rounded=1;endArrow=block;endSize=6;endFill=1;"
+                + "strokeColor=#7894ad;strokeWidth=1.4;"
+                + "exitX=" + (section.getStartX() - source.getX()) / source.getWidth()
+                + ";exitY=" + (section.getStartY() - source.getY()) / source.getHeight()
+                + ";entryX=" + (section.getEndX() - target.getX()) / target.getWidth()
+                + ";entryY=" + (section.getEndY() - target.getY()) / target.getHeight();
+        var cell = graph.insertEdge(parent, null, link.path("label").asText(), cells.get(link.path("source").asText()),
+                cells.get(link.path("target").asText()), style);
+        var geometry = new mxGeometry();
+        geometry.setRelative(true);
+        var bends = new ArrayList<mxPoint>();
+        section.getBendPoints().forEach(point -> bends.add(new mxPoint(point.getX(), point.getY())));
+        geometry.setPoints(bends);
+        graph.getModel().setGeometry(cell, geometry);
+
+        var label = edge.getLabels().get(0);
+        graph.insertVertex(cell, null, label.getText(), label.getX(), label.getY(), label.getWidth(), label.getHeight(),
+                textStyle(LINK, "#C9DAEB") + "align=center;fillColor=#101419;");
+    }
+
+    private static String cardStyle(String accent, boolean changed) {
+        return "noLabel=1;rounded=1;arcSize=16;fillColor=" + (changed ? "#203b36" : "#1B252F")
+                + ";gradientColor=#18202a;strokeColor=" + accent + ";strokeWidth=" + (changed ? 2.5 : 1.25);
+    }
+
+    private void updateCard(Object cell, JsonNode node, boolean schema, String accent) {
+        var model = graph.getModel();
+        String title = node.path("label").asText();
+        model.setValue(cell, title);
+        while (model.getChildCount(cell) > 0) model.remove(model.getChildAt(cell, model.getChildCount(cell) - 1));
+        var lines = titleLines(singleLine(title));
+        if (!schema) row(cell, ellipsize(singleLine(node.path("typeLabel").asText()), CAPTION, TEXT_WIDTH),
+                CAPTION, accent, 8, 18);
+        int titleY = schema ? (62 - lines.size() * 20) / 2 : lines.size() == 1 ? 33 : 27;
+        for (String line : lines) {
+            row(cell, line, TITLE, "#EDF4FF", titleY, 20);
+            titleY += 20;
+        }
+        if (!schema) {
+            String state = node.path("state").asText();
+            String stateColor = state.contains("HOLD") || state.contains("CANCEL") ? "#FFAEAA"
+                    : state.contains("PENDING") ? "#FFD28C" : "#A8EAC9";
+            row(cell, ellipsize(singleLine(state.replace('_', ' ')), CAPTION, TEXT_WIDTH), CAPTION, stateColor,
+                    lines.size() == 1 ? 60 : 67, 17);
+        }
+    }
+
+    private void row(Object cell, String text, Font font, String color, int y, int height) {
+        if (!text.isEmpty()) graph.insertVertex(cell, null, text, CARD_PADDING, y, ROW_WIDTH, height,
+                textStyle(font, color) + "align=left;fillColor=none;");
+    }
+
+    private static String textStyle(Font font, String color) {
+        return "shape=rectangle;strokeColor=none;spacing=0;verticalAlign=middle;fontFamily=" + font.getFamily()
+                + ";fontSize=" + font.getSize() + ";fontStyle=" + font.getStyle() + ";fontColor=" + color + ";";
     }
 
     void fit() {
@@ -149,14 +230,14 @@ final class StudioGraphCanvas extends mxGraphComponent {
         double scale = graph.getView().getScale();
         double target = Math.min((viewport.width - 32) * scale / bounds.getWidth(),
                 (viewport.height - 32) * scale / bounds.getHeight());
-        target = Math.max(.42, Math.min(1.10, target));
+        target = Math.min(1.10, target);
         var translate = graph.getView().getTranslate();
         double contentX = bounds.getX() / scale - translate.getX();
         double contentY = bounds.getY() / scale - translate.getY();
         double left = Math.max(16, (viewport.width - bounds.getWidth() * target / scale) / 2) / target - contentX;
         double top = Math.max(16, (viewport.height - bounds.getHeight() * target / scale) / 2) / target - contentY;
         graph.getView().scaleAndTranslate(target, left, top);
-        getViewport().setViewPosition(new java.awt.Point());
+        getViewport().setViewPosition(new Point());
     }
 
     void focus(String iri) {
@@ -170,23 +251,30 @@ final class StudioGraphCanvas extends mxGraphComponent {
 
     String color(String type) { return colors.computeIfAbsent(type, key -> COLORS.get(colors.size() % COLORS.size())); }
 
-    private static String nodeLabel(JsonNode node, boolean schema, String color) {
-        String type = schema ? "" : "<div style='font-size:10px;color:" + color + "'>"
-                + html(shorten(node.path("typeLabel").asText(), 29)) + "</div>";
-        String state = node.path("state").asText();
-        String normalized = state.replace('_', ' ');
-        String stateColor = state.contains("HOLD") || state.contains("CANCEL") ? "#FFAEAA"
-                : state.contains("PENDING") ? "#FFD28C" : "#A8EAC9";
-        String status = state.isBlank() ? "" : "<div style='font-size:10px;color:" + stateColor + "'>"
-                + html(shorten(normalized, 28)) + "</div>";
-        return "<div style='width:193px;padding-left:11px;color:#edf4ff;font-family:Dialog'>" + type
-                + "<div style='font-size:13px;font-weight:bold'>" + html(shorten(node.path("label").asText(), 34))
-                + "</div>" + status + "</div>";
+    private static List<String> titleLines(String title) {
+        if (width(title, TITLE) <= TEXT_WIDTH) return List.of(title);
+        var attributed = new AttributedString(title);
+        attributed.addAttribute(TextAttribute.FONT, TITLE);
+        var measurer = new LineBreakMeasurer(attributed.getIterator(), FONT_CONTEXT);
+        int end = measurer.nextOffset(TEXT_WIDTH);
+        return List.of(title.substring(0, end).stripTrailing(), ellipsize(title.substring(end).stripLeading(), TITLE, TEXT_WIDTH));
     }
 
-    private static String shorten(String value, int size) {
-        return value.codePointCount(0, value.length()) <= size ? value : value.substring(0, value.offsetByCodePoints(0, size - 1)) + "…";
+    private static String ellipsize(String value, Font font, int available) {
+        if (width(value, font) <= available) return value;
+        var characters = BreakIterator.getCharacterInstance();
+        characters.setText(value);
+        int end = characters.first();
+        for (int next = characters.next(); next != BreakIterator.DONE; next = characters.next()) {
+            if (width(value.substring(0, next) + "…", font) > available) break;
+            end = next;
+        }
+        return value.substring(0, end).stripTrailing() + "…";
     }
+
+    private static double width(String value, Font font) { return font.getStringBounds(value, FONT_CONTEXT).getWidth(); }
+
+    private static String singleLine(String value) { return value.replaceAll("(?U)\\s+", " ").strip(); }
 
     private static String html(String value) {
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");

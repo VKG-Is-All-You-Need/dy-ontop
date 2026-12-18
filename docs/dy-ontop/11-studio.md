@@ -1,6 +1,6 @@
 # Dy-Ontop Studio
 
-Preview 9 从业务本体图谱进入采购运营示例。桌面工作区可以把实时图谱、业务设计和待办并排打开。桌面发行包自带 Java、DuckDB JDBC 驱动和示例专用 PostgreSQL。 [桌面版下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
+Preview 10 从业务本体图谱进入采购运营示例。桌面工作区可以把实时图谱、业务设计和待办并排打开。桌面发行包自带 Java、DuckDB JDBC 驱动和示例专用 PostgreSQL。 [桌面版下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.10)
 
 ## 启动
 
@@ -20,7 +20,7 @@ Preview 9 从业务本体图谱进入采购运营示例。桌面工作区可以�
 2. 选择 **Northline Supply**，核对并提交 **暂停供货**。回执显示供应状态和记录版本的变化，并复核最多四个已显示的相邻对象所受的影响。
 3. 点选关联的 **Warehouse safety equipment** 采购单。审批按钮会显示阻止原因。回到供应商执行 **恢复供货**，再尝试审批。图上的业务关系与动作前置条件使用相同的本体和映射。
 
-图谱按类型取有限的对象并分页式展开关系。实时计数表示正在画布上查看的对象及连线。执行回执登记已提交的动作，属性和邻居状态来自提交后的读取和复核。 [桌面实录](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dy-ontop-studio-demo.mp4)
+图谱按类型取有限的对象并分页式展开关系。实时计数表示正在画布上查看的对象及连线。卡片名称按显示宽度换行，将鼠标悬停在卡片上或选中后可查看完整名称。窄分屏下可点击 **适应画布** 查看全图。执行回执登记已提交的动作，属性和邻居状态来自提交后的读取和复核。 [桌面实录](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dy-ontop-studio-demo.mp4)
 
 ## 用表单配置本体和动作
 
@@ -29,7 +29,7 @@ Preview 9 从业务本体图谱进入采购运营示例。桌面工作区可以�
 - **业务设计 → 已发布动作** 显示目标对象、输入类型和必填项。可把已有动作选作业务待办默认动作。复杂的写入和规则配置仍由 Action 服务发布，Studio 负责按身份检查和提交。
 - **工具 → 源码与诊断** 打开 OWL、映射和 Action 文件编辑器。业务设计页面也提供草稿检查和导出。
 
-对象图的探索借鉴了 Neo4j Bloom 的类型视角与邻居展开。动作界面参考 Foundry OSDK 的先校验再执行，以及执行后反馈对象编辑的流程。桌面画布复用 JGraphX 的 Swing 图形与布局组件。 [Neo4j Bloom 的 Perspectives](https://github.com/neo4j/docs-bloom/blob/main/modules/ROOT/pages/bloom-perspectives/bloom-perspectives.adoc) · [Foundry OSDK Action 源码](https://github.com/palantir/osdk-ts/blob/main/packages/client/src/actions/applyAction.ts) · [JGraphX](https://github.com/jgraph/jgraphx)
+对象图的探索借鉴了 Neo4j Bloom 的类型视角与邻居展开。动作界面参考 Foundry OSDK 的先校验再执行，以及执行后反馈对象编辑的流程。原生桌面图谱使用 JGraphX 绘制，用 Eclipse Layout Kernel 的分层算法排布对象、正交连线和关系标签。提交动作后如果关系图结构相同，Studio 保留连线路径和当前视角。 [Neo4j Bloom 的 Perspectives](https://github.com/neo4j/docs-bloom/blob/main/modules/ROOT/pages/bloom-perspectives/bloom-perspectives.adoc) · [Foundry OSDK Action 源码](https://github.com/palantir/osdk-ts/blob/main/packages/client/src/actions/applyAction.ts) · [JGraphX](https://github.com/jgraph/jgraphx) · [ELK Layered](https://github.com/eclipse-elk/elk/tree/v0.9.1/plugins/org.eclipse.elk.alg.layered)
 
 ## 桌面工作区
 
