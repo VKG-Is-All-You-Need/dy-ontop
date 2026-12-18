@@ -2,7 +2,7 @@
 
 Preview 10 从业务本体图谱进入采购运营示例。桌面工作区可以把实时图谱、业务设计和待办并排打开。桌面发行包自带 Java、DuckDB JDBC 驱动和示例专用 PostgreSQL。 [桌面版下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.10)
 
-宣传片演示暂停供货如何影响采购审批，也展示如何把另一套 PostgreSQL 数据库接成业务图谱。含中文旁白和字幕，可切换英文字幕。 [下载 1 分 45 秒宣传片](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-promo-zh.mp4)
+功能导览通过静音桌面实录介绍本体图谱、数据库接入、Action、执行回执、表单建模、自动化和分屏工作区。视频配有中文说明和可选英文字幕。 [下载 1 分 38 秒功能导览](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-tour-zh.mp4)
 
 ## 启动
 
