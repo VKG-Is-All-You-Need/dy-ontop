@@ -13,8 +13,10 @@ Preview 10 brings Eclipse Layout Kernel to the native desktop graph. Explore pur
 | System | Open Studio |
 | --- | --- |
 | Windows x64 | Launch Dy-Ontop Studio from Start after running the installer, or open `Dy-Ontop Studio.exe` from the portable package. [Installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-windows-x64.msi) · [Portable ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-windows-x64.zip) |
-| macOS | Extract the ZIP and open `Dy-Ontop Studio.app`. [Apple silicon](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-macos-arm64.zip) · [Intel](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-macos-x64.zip) |
+| macOS (Intel) | Extract the ZIP and open `Dy-Ontop Studio.app`. [Intel Mac ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-macos-x64.zip) |
 | Linux x64 | Extract the archive and open `Dy-Ontop Studio/bin/Dy-Ontop Studio`. [Linux archive](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-linux-x64.tar.gz) |
+
+The Apple silicon build will appear in the same release after the native smoke test passes. [Preview 10 releases and checksums](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.10)
 
 ## Why a business ontology
 

@@ -10,9 +10,11 @@ Preview 10 从业务本体图谱进入采购运营示例。桌面工作区可以
 
 | 平台 | 打开方式 |
 | --- | --- |
-| Windows x64 | 打开 `windows-x64.msi` 安装，再从开始菜单启动 **Dy-Ontop Studio**。便携 ZIP 解压后可直接打开 `Dy-Ontop Studio.exe`。 |
-| macOS | Apple 芯片选择 `macos-arm64.zip`，Intel 芯片选择 `macos-x64.zip`。解压并打开 `Dy-Ontop Studio.app`。 |
-| Linux x64 | 解压 `linux-x64.tar.gz`，打开包内 `bin/Dy-Ontop Studio`。 |
+| Windows x64 | 安装后从开始菜单启动 **Dy-Ontop Studio**。便携 ZIP 解压后可直接打开 `Dy-Ontop Studio.exe`。 [安装包](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-windows-x64.msi) · [便携 ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-windows-x64.zip) |
+| Intel Mac | 解压并打开 `Dy-Ontop Studio.app`。 [Intel Mac ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-macos-x64.zip) |
+| Linux x64 | 解压后打开包内 `bin/Dy-Ontop Studio`。 [Linux 下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-linux-x64.tar.gz) |
+
+Apple 芯片版通过原生桌面验收后补到同一个发布页。 [Preview 10 发布页](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.10)
 
 可使用发布页提供的 SHA-256 文件校验下载。Windows 或 macOS 可能在首次打开时要求系统确认。退出 Studio 后可删除便携版的解压目录。
 
@@ -22,7 +24,7 @@ Preview 10 从业务本体图谱进入采购运营示例。桌面工作区可以
 2. 选择 **Northline Supply**，核对并提交 **暂停供货**。回执显示供应状态和记录版本的变化，并复核最多四个已显示的相邻对象所受的影响。
 3. 点选关联的 **Warehouse safety equipment** 采购单。审批按钮会显示阻止原因。回到供应商执行 **恢复供货**，再尝试审批。图上的业务关系与动作前置条件使用相同的本体和映射。
 
-图谱按类型取有限的对象并分页式展开关系。实时计数表示正在画布上查看的对象及连线。卡片名称按显示宽度换行，将鼠标悬停在卡片上或选中后可查看完整名称。窄分屏下可点击 **适应画布** 查看全图。执行回执登记已提交的动作，属性和邻居状态来自提交后的读取和复核。 [桌面实录](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dy-ontop-studio-demo.mp4)
+图谱按类型取有限的对象并分页式展开关系。实时计数表示正在画布上查看的对象及连线。卡片名称按显示宽度换行，将鼠标悬停在卡片上或选中后可查看完整名称。窄分屏下可点击 **适应画布** 查看全图。执行回执登记已提交的动作，属性和邻居状态来自提交后的读取和复核。 [桌面实录](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-demo.mp4)
 
 ## 用表单配置本体和动作
 

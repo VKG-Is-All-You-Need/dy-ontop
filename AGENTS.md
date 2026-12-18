@@ -28,6 +28,7 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 - 图谱通过 Ontop 读取类型和真实业务关系，并用发布服务检查当前对象的可执行动作。提交后分别核对字段读回、关联对象的动作状态和执行 ID。业务设计表单生成可导出的 OWL 草稿；SQL 写映射仍由 Action 服务显式发布。
 - Studio 的本体图复用 Eclipse Layout Kernel 计算卡片、连线和关系标签的位置，并由 JGraphX 绘制。动作更新业务字段时复用当前布局。图结构或关系文字发生变化时重新排布。
 - Studio 预览版使用 `dyontop-studio-v<版本>-preview.<序号>` 标签发布。GitHub Actions 验证实际桌面启动、内置数据库示例、CLI 和 Action 后发布同次运行的文件及 SHA-256 校验。桌面示例使用独立本地数据库，托管驱动从固定目录下载并校验后加载。
+- 分平台发布时，通过 `.github/studio-preview-release.json` 指定既有标签和验收运行。先发布已通过验收的平台，Apple 芯片包通过相同标签的原生验收后补到同一 Release，并更新校验清单。
 
 ## 测试要求
 
