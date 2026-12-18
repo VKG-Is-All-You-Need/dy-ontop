@@ -131,6 +131,10 @@ def run(archive, test_drivers):
             finally:
                 if app.poll() is None:
                     if platform.system() == "Windows":
+                        pg = launcher.parent / "app" / "postgres" / "bin"
+                        for pid_file in folder.glob("dyontop-orders-*/db/postmaster.pid"):
+                            subprocess.run([pg / "pg_ctl.exe", "-D", pid_file.parent, "-w", "-t", "5", "-m", "fast", "stop"],
+                                           capture_output=True, timeout=10)
                         subprocess.run(["taskkill", "/PID", str(app.pid), "/T", "/F"], capture_output=True)
                     else:
                         app.terminate()

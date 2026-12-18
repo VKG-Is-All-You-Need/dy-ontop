@@ -113,7 +113,11 @@ def package(args):
         images = work / "images"
         images.mkdir()
         icon = app_icon(work, system)
-        options = [args.jpackage, "--name", NAME, "--app-version", args.version, "--vendor", "Dy-Ontop",
+        version = args.version
+        if system == "Darwin" and version.split(".", 1)[0] == "0":
+            # macOS requires a positive first component in CFBundleVersion.
+            version = "1" + version[1:]
+        options = [args.jpackage, "--name", NAME, "--app-version", version, "--vendor", "Dy-Ontop",
                    "--description", "Dynamic ontology workbench", "--icon", str(icon)]
         subprocess.run(options + ["--type", "app-image", "--input", str(app), "--main-jar", "desktop.jar",
                                   "--runtime-image", str(runtime), "--dest", str(images),

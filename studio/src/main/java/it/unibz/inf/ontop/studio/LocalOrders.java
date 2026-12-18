@@ -85,8 +85,7 @@ final class LocalOrders implements AutoCloseable {
             port = socket.getLocalPort();
         }
         url = "jdbc:postgresql://127.0.0.1:" + port + "/postgres";
-        postgres = pg("postgres", "postgres.log", "-D", data.toString(), "-h", "127.0.0.1", "-p", Integer.toString(port),
-                "-c", "unix_socket_directories=");
+        startPostgres(data, port);
         Path examples = bundle.resolve("action/examples/orders");
         Path sql = bundle.resolve("action/runtime/src/main/resources/it/unibz/inf/ontop/action");
         try (var connection = waitForDatabase(data); var statement = connection.createStatement()) {
@@ -99,9 +98,27 @@ final class LocalOrders implements AutoCloseable {
         }
     }
 
+    private void startPostgres(Path data, int port) throws IOException, InterruptedException {
+        if (!WINDOWS) {
+            postgres = pg("postgres", "postgres.log", "-D", data.toString(), "-h", "127.0.0.1", "-p", Integer.toString(port),
+                    "-c", "unix_socket_directories=");
+            return;
+        }
+        // pg_ctl starts PostgreSQL with a restricted Windows token, even when Studio is elevated.
+        var start = pg("pg_ctl", "start.log", "-D", data.toString(), "-l", temporary.resolve("postgres.log").toString(),
+                "-w", "-t", "15", "-o", "-h 127.0.0.1 -p " + port + " -c unix_socket_directories=", "start");
+        try {
+            if (!start.waitFor(20, TimeUnit.SECONDS) || start.exitValue() != 0) {
+                throw new IOException("PostgreSQL startup failed. " + lastLine("start.log") + " " + lastLine("postgres.log"));
+            }
+        } finally {
+            stop(start);
+        }
+    }
+
     private Connection waitForDatabase(Path data) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
-        while (postgres.isAlive() && System.nanoTime() < deadline) {
+        while ((postgres == null || postgres.isAlive()) && System.nanoTime() < deadline) {
             Connection connection;
             try {
                 connection = DriverManager.getConnection(url + "?connectTimeout=2&socketTimeout=2", "postgres", password);
@@ -122,7 +139,9 @@ final class LocalOrders implements AutoCloseable {
     }
 
     private String lastLine(String log) throws IOException {
-        var lines = Files.readAllLines(temporary.resolve(log));
+        Path file = temporary.resolve(log);
+        if (!Files.isRegularFile(file)) return "";
+        var lines = Files.readAllLines(file);
         return lines.isEmpty() ? "" : lines.get(lines.size() - 1);
     }
 
@@ -215,8 +234,9 @@ final class LocalOrders implements AutoCloseable {
     public void close() throws IOException {
         stop(action);
         try {
-            if (postgres != null && postgres.isAlive()) {
-                var shutdown = pg("pg_ctl", "shutdown.log", "-D", temporary.resolve("db").toString(), "-w", "-t", "5", "-m", "fast", "stop");
+            Path data = temporary.resolve("db");
+            if (Files.isRegularFile(data.resolve("postmaster.pid"))) {
+                var shutdown = pg("pg_ctl", "shutdown.log", "-D", data.toString(), "-w", "-t", "5", "-m", "fast", "stop");
                 try {
                     if (!shutdown.waitFor(6, TimeUnit.SECONDS)) stop(shutdown);
                 } catch (InterruptedException e) {
