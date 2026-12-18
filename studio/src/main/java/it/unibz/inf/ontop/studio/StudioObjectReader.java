@@ -24,9 +24,11 @@ final class StudioObjectReader {
     private static final String TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
     private static final int RESULT_LIMIT = 100;
     private final StudioRuntime runtime;
+    private final StudioQuery query;
 
-    StudioObjectReader(StudioRuntime runtime) {
+    StudioObjectReader(StudioRuntime runtime, StudioQuery query) {
         this.runtime = runtime;
+        this.query = query;
     }
 
     ObjectNode discover(ObjectNode workspace, StudioRun trace) throws Exception {
@@ -74,7 +76,7 @@ final class StudioObjectReader {
         return output;
     }
 
-    ObjectNode detail(ObjectNode workspace, String classIri, String iri, StudioRun trace) throws Exception {
+    ObjectNode detail(ObjectNode workspace, String classIri, String titleProperty, String iri, StudioRun trace) throws Exception {
         String subject = term(iri);
         String type = term(classIri);
         var results = query(workspace, "SELECT DISTINCT ?property ?value WHERE { " + subject + " a "
@@ -84,18 +86,21 @@ final class StudioObjectReader {
         var output = JSON.createObjectNode().put("ok", true).put("iri", iri);
         var fields = output.putArray("fields");
         var labels = new TreeMap<String, String>();
-        String title = null;
+        String preferredTitle = "";
+        String labelTitle = "";
         for (var row : results) {
             String property = value(row, 0);
             var cell = (ObjectNode) row.path(1).deepCopy();
-            if (title == null && property.equals(LABEL) && cell.path("kind").asText().equals("literal")
-                    && !cell.path("value").asText().isBlank()) {
-                title = cell.path("value").asText();
+            if (cell.path("kind").asText().equals("literal")) {
+                String value = cell.path("value").asText();
+                if (preferredTitle.isBlank() && property.equals(titleProperty)) preferredTitle = value;
+                if (labelTitle.isBlank() && property.equals(LABEL)) labelTitle = value;
             }
             fields.add(cell.put("iri", property)
                     .put("label", labels.computeIfAbsent(property, key -> label(ontology, key))));
         }
-        return output.put("title", title == null ? humanize(iri) : title);
+        if (preferredTitle.isBlank()) preferredTitle = labelTitle;
+        return output.put("title", preferredTitle.isBlank() ? humanize(iri) : preferredTitle);
     }
 
     private void readTitles(ObjectNode workspace, Map<String, String> titles, String property, StudioRun trace)
@@ -115,7 +120,7 @@ final class StudioObjectReader {
     private JsonNode query(ObjectNode workspace, String sparql, StudioRun trace) throws Exception {
         var input = StudioProject.readWorkspace(workspace).put("mode", "query");
         ((ObjectNode) input.path("documents")).put("query", sparql);
-        return runtime.run(StudioRuntime.Operation.QUERY, input, trace).path("rows");
+        return runtime.run(StudioRuntime.Operation.QUERY, input, trace, query).path("rows");
     }
 
     private static Optional<OWLOntology> ontology(ObjectNode input) throws Exception {

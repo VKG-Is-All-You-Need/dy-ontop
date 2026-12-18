@@ -21,7 +21,7 @@ import static it.unibz.inf.ontop.studio.StudioLook.*;
 import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 
 final class StudioProjectSetup extends JPanel {
-    private final StudioDesktopWindow owner;
+    private final StudioWorkspaceSession owner;
     private final StudioBusinessClient client;
     private final ResourceBundle words = ResourceBundle.getBundle("dyontop.studio.setup");
     private final List<JComponent> controls = new ArrayList<>();
@@ -48,7 +48,7 @@ final class StudioProjectSetup extends JPanel {
     private String selectedAction = "";
     private String titleProperty = "";
 
-    StudioProjectSetup(StudioDesktopWindow owner, StudioBusinessClient client) {
+    StudioProjectSetup(StudioWorkspaceSession owner, StudioBusinessClient client) {
         super(new BorderLayout());
         this.owner = owner;
         this.client = client;

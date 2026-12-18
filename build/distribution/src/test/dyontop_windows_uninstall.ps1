@@ -88,6 +88,11 @@ Set-Content (Join-Path $source 'orders.properties') 'jdbc.url=jdbc:duckdb:test.d
 Set-Content (Join-Path $source 'orders.obda') '[MappingDeclaration] @collection [['
 $saved = Join-Path $data 'business-workspace.zip'
 Compress-Archive -Path "$source\*" -DestinationPath $saved
+$catalogueSource = Join-Path $temp 'catalogue'
+[void](New-Item -ItemType Directory -Path $catalogueSource)
+Set-Content (Join-Path $catalogueSource 'studio-workspaces.json') '{"schemaVersion":1,"workspaceIds":[],"layout":{}}'
+$catalogue = Join-Path $data 'desktop-workspaces.zip'
+Compress-Archive -Path "$catalogueSource\*" -DestinationPath $catalogue
 $preferences = Join-Path $data 'desktop-preferences.properties'
 Set-Content -LiteralPath $preferences -Value @('# Studio fixture', 'studio.preferences.version=1', 'language=SYSTEM')
 $jar = Join-Path $drivers 'h2-2.3.232.jar'
@@ -108,7 +113,7 @@ $otherDriver = Join-Path $drivers 'mysql-connector-j-8.4.0.jar'
 Set-Content -LiteralPath $otherDriver -Value 'User file with a managed driver filename'
 $installExport = Join-Path $folder 'my-install-dir-export.zip'
 Copy-Item -LiteralPath $export -Destination $installExport
-$owned = @($saved, $preferences, $jar)
+$owned = @($saved, $catalogue, $preferences, $jar)
 $protected = @($export, $database, $otherDriver, $installExport) | Get-FileHash
 
 Invoke-InteractiveUninstall $entry $false 'keep-data'

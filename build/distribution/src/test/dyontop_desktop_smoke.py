@@ -44,7 +44,7 @@ def compile_agent(folder):
     return jar
 
 
-def run(package, test_drivers, workspace=None):
+def run(package, test_drivers, workspace=None, restart=False):
     installed = platform.system() == "Windows" and package.suffix == ".exe"
     temp_root = os.environ.get("RUNNER_TEMP", package.parent) if installed else package.parent
     with TemporaryDirectory(prefix="dyontop-desktop-", dir=temp_root) as temp:
@@ -63,34 +63,44 @@ def run(package, test_drivers, workspace=None):
         configuration = workspace(launcher, folder) if workspace else nullcontext(([], {}, "sample"))
         with configuration as (arguments, additions, scenario), log.open("w") as stream:
             env.update(additions)
-            env["JAVA_TOOL_OPTIONS"] += f' "-Ddesktop.smoke.scenario={scenario}"'
-            app = subprocess.Popen([launcher, "--language", "en", *arguments], cwd=folder, env=env,
-                                   stdout=stream, stderr=subprocess.STDOUT)
             try:
-                app.wait(timeout=240)
-                result = report.read_text(errors="replace") if report.exists() else "The smoke agent wrote no result"
-                if app.returncode != 0 or result.strip() != "OK":
-                    raise RuntimeError(f"Native launcher exited with {app.returncode}.\n{result}")
+                launch(launcher, folder, env, arguments, scenario, report, stream, data)
+                if restart:
+                    port = arguments[arguments.index("--action-port") + 1]
+                    launch(launcher, folder, env, ["--action-port", port], scenario + "-restart", report, stream, data)
             except Exception:
                 print(log.read_text(errors="replace"), file=sys.stderr)
                 raise
             finally:
-                if app.poll() is None:
-                    if platform.system() == "Windows":
-                        pg = launcher.parent / "app" / "postgres" / "bin"
-                        for pid_file in (data / "examples").glob("dyontop-orders-*/db/postmaster.pid"):
-                            subprocess.run([pg / "pg_ctl.exe", "-D", pid_file.parent, "-w", "-t", "5", "-m", "fast", "stop"],
-                                           capture_output=True, timeout=10)
-                        subprocess.run(["taskkill", "/PID", str(app.pid), "/T", "/F"], capture_output=True)
-                    else:
-                        app.terminate()
-                    try:
-                        app.wait(timeout=20)
-                    except subprocess.TimeoutExpired:
-                        app.kill()
-                        app.wait(timeout=5)
                 if installed and data.exists():
                     shutil.rmtree(data)
+
+
+def launch(launcher, folder, env, arguments, scenario, report, stream, data):
+    options = env["JAVA_TOOL_OPTIONS"] + f' "-Ddesktop.smoke.scenario={scenario}"'
+    report.unlink(missing_ok=True)
+    app = subprocess.Popen([launcher, "--language", "en", *arguments], cwd=folder,
+                           env={**env, "JAVA_TOOL_OPTIONS": options}, stdout=stream, stderr=subprocess.STDOUT)
+    try:
+        app.wait(timeout=240)
+        result = report.read_text(errors="replace") if report.exists() else "The smoke agent wrote no result"
+        if app.returncode != 0 or result.strip() != "OK":
+            raise RuntimeError(f"Native launcher exited with {app.returncode} ({scenario}).\n{result}")
+    finally:
+        if app.poll() is None:
+            if platform.system() == "Windows":
+                pg = launcher.parent / "app" / "postgres" / "bin"
+                for pid_file in (data / "examples").glob("dyontop-orders-*/db/postmaster.pid"):
+                    subprocess.run([pg / "pg_ctl.exe", "-D", pid_file.parent, "-w", "-t", "5", "-m", "fast", "stop"],
+                                   capture_output=True, timeout=10)
+                subprocess.run(["taskkill", "/PID", str(app.pid), "/T", "/F"], capture_output=True)
+            else:
+                app.terminate()
+            try:
+                app.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                app.kill()
+                app.wait(timeout=5)
 
 
 if __name__ == "__main__":

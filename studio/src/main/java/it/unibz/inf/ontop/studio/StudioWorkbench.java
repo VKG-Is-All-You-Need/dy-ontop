@@ -12,6 +12,8 @@ import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.io.StringWriter;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -30,7 +32,7 @@ final class StudioWorkbench extends JPanel {
     private static final List<String> DOCUMENTS = List.of(
             "query", "mapping", "ontology", "jdbc", "definitions", "writes", "workflows", "server");
 
-    private final StudioDesktopWindow owner;
+    private final StudioWorkspaceSession owner;
     private final java.util.ResourceBundle words = java.util.ResourceBundle.getBundle("dyontop.studio.workbench");
     private final List<JComponent> controls = new ArrayList<>();
     private final JList<String> documents = new JList<>(DOCUMENTS.stream().map(key -> words.getString("document." + key)).toArray(String[]::new));
@@ -51,7 +53,7 @@ final class StudioWorkbench extends JPanel {
     private JsonNode resultRows;
     private ObjectNode pendingAction;
 
-    StudioWorkbench(StudioDesktopWindow owner, ObjectNode initialWorkspace, Path initialFile) {
+    StudioWorkbench(StudioWorkspaceSession owner, ObjectNode initialWorkspace, Path initialFile) {
         super(new BorderLayout(0, 10));
         this.owner = owner;
         var tokenFactory = (AbstractTokenMakerFactory) TokenMakerFactory.getDefaultInstance();
@@ -74,7 +76,7 @@ final class StudioWorkbench extends JPanel {
         addButton(workspaceTools, "connection", words.getString("connection"), false, this::showConnection);
         addButton(workspaceTools, "local", words.getString("local"), false, this::openLocal);
         workspaceTools.getComponent(workspaceTools.getComponentCount() - 1).setVisible(owner.runtime.hasLocalOrders());
-        heading.add(workspaceTools, BorderLayout.CENTER);
+        heading.add(toolbar(workspaceTools), BorderLayout.CENTER);
         add(heading, BorderLayout.NORTH);
 
         var documentPanel = panel(new BorderLayout(0, 7), PANEL);
@@ -108,7 +110,7 @@ final class StudioWorkbench extends JPanel {
             updateControls();
         });
         tools.add(format);
-        code.add(tools, BorderLayout.NORTH);
+        code.add(toolbar(tools), BorderLayout.NORTH);
         editor.setName("studio.config.editor");
         editor.getDocument().addDocumentListener(new DocumentListener() {
             public void insertUpdate(DocumentEvent event) { edit(); }
@@ -134,11 +136,31 @@ final class StudioWorkbench extends JPanel {
         runs.add(diagnostics, BorderLayout.CENTER);
 
         var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, code, runs);
-        split.setResizeWeight(.59);
+        code.setMinimumSize(new Dimension(0, 100));
+        runs.setMinimumSize(new Dimension(0, 54));
+        split.setResizeWeight(.62);
         split.setBorder(null);
+        split.addComponentListener(new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent event) {
+                if (split.getHeight() < 160) return;
+                split.setDividerLocation(.62);
+                split.removeComponentListener(this);
+            }
+        });
         add(split, BorderLayout.CENTER);
         setWorkspace(initialWorkspace, initialFile);
-        SwingUtilities.invokeLater(() -> split.setDividerLocation(.58));
+    }
+
+    private static JScrollPane toolbar(JPanel buttons) {
+        var strip = scroll(buttons);
+        strip.getViewport().setBackground(buttons.getBackground());
+        strip.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER);
+        var bar = strip.getHorizontalScrollBar();
+        bar.setUnitIncrement(36);
+        bar.setPreferredSize(new Dimension(0, 8));
+        var size = buttons.getPreferredSize();
+        strip.setPreferredSize(new Dimension(size.width, size.height + 8));
+        return strip;
     }
 
     private JButton addButton(JPanel bar, String id, String title, boolean primary, Runnable action) {
@@ -148,6 +170,8 @@ final class StudioWorkbench extends JPanel {
         control.addActionListener(event -> action.run());
         return control;
     }
+
+    void importWorkspace(ObjectNode input, Path path) { setWorkspace(input, path); }
 
     private void setWorkspace(ObjectNode input, Path path) {
         workspace = input.deepCopy();
@@ -202,7 +226,14 @@ final class StudioWorkbench extends JPanel {
         updateControls();
     }
 
+    boolean canChangeProject() {
+        if (pendingAction == null) return true;
+        owner.message(owner.text.get("project.pendingAction"), true);
+        return false;
+    }
+
     boolean mayReplace() {
+        if (!canChangeProject()) return false;
         if (workspace.equals(baseline)) return true;
         return owner.confirm("Unsaved workspace", label("Discard changes to the current workspace?", 14f,
                 Font.PLAIN, TEXT), "studio.config.discard", "Discard changes");
@@ -226,7 +257,7 @@ final class StudioWorkbench extends JPanel {
         if (!mayReplace()) return;
         var chooser = chooser();
         chooser.setFileFilter(new FileNameExtensionFilter("Studio workspace ZIP", "zip"));
-        if (chooser.showOpenDialog(owner) != JFileChooser.APPROVE_OPTION) return;
+        if (chooser.showOpenDialog(owner.window()) != JFileChooser.APPROVE_OPTION) return;
         Path path = chooser.getSelectedFile().toPath();
         owner.work("Opening workspace", () -> JSON.createObjectNode().put("ok", true)
                 .set("workspace", StudioWorkspace.openArchive(path)), true, response -> {
@@ -241,7 +272,7 @@ final class StudioWorkbench extends JPanel {
         if (target == null || choose) {
             var chooser = chooser();
             chooser.setFileFilter(new FileNameExtensionFilter("Studio workspace ZIP", "zip"));
-            if (chooser.showSaveDialog(owner) != JFileChooser.APPROVE_OPTION) return;
+            if (chooser.showSaveDialog(owner.window()) != JFileChooser.APPROVE_OPTION) return;
             target = chooser.getSelectedFile().toPath();
             if (!target.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
                 target = target.resolveSibling(target.getFileName() + ".zip");
@@ -276,7 +307,7 @@ final class StudioWorkbench extends JPanel {
     private void importFile() {
         var chooser = chooser();
         chooser.setDialogTitle("Import into " + words.getString("document." + active));
-        if (chooser.showOpenDialog(owner) != JFileChooser.APPROVE_OPTION) return;
+        if (chooser.showOpenDialog(owner.window()) != JFileChooser.APPROVE_OPTION) return;
         var path = chooser.getSelectedFile().toPath();
         String key = active;
         owner.work("Importing " + path.getFileName(), () -> {
@@ -384,7 +415,7 @@ final class StudioWorkbench extends JPanel {
     }
 
     private void driverDialog(JsonNode entries) {
-        var dialog = new JDialog(owner, "JDBC drivers", true);
+        var dialog = new JDialog(owner.window(), "JDBC drivers", true);
         dialog.setName("studio.drivers");
         var choice = new JComboBox<DriverChoice>();
         choice.setName("studio.drivers.catalog");
@@ -436,7 +467,7 @@ final class StudioWorkbench extends JPanel {
         body.add(buttons, BorderLayout.SOUTH);
         dialog.setContentPane(body);
         dialog.pack();
-        dialog.setLocationRelativeTo(owner);
+        dialog.setLocationRelativeTo(owner.window());
         dialog.setVisible(true);
     }
 
@@ -518,10 +549,11 @@ final class StudioWorkbench extends JPanel {
     }
 
     private void showActions() {
-        var dialog = new JDialog(owner, "Published Actions", true);
+        var dialog = new JDialog(owner.window(), "Published Actions", true);
         var form = panel(new GridLayout(5, 2, 8, 8), PANEL);
-        var ontology = new JTextField("orders", 32);
-        var action = new JTextField("", 32);
+        var profile = owner.profile();
+        var ontology = new JTextField(profile == null ? "orders" : profile.ontology(), 32);
+        var action = new JTextField(profile == null ? "" : profile.action(), 32);
         var target = new JTextField(selectedIri(), 32);
         var token = new JPasswordField(32);
         var parameters = new JTextField("{}", 32);
@@ -619,7 +651,7 @@ final class StudioWorkbench extends JPanel {
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         dialog.setContentPane(body);
         dialog.pack();
-        dialog.setLocationRelativeTo(owner);
+        dialog.setLocationRelativeTo(owner.window());
         dialog.setVisible(true);
     }
 

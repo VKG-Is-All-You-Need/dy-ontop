@@ -12,10 +12,11 @@ final class BookingDatabase {
                 }
                 return;
             }
+            int expected = Integer.parseInt(System.getenv().getOrDefault("STUDIO_BOOKING_MINUTES", "45"));
             try (var result = statement.executeQuery(
                     "SELECT status, duration, revision FROM app.bookings WHERE tenant_id = 'north' AND booking_id = 75")) {
                 if (!result.next() || !"CONFIRMED".equals(result.getString(1))
-                        || result.getInt(2) != 45 || result.getInt(3) != 1) {
+                        || result.getInt(2) != expected || result.getInt(3) != 1) {
                     throw new AssertionError("The reviewed duration was not committed to the booking");
                 }
             }

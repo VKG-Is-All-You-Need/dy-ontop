@@ -15,9 +15,9 @@ final class StudioBusinessClient {
     private final StudioRuntime runtime;
     private final StudioObjectReader objects;
 
-    StudioBusinessClient(StudioRuntime runtime) {
+    StudioBusinessClient(StudioRuntime runtime, StudioQuery query) {
         this.runtime = runtime;
-        objects = new StudioObjectReader(runtime);
+        objects = new StudioObjectReader(runtime, query);
     }
 
     ObjectNode discover(ObjectNode workspace, StudioRun trace) throws Exception {
@@ -58,7 +58,7 @@ final class StudioBusinessClient {
     }
 
     ObjectNode details(StudioProject project, String iri, StudioRun trace) throws Exception {
-        return objects.detail(project.workspace(), project.classIri(), iri, trace);
+        return objects.detail(project.workspace(), project.classIri(), project.titleProperty(), iri, trace);
     }
 
     ObjectNode action(StudioProject project, ObjectNode request, StudioRun trace) throws Exception {

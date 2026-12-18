@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.nio.file.Path;
 import java.util.Properties;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** A Studio session shared by the desktop workbench and the optional HTTP workbench. */
@@ -24,6 +25,7 @@ final class StudioRuntime implements AutoCloseable {
     private final StudioExamples examples;
     private final StudioDrivers drivers;
     private final StudioQuery query;
+    private final ConcurrentLinkedQueue<StudioQuery> workspaceQueries = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final String configuredToken;
     private final Path applicationData;
@@ -70,7 +72,17 @@ final class StudioRuntime implements AutoCloseable {
 
     ArrayNode drivers() { return drivers.catalog(); }
 
+    StudioQuery openWorkspaceQuery() {
+        var workspaceQuery = new StudioQuery(drivers);
+        workspaceQueries.add(workspaceQuery);
+        return workspaceQuery;
+    }
+
     ObjectNode run(Operation operation, JsonNode input, StudioRun trace) throws Exception {
+        return run(operation, input, trace, query);
+    }
+
+    ObjectNode run(Operation operation, JsonNode input, StudioRun trace, StudioQuery workspaceQuery) throws Exception {
         switch (operation) {
             case DRIVER:
                 var result = JSON.createObjectNode().put("ok", true).put("kind", "drivers");
@@ -83,7 +95,7 @@ final class StudioRuntime implements AutoCloseable {
                 var localActions = examples.actions();
                 return input.path("automationExample").asBoolean() ? localActions.automationExample(trace) : localActions.run(input, trace);
             case QUERY:
-                return query.run(input, trace, input.path("localExample").asBoolean() ? examples.connection() : null);
+                return workspaceQuery.run(input, trace, input.path("localExample").asBoolean() ? examples.connection() : null);
         }
         throw new IllegalArgumentException("Unsupported Studio operation");
     }
@@ -91,6 +103,7 @@ final class StudioRuntime implements AutoCloseable {
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
+        workspaceQueries.forEach(workspaceQuery -> close(workspaceQuery, "workspace query repository"));
         close(query, "query repository");
         close(examples, "temporary examples");
         close(drivers, "JDBC drivers");

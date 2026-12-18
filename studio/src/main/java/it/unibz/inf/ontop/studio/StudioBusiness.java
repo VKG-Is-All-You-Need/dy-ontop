@@ -31,7 +31,7 @@ import static it.unibz.inf.ontop.studio.StudioRuntime.Operation.*;
 final class StudioBusiness {
     private static final String PENDING = "PENDING";
     private static final String APPROVED = "APPROVED";
-    private final StudioDesktopWindow window;
+    private final StudioWorkspaceSession window;
     private final Locale locale = Locale.getDefault();
     private final ResourceBundle words = ResourceBundle.getBundle("dyontop.studio.business", locale,
             ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
@@ -65,7 +65,7 @@ final class StudioBusiness {
     private Order selected;
     private JsonNode suggestion;
 
-    StudioBusiness(StudioDesktopWindow window) {
+    StudioBusiness(StudioWorkspaceSession window) {
         this.window = window;
         inbox = inboxPage();
         inventory = inventoryPage();

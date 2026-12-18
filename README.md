@@ -8,25 +8,25 @@ Dy-Ontop 以 Ontop 为底座，把业务本体、数据查询、动作和自动�
 
 ## Download Studio
 
-Preview 7 adds an Orca-style workspace sidebar, desktop menus, a searchable command palette, persistent preferences, and a resizable work queue. Windows uninstallation can also remove Studio's saved workspace, preferences, and managed JDBC cache. The package includes Java, the example PostgreSQL server, and the DuckDB and PostgreSQL JDBC drivers. [Download Dy-Ontop Studio](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
+Preview 8 brings Orca-style tab groups and drag-to-split to Dy-Ontop Studio. Open several workspaces, each with its own JDBC connection, ontology, and published Action. Drag tabs between groups or to the edges to split, and reopen Studio to restore the arrangement. The package includes Java, the example PostgreSQL server, and DuckDB and PostgreSQL JDBC drivers. [Download Dy-Ontop Studio](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
 
 | System | Open Studio |
 | --- | --- |
-| Windows x64 | Open the `windows-x64.msi` installer, then launch Dy-Ontop Studio from Start. The portable ZIP includes `Dy-Ontop Studio.exe`. |
-| macOS | Extract the ZIP for Apple silicon or Intel and open `Dy-Ontop Studio.app`. |
-| Linux x64 | Extract the archive and open `Dy-Ontop Studio/bin/Dy-Ontop Studio`. |
+| Windows x64 | Launch Dy-Ontop Studio from Start after running the installer, or open `Dy-Ontop Studio.exe` from the portable package. [Installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dyontop-studio-v0.1.0-preview.8-windows-x64.msi) · [Portable ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dyontop-studio-v0.1.0-preview.8-windows-x64.zip) |
+| macOS | Extract the ZIP and open `Dy-Ontop Studio.app`. [Apple silicon](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dyontop-studio-v0.1.0-preview.8-macos-arm64.zip) · [Intel](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dyontop-studio-v0.1.0-preview.8-macos-x64.zip) |
+| Linux x64 | Extract the archive and open `Dy-Ontop Studio/bin/Dy-Ontop Studio`. [Linux archive](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dyontop-studio-v0.1.0-preview.8-linux-x64.tar.gz) |
 
 ## Build a worklist with your data
 
 Open **Set up workspace**, connect your JDBC read source and load your published Actions. Import an existing ontology and read mapping, reuse a Studio ZIP, or generate a read mapping from a table with a primary key. Studio can carry the selected Action's object class and row IRI into the generated mapping. Choose the object type and Action to open the worklist. Operators can check readiness, view details, review a typed form, and see the execution receipt without writing SPARQL. [Studio guide](docs/dy-ontop/11-studio.md)
 
-## Watch the built-in order demo
+## Watch two live workspaces
 
-This 25-second Preview 5 recording shows the built-in order example, from inbox to approval receipt, plus automation and inventory. The sample remains available in Studio.
+This recording shows the packaged desktop app with two independent PostgreSQL databases. It opens and moves tabs, splits the workspace horizontally and vertically, and submits Actions against each database.
 
-[![Dy-Ontop Studio desktop demo showing order selection, confirmation, and the approval receipt](docs/dy-ontop/assets/dy-ontop-studio-demo.gif)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.5/dy-ontop-studio-demo.mp4)
+[![Dy-Ontop Studio showing a native split between two PostgreSQL workspaces](docs/dy-ontop/assets/dy-ontop-studio-demo.gif)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dy-ontop-studio-demo.mp4)
 
-[Watch the full demo (MP4)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.5/dy-ontop-studio-demo.mp4)
+[Watch the full demo (MP4)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dy-ontop-studio-demo.mp4)
 
 ## What you can build
 

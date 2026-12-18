@@ -152,6 +152,9 @@ jobs:
       - name: Verify a published booking Action through the native worklist
         if: runner.os == 'Linux'
         run: xvfb-run -a python build/distribution/src/test/dyontop_desktop_booking.py out/dyontop-studio-linux-x64.tar.gz
+      - name: Drag and restore native tabs over two PostgreSQL workspaces
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_booking.py out/dyontop-studio-linux-x64.tar.gz --multi
       - name: Verify Windows installation and removal
         if: runner.os == 'Windows'
         shell: pwsh

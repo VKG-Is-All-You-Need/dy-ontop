@@ -4,6 +4,7 @@ import argparse
 import base64
 from contextlib import contextmanager, ExitStack
 import hashlib
+from io import BytesIO
 import json
 import re
 import os
@@ -22,7 +23,33 @@ VOCABULARY = "https://example.org/bookings/"
 
 
 @contextmanager
-def booking_workspace(launcher, folder):
+def booking_data(launcher, folder, equipment=False):
+    folder.mkdir(parents=True, exist_ok=True)
+    fixture = FIXTURE
+    vocabulary = VOCABULARY
+    ontology = "bookings"
+    action = "confirmBooking"
+    title = "Rehearsal scheduling"
+    label = "Confirm booking"
+    object_type = "Booking"
+    if equipment:
+        fixture = folder / "equipment-ontology"
+        fixture.mkdir()
+        vocabulary = "https://example.org/equipment/"
+        ontology, action, title = "equipment", "reserveEquipment", "Equipment desk"
+        label, object_type = "Reserve equipment", "EquipmentBooking"
+        for file in FIXTURE.iterdir():
+            source = (file.read_text()
+                      .replace(VOCABULARY, vocabulary)
+                      .replace("dataSource: bookings", "dataSource: equipment")
+                      .replace("ontology: bookings", "ontology: equipment")
+                      .replace("confirmBooking", action)
+                      .replace("b:Booking", "b:EquipmentBooking")
+                      .replace("objectType: Booking", "objectType: EquipmentBooking")
+                      .replace("Room booking", "Equipment booking")
+                      .replace("Panel rehearsal", "Camera kit")
+                      .replace("Closed rehearsal", "Returned projector"))
+            (fixture / file.name).write_text(source)
     bundle = launcher.parent.parent / "lib" / "app"
     postgres = bundle / "postgres"
     token = secrets.token_urlsafe(32)
@@ -32,7 +59,8 @@ def booking_workspace(launcher, folder):
     password_file.write_text(password + "\n")
     pg_environment = {**os.environ, "LD_LIBRARY_PATH": str(postgres / "lib")}
     action_environment = {"DY_ACTION_JDBC_PASSWORD": password,
-                          "DY_ACTION_HMAC_KEY": base64.b64encode(secrets.token_bytes(32)).decode("ascii")}
+                          "DY_ACTION_HMAC_KEY": base64.b64encode(secrets.token_bytes(32)).decode("ascii"),
+                          "STUDIO_BOOKING_MINUTES": "30" if equipment else "45"}
     try:
         subprocess.run([postgres / "bin/initdb", "-D", database, "-U", "postgres", "--auth=scram-sha-256",
                         "--encoding=UTF8", "--locale=C", "--pwfile=" + str(password_file)],
@@ -55,19 +83,19 @@ def booking_workspace(launcher, folder):
                         "-o", f"-p {port} -h 127.0.0.1 -k ''", "start"],
                        check=True, env=pg_environment, timeout=20)
         database_environment = {**os.environ, **action_environment}
-        subprocess.run([*jdbc, FIXTURE / "bookings.sql", sql, sql.with_name("workflow-schema.sql")], env=database_environment, check=True, timeout=30)
+        subprocess.run([*jdbc, fixture / "bookings.sql", sql, sql.with_name("workflow-schema.sql")], env=database_environment, check=True, timeout=30)
         digest = hashlib.sha256(token.encode()).hexdigest()
         (folder / "booking-identities.properties").write_text(f"{digest}=north|studio-smoke|booking_editor\n")
         settings = folder / "booking-service.properties"
         settings.write_text(properties + f"""listen.host=127.0.0.1
 listen.port=0
 jdbc.pool-size=3
-data-source=bookings
-ontology.file={FIXTURE / "bookings.ttl"}
-obda.file={FIXTURE / "bookings.obda"}
-actions.file={FIXTURE / "booking-actions.ttl"}
-action-mappings.file={FIXTURE / "booking-actions.yaml"}
-workflows.file={FIXTURE / "workflows.yaml"}
+data-source={ontology}
+ontology.file={fixture / "bookings.ttl"}
+obda.file={fixture / "bookings.obda"}
+actions.file={fixture / "booking-actions.ttl"}
+action-mappings.file={fixture / "booking-actions.yaml"}
+workflows.file={fixture / "workflows.yaml"}
 identities.file=booking-identities.properties
 """)
         java = launcher.parent.parent / "lib/runtime/bin/java"
@@ -75,28 +103,67 @@ identities.file=booking-identities.properties
             archive = folder / "booking project.zip"
             sentinel = "DO $$ BEGIN RAISE EXCEPTION 'Studio executed an imported JDBC init script'; END $$"
             with ZipFile(archive, "w") as workspace:
-                workspace.write(FIXTURE / "bookings.ttl", "orders.ttl")
-                workspace.write(FIXTURE / "bookings.obda", "orders.obda")
+                workspace.write(fixture / "bookings.ttl", "orders.ttl")
+                workspace.write(fixture / "bookings.obda", "orders.obda")
                 workspace.writestr("orders.properties", properties + f"jdbc.driver=org.postgresql.Driver\n"
                                    f"jdbc.password={password}\njdbc.initScript={sentinel}\n")
                 workspace.writestr("business.json", json.dumps({
-                    "name": "Rehearsal scheduling", "classIri": VOCABULARY + "Booking", "objectLabel": "Booking",
-                    "action": "confirmBooking", "actionLabel": "Confirm booking", "ontology": "bookings",
-                    "endpoint": endpoint, "titleProperty": VOCABULARY + "title",
+                    "name": title, "classIri": vocabulary + object_type, "objectLabel": object_type,
+                    "action": action, "actionLabel": label, "ontology": ontology,
+                    "endpoint": endpoint, "titleProperty": vocabulary + "title",
                 }))
-            yield (["--workspace", archive, "--action-port", endpoint.rsplit(":", 1)[-1]], {"DYONTOP_STUDIO_ACTION_TOKEN": token}, "booking")
+            yield archive, endpoint.rsplit(":", 1)[-1], token, password
             subprocess.run(jdbc, env=database_environment, check=True, timeout=30)
-            with ZipFile(folder / "application-data/business-workspace.zip") as saved:
+
+
+def saved_catalogue(folder, secrets_to_check):
+    profiles = {}
+    with ZipFile(folder / "application-data/desktop-workspaces.zip") as catalogue:
+        layout = json.loads(catalogue.read("studio-workspaces.json"))["layout"]
+        for name in catalogue.namelist():
+            if not name.startswith("projects/"):
+                continue
+            with ZipFile(BytesIO(catalogue.read(name))) as saved:
                 profile = json.loads(saved.read("business.json"))
-                assert profile["name"] == "Rehearsal scheduling"
-                assert profile["classIri"] == VOCABULARY + "Booking"
-                assert profile["action"] == "confirmBooking"
                 assert profile["jdbcPasswordRequired"] is True
                 jdbc_settings = saved.read("orders.properties").decode()
                 assert "jdbc.password" not in jdbc_settings
                 assert "jdbc.initScript" not in jdbc_settings
-                assert "StudioTable" in saved.read("orders.obda").decode()
-                assert all(token.encode() not in saved.read(entry) for entry in saved.namelist())
+                for secret in secrets_to_check:
+                    assert all(secret.encode() not in saved.read(entry) for entry in saved.namelist())
+                profiles[profile["name"]] = (profile, saved.read("orders.obda").decode(), jdbc_settings)
+    return layout, profiles
+
+
+@contextmanager
+def booking_workspace(launcher, folder):
+    with booking_data(launcher, folder) as (archive, port, token, password):
+        yield (["--workspace", archive, "--action-port", port], {"DYONTOP_STUDIO_ACTION_TOKEN": token}, "booking")
+        _, profiles = saved_catalogue(folder, [token, password])
+        profile, mapping, _ = profiles["Rehearsal scheduling"]
+        assert profile["classIri"] == VOCABULARY + "Booking"
+        assert profile["action"] == "confirmBooking"
+        assert "StudioTable" in mapping
+
+
+@contextmanager
+def multiple_workspaces(launcher, folder):
+    with booking_data(launcher, folder / "rehearsals") as first, booking_data(launcher, folder / "equipment", True) as second:
+        archive, port, token, password = first
+        companion, _, second_token, second_password = second
+        yield (["--workspace", archive, "--workspace", companion, "--action-port", port], {
+            "DYONTOP_STUDIO_ACTION_TOKEN": token,
+            "STUDIO_TEST_REHEARSAL_PASSWORD": password,
+            "STUDIO_TEST_EQUIPMENT_PASSWORD": second_password,
+            "STUDIO_TEST_EQUIPMENT_TOKEN": second_token,
+        }, "workspaces")
+        layout, profiles = saved_catalogue(folder, [token, password, second_token, second_password])
+        assert set(profiles) == {"Rehearsal scheduling", "Equipment desk"}
+        assert profiles["Rehearsal scheduling"][0]["action"] == "confirmBooking"
+        assert profiles["Equipment desk"][0]["action"] == "reserveEquipment"
+        assert profiles["Rehearsal scheduling"][2] != profiles["Equipment desk"][2]
+        assert layout["tree"]["direction"] == "horizontal" and layout["tree"]["first"]["direction"] == "vertical"
+        assert len(layout["groups"]) == 3
 
 
 @contextmanager
@@ -127,6 +194,10 @@ def action_service(java, server, settings, environment):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
+    parser.add_argument("--multi", action="store_true")
     args = parser.parse_args()
-    run(args.package.resolve(), False, booking_workspace)
-    print("The native launcher ran the booking Action and verified the committed booking and audit.")
+    run(args.package.resolve(), False, multiple_workspaces if args.multi else booking_workspace, restart=args.multi)
+    if args.multi:
+        print("The native launcher restored dragged split tabs and verified separate PostgreSQL Action commits and audits.")
+    else:
+        print("The native launcher ran the booking Action and verified the committed booking and audit.")

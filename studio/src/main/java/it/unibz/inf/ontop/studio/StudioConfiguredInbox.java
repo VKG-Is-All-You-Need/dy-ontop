@@ -30,13 +30,13 @@ import static it.unibz.inf.ontop.studio.StudioDesktopWindow.vertical;
 import static it.unibz.inf.ontop.studio.StudioLook.*;
 
 final class StudioConfiguredInbox extends JPanel {
-    private final StudioDesktopWindow owner;
+    private final StudioWorkspaceSession owner;
     private final StudioBusinessClient client;
     private final StudioBusinessAction action;
     private final ResourceBundle words;
-    private final JLabel heading = label("", 31f, Font.BOLD, TEXT);
+    private final JLabel heading = label("", 27f, Font.BOLD, TEXT);
     private final JLabel subtitle = label("", 14f, Font.PLAIN, MUTED);
-    private final JLabel count = label("", 14f, Font.BOLD, MINT);
+    private final JLabel count = label("", 12f, Font.BOLD, MINT);
     private final JLabel selectedTitle = label("", 20f, Font.BOLD, TEXT);
     private final JTextArea selectionStatus = paragraph("", MUTED);
     private final JTextArea receipt = paragraph("", MINT);
@@ -52,6 +52,9 @@ final class StudioConfiguredInbox extends JPanel {
     private final JButton next;
     private final JButton setup;
     private final JButton openAction;
+    private final JButton connect;
+    private final JLabel startTitle;
+    private final JTextArea startGuide;
     private final List<JsonNode> rows = new ArrayList<>();
     private final List<JsonNode> visible = new ArrayList<>();
     private StudioProject project;
@@ -63,8 +66,8 @@ final class StudioConfiguredInbox extends JPanel {
     private boolean queueFailed;
     private boolean serviceUnavailable;
 
-    StudioConfiguredInbox(StudioDesktopWindow owner, StudioBusinessClient client) {
-        super(new BorderLayout(0, 20));
+    StudioConfiguredInbox(StudioWorkspaceSession owner, StudioBusinessClient client) {
+        super(new BorderLayout(0, 13));
         this.owner = owner;
         this.client = client;
         action = new StudioBusinessAction(owner, client);
@@ -76,12 +79,15 @@ final class StudioConfiguredInbox extends JPanel {
         next = button("studio.business.next", t("next"), false);
         setup = button("studio.business.setup", t("setup"), false);
         openAction = button("studio.business.openAction", t("action"), true);
+        connect = button("studio.business.start", t("start.connect"), true);
+        startTitle = label(t("start.title"), 23f, Font.BOLD, TEXT);
+        startGuide = paragraph(t("start.guide"), MUTED);
         model = new DefaultTableModel(new String[]{t("object"), t("availability")}, 0) {
             @Override public boolean isCellEditable(int row, int column) { return false; }
         };
         table = new JTable(model);
         table.setName("studio.business.queue");
-        table.setRowHeight(37);
+        table.setRowHeight(31);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setFillsViewportHeight(true);
         table.getTableHeader().setReorderingAllowed(false);
@@ -95,7 +101,7 @@ final class StudioConfiguredInbox extends JPanel {
         receipt.setFocusable(true);
 
         setBackground(BASE);
-        setBorder(pad(24, 25));
+        setBorder(pad(16, 18));
         var header = panel(new BorderLayout(12, 0), BASE);
         var titles = vertical(BASE);
         stacked(titles, heading, 5);
@@ -107,9 +113,9 @@ final class StudioConfiguredInbox extends JPanel {
         add(header, BorderLayout.NORTH);
 
         var queue = queuePanel();
-        queue.setMinimumSize(new Dimension(300, 0));
+        queue.setMinimumSize(new Dimension(185, 0));
         var detail = detailPanel();
-        detail.setMinimumSize(new Dimension(235, 0));
+        detail.setMinimumSize(new Dimension(155, 0));
         var body = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, queue, detail);
         body.setName("studio.business.split");
         body.setResizeWeight(.64);
@@ -135,15 +141,13 @@ final class StudioConfiguredInbox extends JPanel {
     private JPanel startPanel() {
         var shell = panel(new java.awt.GridBagLayout(), BASE);
         var card = vertical(PANEL);
-        card.setPreferredSize(new Dimension(500, 192));
+        card.setPreferredSize(new Dimension(400, 204));
         card.setBorder(outline(23, 24));
-        stacked(card, label(t("start.title"), 23f, Font.BOLD, TEXT), 12);
-        var guidance = paragraph(t("start.guide"), MUTED);
-        guidance.setRows(3);
-        stacked(card, guidance, 14);
+        stacked(card, startTitle, 12);
+        startGuide.setRows(3);
+        stacked(card, startGuide, 14);
         var actions = panel(new FlowLayout(FlowLayout.LEADING, 8, 0), PANEL);
-        var connect = button("studio.business.start", t("start.connect"), true);
-        connect.addActionListener(event -> owner.navigate("setup"));
+        connect.addActionListener(event -> owner.connectOrConfigure());
         var sample = button("studio.business.sample", t("start.sample"), false);
         sample.addActionListener(event -> owner.navigate("orders"));
         actions.add(connect);
@@ -154,32 +158,30 @@ final class StudioConfiguredInbox extends JPanel {
     }
 
     private JPanel queuePanel() {
-        var queue = panel(new BorderLayout(0, 12), PANEL);
-        queue.setBorder(outline(16, 16));
-        var bar = panel(new BorderLayout(8, 0), PANEL);
-        var controls = panel(new FlowLayout(FlowLayout.TRAILING, 8, 0), PANEL);
+        var queue = panel(new BorderLayout(0, 7), PANEL);
+        queue.setBorder(outline(10, 12));
+        var controls = panel(new FlowLayout(FlowLayout.TRAILING, 6, 0), PANEL);
         controls.add(filter);
         controls.add(refresh);
-        bar.add(count, BorderLayout.CENTER);
-        bar.add(controls, BorderLayout.EAST);
-        queue.add(bar, BorderLayout.NORTH);
+        queue.add(controls, BorderLayout.NORTH);
         queue.add(scroll(table), BorderLayout.CENTER);
 
-        var footer = panel(new BorderLayout(0, 6), PANEL);
-        var paging = panel(new FlowLayout(FlowLayout.TRAILING, 8, 0), PANEL);
+        var footer = panel(new BorderLayout(6, 4), PANEL);
+        var paging = panel(new FlowLayout(FlowLayout.TRAILING, 6, 0), PANEL);
         paging.add(previous);
         paging.add(next);
-        footer.add(queueStatus, BorderLayout.CENTER);
-        footer.add(paging, BorderLayout.SOUTH);
+        footer.add(queueStatus, BorderLayout.NORTH);
+        footer.add(count, BorderLayout.CENTER);
+        footer.add(paging, BorderLayout.EAST);
         queue.add(footer, BorderLayout.SOUTH);
         return queue;
     }
 
     private JPanel detailPanel() {
-        var detail = panel(new BorderLayout(0, 12), PANEL);
+        var detail = panel(new BorderLayout(0, 7), PANEL);
         detail.setName("studio.business.detail");
         detail.setPreferredSize(new Dimension(338, 0));
-        detail.setBorder(outline(16, 16));
+        detail.setBorder(outline(10, 12));
         var header = vertical(PANEL);
         stacked(header, selectedTitle, 5);
         stacked(header, selectionStatus, 0);
@@ -212,13 +214,14 @@ final class StudioConfiguredInbox extends JPanel {
             receipt.setText("");
             drawRows("");
         }
-        if (project != null) load(page, selectedIri());
+        if (project != null && (!queueReady || queueFailed || serviceUnavailable)) load(page, selectedIri());
     }
 
     void updateControls() {
         boolean idle = !owner.busy();
         boolean configured = project != null;
         setup.setEnabled(idle);
+        connect.setEnabled(idle);
         refresh.setEnabled(idle && configured);
         previous.setEnabled(idle && configured && page > 0);
         next.setEnabled(idle && configured && hasNext);
@@ -230,6 +233,12 @@ final class StudioConfiguredInbox extends JPanel {
 
     boolean canClose() { return action.canClose(); }
 
+    void requireConnection(boolean saved) {
+        startTitle.setText(saved ? t("start.reconnectTitle") : t("start.title"));
+        startGuide.setText(saved ? t("start.reconnectGuide") : t("start.guide"));
+        connect.setText(saved ? t("start.reconnect") : t("start.connect"));
+    }
+
     void refresh() { if (project != null) load(page, selectedIri()); }
 
     void showAll(boolean all) { filter.setSelectedIndex(all ? 1 : 0); }
@@ -240,6 +249,7 @@ final class StudioConfiguredInbox extends JPanel {
             if (!result.path("ok").asBoolean()) {
                 queueFailed = true;
                 queueStatus.setText(t("load.failed"));
+                queueStatus.setVisible(true);
                 owner.message(t("load.failed"), true);
                 updateControls();
                 return;
@@ -273,6 +283,7 @@ final class StudioConfiguredInbox extends JPanel {
         }
         drawing = false;
         count.setText(queueReady ? t("page", page + 1, visible.size(), rows.size()) : "");
+        count.setToolTipText(count.getText());
         if (project == null) queueStatus.setText("");
         else if (queueFailed) queueStatus.setText(t("load.failed"));
         else if (!queueReady) queueStatus.setText(t("loading"));
@@ -280,6 +291,7 @@ final class StudioConfiguredInbox extends JPanel {
         else if (rows.isEmpty()) queueStatus.setText(t("empty"));
         else if (visible.isEmpty()) queueStatus.setText(t("empty.available"));
         else queueStatus.setText("");
+        queueStatus.setVisible(!queueStatus.getText().isEmpty());
         loadDetails();
     }
 

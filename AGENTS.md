@@ -24,6 +24,7 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 - `dyontop` 发行包复用 Ontop 查询命令，内嵌 DuckDB 示例用于验证读映射和 SPARQL，Action CLI 使用同一发行包中的独立 PostgreSQL 服务 JAR。 [CLI 与样例](docs/dy-ontop/10-cli-and-duckdb.md)
 - `studio` 桌面版从业务待办进入，通过 JDBC 读连接、本体、读映射和已发布 Action 生成对象列表、详情及类型化表单。基于 JDBC 元数据生成的映射只处理已有表的读取，使用稳定主键构造对象 IRI，并与发布的对象类和 IRI 契约对齐。写入继续由 PostgreSQL Action 服务处理。复用业务工作区 ZIP 时按会话提供 JDBC 密码和 Action 令牌。内置订单、库存与自动化从导航打开，SPARQL、SQL 和配置编辑从 **配置与调试** 进入。CLI 的 `dyontop studio` 提供可选的本地 Web 开发工作台。
 - Studio 草稿校验复用 Ontop 和 Action 目录解析。Action 服务按规范 IRI、身份和发布配置执行对象匹配和预检。用户确认的参数、对象与版本随写请求提交。 [Studio 使用说明](docs/dy-ontop/11-studio.md)
+- 桌面标签页用工作区 ID 绑定视图和 JDBC 查询上下文。标签的移动和分屏不能切换其数据库或 Action 凭据。保存布局时复用现有工作区 ZIP 的凭据清理规则，Windows 可选卸载只清理软件管理的目录文件。标签组、拆分和拖放区域的实现遵循采用 MIT 许可的 `stablyai/orca`。
 - Studio 预览版使用 `dyontop-studio-v<版本>-preview.<序号>` 标签发布。GitHub Actions 验证实际桌面启动、内置数据库示例、CLI 和 Action 后发布同次运行的文件及 SHA-256 校验。桌面示例使用独立本地数据库，托管驱动从固定目录下载并校验后加载。
 
 ## 测试要求
@@ -33,4 +34,5 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 - 跨 Action 运行时和 HTTP 的修改运行[动态本体验收命令](docs/dy-ontop/05-roadmap-and-testing.md#动态本体验收)。实库测试使用可以独立创建和清理 fixture 的空测试库。
 - 端到端写回测试通过正常 Action 入口执行，随后通过原有 SPARQL 入口验证可见效果。保留 Action 未启用时的向后兼容检查。
 - 修改 Studio 的业务工作区、表映射或 Action 表单时，运行原生桌面验收。预约 fixture 通过真实 JDBC 元数据和已发布的 Action 生成待办，再用独立连接检查业务更新与成功审计。
+- 修改标签页、分屏和工作区切换时，在原生包中用两个独立 PostgreSQL 数据库及 Action 服务验收实际鼠标拖放、跨工作区写回、凭据隔离和应用重启后布局恢复。发布视频应使用同版桌面包录制。
 - 汇报实际测试命令、结果和仍待验证的环境或行为。文档改动检查相对链接、Mermaid 图及示例的一致性。

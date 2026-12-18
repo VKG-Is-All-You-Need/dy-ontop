@@ -29,12 +29,12 @@ import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 final class StudioBusinessAction {
     private static final String ID = "studio.business.action.";
     private static final String XSD = "http://www.w3.org/2001/XMLSchema#";
-    private final StudioDesktopWindow owner;
+    private final StudioWorkspaceSession owner;
     private final StudioBusinessClient client;
     private final ResourceBundle messages = ResourceBundle.getBundle("dyontop.studio.action", Locale.getDefault());
     private Submission active;
 
-    StudioBusinessAction(StudioDesktopWindow owner, StudioBusinessClient client) {
+    StudioBusinessAction(StudioWorkspaceSession owner, StudioBusinessClient client) {
         this.owner = owner;
         this.client = client;
     }
@@ -95,7 +95,7 @@ final class StudioBusinessAction {
             this.objectTitle = objectTitle;
             this.suggestion = suggestion;
             this.finished = finished;
-            dialog = new JDialog(owner, project.actionLabel(), true);
+            dialog = new JDialog(owner.window(), project.actionLabel(), true);
             dialog.setName(ID + "form");
             dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             dialog.addWindowListener(new WindowAdapter() {
@@ -136,7 +136,7 @@ final class StudioBusinessAction {
             dialog.setContentPane(body);
             dialog.getRootPane().setDefaultButton(review);
             dialog.pack();
-            dialog.setLocationRelativeTo(owner);
+            dialog.setLocationRelativeTo(owner.window());
 
             review.addActionListener(event -> validate());
             retry.addActionListener(event -> execute());

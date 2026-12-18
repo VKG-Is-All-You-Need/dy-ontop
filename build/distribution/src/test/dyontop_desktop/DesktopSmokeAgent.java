@@ -1,6 +1,9 @@
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Window;
+import java.awt.Point;
+import java.awt.Robot;
+import java.awt.event.InputEvent;
 import java.awt.event.WindowEvent;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -19,6 +22,7 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JMenuBar;
 import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -44,8 +48,12 @@ public final class DesktopSmokeAgent {
     private static void run() {
         Path report = Path.of(System.getProperty("desktop.smoke.report"));
         try {
-            if ("booking".equals(System.getProperty("desktop.smoke.scenario"))) verifyBooking();
-            else verify();
+            switch (System.getProperty("desktop.smoke.scenario", "sample")) {
+                case "booking": verifyBooking(); break;
+                case "workspaces": verifyWorkspaces(); break;
+                case "workspaces-restart": verifyRestoredWorkspaces(); break;
+                default: verify();
+            }
             Files.writeString(report, "OK\n");
             SwingUtilities.invokeLater(() -> {
                 Window window = (Window) find("studio.window");
@@ -171,7 +179,7 @@ public final class DesktopSmokeAgent {
     private static void verifyBooking() throws Exception {
         String queue = "studio.business.queue";
         await("eligible booking in the configured worklist", () -> row(queue, "Panel rehearsal") >= 0);
-        await("workspace name in the sidebar", () -> text("studio.sidebar.workspace").equals("Rehearsal scheduling"));
+        await("workspace name in its tab", () -> group("Rehearsal scheduling", "Work queue") != null);
         await("resizable booking details", () -> find("studio.business.split") instanceof JSplitPane);
         click("studio.business.setup");
         click("studio.setup.discover");
@@ -195,7 +203,8 @@ public final class DesktopSmokeAgent {
                 selectedChoice("studio.setup.class", "https://example.org/bookings/Booking")
                         && !selectedChoice("studio.setup.class", "Room booking"));
         click("studio.setup.save");
-        await("configured worklist reopened", () -> row(queue, "Panel rehearsal") >= 0);
+        await("configured worklist reopened", () -> find(queue) instanceof JTable && find(queue).isEnabled()
+                && row(queue, "Panel rehearsal") >= 0);
         onEdt(() -> {
             if (row(queue, "Closed rehearsal") >= 0) {
                 throw new AssertionError("The available worklist included a cancelled booking");
@@ -241,6 +250,177 @@ public final class DesktopSmokeAgent {
             return containsText(detail, "CONFIRMED") && containsText(detail, "45");
         });
     }
+
+    private static final String REHEARSALS = "Rehearsal scheduling";
+    private static final String EQUIPMENT = "Equipment desk";
+    private static final String QUEUE = "Work queue";
+    private static final String CONFIGURATION = "Configuration";
+
+    private static void verifyWorkspaces() throws Exception {
+        await("two workspace tabs in the same group", () -> group(REHEARSALS, QUEUE) != null
+                && group(REHEARSALS, QUEUE) == group(EQUIPMENT, QUEUE));
+        connectWorkspace(EQUIPMENT, false, true);
+        await("equipment rows from its PostgreSQL database", () -> row(table(EQUIPMENT), "Camera kit") >= 0);
+        drag(EQUIPMENT, QUEUE, EQUIPMENT, QUEUE, "right");
+        await("side-by-side workspaces from different JDBC databases", () -> group(REHEARSALS, QUEUE) != group(EQUIPMENT, QUEUE)
+                && row(table(REHEARSALS), "Panel rehearsal") >= 0 && row(table(EQUIPMENT), "Camera kit") >= 0);
+        selectTab(REHEARSALS, QUEUE);
+        click("studio.nav.workbench");
+        await("same-workspace configuration tab", () -> group(REHEARSALS, CONFIGURATION) != null
+                && group(REHEARSALS, CONFIGURATION) == group(REHEARSALS, QUEUE));
+        drag(REHEARSALS, CONFIGURATION, REHEARSALS, QUEUE, "before-tab");
+        await("reordered configuration tab", () -> group(REHEARSALS, QUEUE).getTitleAt(0).contains(CONFIGURATION));
+        drag(REHEARSALS, CONFIGURATION, REHEARSALS, QUEUE, "down");
+        await("nested vertical split with both work queues visible", () -> find("studio.dock.split.horizontal") != null
+                && find("studio.dock.split.vertical") != null && find("studio.config.editor") != null
+                && row(table(REHEARSALS), "Panel rehearsal") >= 0 && row(table(EQUIPMENT), "Camera kit") >= 0);
+        submit(REHEARSALS, "Panel rehearsal", "45");
+        await("first approval did not modify the second database", () -> row(table(EQUIPMENT), "Camera kit") >= 0);
+        submit(EQUIPMENT, "Camera kit", "30");
+    }
+
+    private static void verifyRestoredWorkspaces() throws Exception {
+        await("restored two workspaces and three groups after native restart", () -> group(REHEARSALS, QUEUE) != null
+                && group(EQUIPMENT, QUEUE) != null && group(REHEARSALS, CONFIGURATION) != null
+                && find("studio.dock.split.horizontal") != null && find("studio.dock.split.vertical") != null);
+        connectWorkspace(REHEARSALS, true, false);
+        await("first workspace reconnected", () -> enabledIn(REHEARSALS, "studio.business.filter"));
+        connectWorkspace(EQUIPMENT, true, true);
+        await("second workspace reconnected", () -> enabledIn(EQUIPMENT, "studio.business.filter"));
+        onEdt(() -> {
+            ((JComboBox<?>) inQueue(REHEARSALS, "studio.business.filter")).setSelectedIndex(1);
+            ((JComboBox<?>) inQueue(EQUIPMENT, "studio.business.filter")).setSelectedIndex(1);
+            return null;
+        });
+        await("isolated committed objects visible after reconnecting", () ->
+                row(table(REHEARSALS), "Panel rehearsal", "Requirements not met") >= 0
+                        && row(table(EQUIPMENT), "Camera kit", "Requirements not met") >= 0
+                        && row(table(REHEARSALS), "Camera kit") < 0 && row(table(EQUIPMENT), "Panel rehearsal") < 0);
+    }
+
+    private static boolean enabledIn(String workspace, String name) {
+        var component = inQueue(workspace, name);
+        return component != null && component.isEnabled();
+    }
+
+    private static void connectWorkspace(String workspace, boolean password, boolean token) throws Exception {
+        selectTab(workspace, QUEUE);
+        await("reconnect button for " + workspace, () -> inQueue(workspace, "studio.business.start") instanceof AbstractButton);
+        SwingUtilities.invokeLater(() -> ((AbstractButton) inQueue(workspace, "studio.business.start")).doClick(0));
+        await("workspace-specific credentials", () -> find("studio.project.connect") != null);
+        onEdt(() -> {
+            if (password) ((JTextComponent) find("studio.project.databasePassword")).setText(System.getenv(
+                    EQUIPMENT.equals(workspace) ? "STUDIO_TEST_EQUIPMENT_PASSWORD" : "STUDIO_TEST_REHEARSAL_PASSWORD"));
+            if (token) ((JTextComponent) find("studio.project.actionToken")).setText(System.getenv("STUDIO_TEST_EQUIPMENT_TOKEN"));
+            return null;
+        });
+        click("studio.project.connect");
+    }
+
+    private static void submit(String workspace, String object, String minutes) throws Exception {
+        selectTab(workspace, QUEUE);
+        await("work queue ready for " + object, () -> enabledIn(workspace, "studio.business.queue")
+                && row(table(workspace), object) >= 0);
+        onEdt(() -> {
+            var queue = table(workspace);
+            queue.changeSelection(row(queue, object), 0, false, false);
+            return null;
+        });
+        await("action enabled for " + object, () -> enabledIn(workspace, "studio.business.openAction"));
+        SwingUtilities.invokeLater(() -> ((AbstractButton) inQueue(workspace, "studio.business.openAction")).doClick(0));
+        await("duration input for " + object, () -> find("studio.business.action.field.duration") instanceof JTextComponent);
+        if (!onEdt(() -> containsText(find("studio.business.action.form"), object))) {
+            throw new AssertionError("The Action form lost the configured object title for " + object);
+        }
+        onEdt(() -> {
+            ((JTextComponent) find("studio.business.action.field.duration")).setText(minutes);
+            return null;
+        });
+        click("studio.business.action.submit");
+        click("studio.business.action.confirm");
+        await("receipt for " + object, () -> ((JTextComponent) inQueue(workspace, "studio.business.receipt"))
+                .getText().startsWith("Action completed for " + object));
+        await("finished object removed from " + workspace, () -> enabledIn(workspace, "studio.business.queue")
+                && row(table(workspace), object) < 0);
+    }
+
+    private static void selectTab(String workspace, String view) throws Exception {
+        clickAt(onEdt(() -> tabPoint(workspace, view)));
+    }
+
+    private static Point tabPoint(String workspace, String view) {
+        var group = group(workspace, view);
+        int index = tabIndex(group, workspace, view);
+        var tab = (Container) group.getTabComponentAt(index);
+        var label = tab.getComponent(0);
+        var point = label.getLocationOnScreen();
+        return new Point(point.x + label.getWidth() / 2, point.y + label.getHeight() / 2);
+    }
+
+    private static void clickAt(Point point) throws Exception {
+        var robot = new Robot();
+        robot.mouseMove(point.x, point.y);
+        robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+        robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+        robot.waitForIdle();
+    }
+
+    private static void drag(String fromWorkspace, String fromView, String toWorkspace, String toView, String direction) throws Exception {
+        Point source = onEdt(() -> tabPoint(fromWorkspace, fromView));
+        Point target = onEdt(() -> {
+            var group = group(toWorkspace, toView);
+            if ("before-tab".equals(direction)) {
+                var tab = group.getTabComponentAt(tabIndex(group, toWorkspace, toView));
+                var point = tab.getLocationOnScreen();
+                return new Point(point.x + 5, point.y + tab.getHeight() / 2);
+            }
+            var view = group.getSelectedComponent();
+            var top = view.getLocationOnScreen();
+            if ("right".equals(direction)) return new Point(top.x + view.getWidth() - 13, top.y + view.getHeight() / 2);
+            return new Point(top.x + view.getWidth() / 2, top.y + view.getHeight() - 13);
+        });
+        var robot = new Robot();
+        robot.mouseMove(source.x, source.y);
+        robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+        for (int step = 1; step <= 20; step++) {
+            robot.mouseMove(source.x + (target.x - source.x) * step / 20, source.y + (target.y - source.y) * step / 20);
+            robot.delay(17);
+        }
+        robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+        robot.waitForIdle();
+    }
+
+    private static JTabbedPane group(String workspace, String view) {
+        return group(find("studio.dock"), workspace, view);
+    }
+
+    private static JTabbedPane group(Component component, String workspace, String view) {
+        if (component instanceof JTabbedPane && "studio.dock.group".equals(component.getName())) {
+            var tabs = (JTabbedPane) component;
+            if (tabIndex(tabs, workspace, view) >= 0) return tabs;
+        }
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                var result = group(child, workspace, view);
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+
+    private static int tabIndex(JTabbedPane pane, String workspace, String view) {
+        for (int index = 0; index < pane.getTabCount(); index++) {
+            if ((workspace + " · " + view).equals(pane.getTitleAt(index))) return index;
+        }
+        return -1;
+    }
+
+    private static Component inQueue(String workspace, String name) {
+        var pane = group(workspace, QUEUE);
+        return pane == null ? null : find(pane.getComponentAt(tabIndex(pane, workspace, QUEUE)), name);
+    }
+
+    private static JTable table(String workspace) { return (JTable) inQueue(workspace, "studio.business.queue"); }
 
     private static boolean hasChoice(String name, String value, boolean select) {
         var choices = (JComboBox<?>) find(name);
@@ -305,7 +485,10 @@ public final class DesktopSmokeAgent {
     }
 
     private static int row(String tableName, String... values) {
-        var table = (JTable) find(tableName);
+        return row((JTable) find(tableName), values);
+    }
+
+    private static int row(JTable table, String... values) {
         if (table == null) return -1;
         for (int row = 0; row < table.getRowCount(); row++) {
             boolean matches = true;

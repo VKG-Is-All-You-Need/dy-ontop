@@ -6,6 +6,9 @@ import javax.swing.Box;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.DefaultListModel;
+import javax.swing.JList;
 import javax.swing.JLabel;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
@@ -13,10 +16,12 @@ import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
+import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.text.DefaultEditorKit;
 import javax.swing.text.JTextComponent;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -27,7 +32,9 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.net.URI;
 import java.util.LinkedHashMap;
+import java.util.Collection;
 import java.util.Map;
+import java.util.UUID;
 
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.stacked;
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.vertical;
@@ -39,9 +46,11 @@ final class StudioChrome {
     private final StudioDesktopWindow owner;
     private final Map<String, Command> commands = new LinkedHashMap<>();
     private final Map<String, JButton> navigation = new LinkedHashMap<>();
-    private final JLabel project = label("", 13f, Font.BOLD, TEXT);
+    private final DefaultListModel<StudioWorkspaceSession> workspaceRows = new DefaultListModel<>();
+    private final JList<StudioWorkspaceSession> projects = new JList<>(workspaceRows);
     private final JLabel context = label("", 13f, Font.BOLD, TEXT);
     private final JLabel workspace = label("", 12f, Font.PLAIN, MUTED);
+    private boolean updatingProjects;
 
     StudioChrome(StudioDesktopWindow owner) {
         this.owner = owner;
@@ -52,6 +61,10 @@ final class StudioChrome {
         navigation("inventory", "◇", 0);
         navigation("automation", "↻", 0);
         command("open", "menu.open", shortcut(KeyEvent.VK_O), owner::openProject);
+        command("new", "menu.newWorkspace", shortcut(KeyEvent.VK_N), owner::newWorkspace);
+        command("closeTab", "menu.closeTab", shortcut(KeyEvent.VK_W), owner::closeTab);
+        command("splitRight", "menu.splitRight", null, owner::splitRight);
+        command("splitDown", "menu.splitDown", null, owner::splitDown);
         command("export", "menu.export", KeyStroke.getKeyStroke(KeyEvent.VK_S, SHORTCUT | InputEvent.SHIFT_DOWN_MASK),
                 owner::exportWorkspace);
         command("refresh", "menu.refresh", shortcut(KeyEvent.VK_R), owner::refreshWorkQueue);
@@ -66,7 +79,7 @@ final class StudioChrome {
         var bar = new JMenuBar();
         bar.setName("studio.menu");
         bar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, LINE));
-        var file = menu("file", "open", "export", "preferences");
+        var file = menu("file", "new", "open", "export", "closeTab", "preferences");
         file.addSeparator();
         var exit = new JMenuItem(text("menu.exit"));
         exit.setAccelerator(shortcut(KeyEvent.VK_Q));
@@ -81,7 +94,7 @@ final class StudioChrome {
         edit.add(editorAction("menu.paste", KeyEvent.VK_V, new DefaultEditorKit.PasteAction()));
         bar.add(edit);
 
-        var view = menu("view", "nav.business", "nav.setup", "nav.workbench", "refresh");
+        var view = menu("view", "nav.business", "nav.setup", "nav.workbench", "refresh", "splitRight", "splitDown");
         view.addSeparator();
         var search = new JMenuItem(text("menu.palette"));
         search.setName("studio.menu.palette");
@@ -106,14 +119,40 @@ final class StudioChrome {
         var search = rowButton("studio.sidebar.search", text("menu.search") + "    " + shortcutLabel(KeyEvent.VK_K));
         search.addActionListener(event -> showPalette());
         stacked(head, search, 16);
-        stacked(head, label(text("sidebar.workspace"), 12f, Font.BOLD, MUTED), 7);
-        project.setName("studio.sidebar.workspace");
-        project.setPreferredSize(new Dimension(192, 23));
-        project.setMaximumSize(new Dimension(192, 23));
-        stacked(head, project, 8);
+        var heading = panel(new BorderLayout(), SIDEBAR);
+        heading.add(label(text("sidebar.workspaces"), 12f, Font.BOLD, MUTED), BorderLayout.WEST);
+        var add = button("studio.sidebar.newWorkspace", "+", false);
+        add.setToolTipText(text("menu.newWorkspace"));
+        add.getAccessibleContext().setAccessibleName(text("menu.newWorkspace"));
+        add.addActionListener(event -> owner.newWorkspace());
+        heading.add(add, BorderLayout.EAST);
+        stacked(head, heading, 5);
         sidebar.add(head, BorderLayout.NORTH);
 
         var sections = vertical(SIDEBAR);
+        projects.setName("studio.sidebar.workspaces");
+        projects.getAccessibleContext().setAccessibleName(text("sidebar.workspaces"));
+        projects.setFixedCellHeight(34);
+        projects.setBackground(SIDEBAR);
+        projects.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        projects.setCellRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                                    boolean selected, boolean focus) {
+                var profile = (StudioWorkspaceSession) value;
+                super.getListCellRendererComponent(list, profile.name(), index, selected, focus);
+                setBorder(pad(4, 9));
+                setToolTipText(profile.name());
+                return this;
+            }
+        });
+        projects.addListSelectionListener(event -> {
+            var selected = projects.getSelectedValue();
+            if (!updatingProjects && !event.getValueIsAdjusting() && selected != null) owner.openWorkspace(selected.id);
+        });
+        var projectScroll = scroll(projects);
+        projectScroll.setPreferredSize(new Dimension(190, 136));
+        projectScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 136));
+        stacked(sections, projectScroll, 13);
         addNavigation(sections, "business", "setup", "workbench");
         stacked(sections, label(text("menu.samples"), 12f, Font.BOLD, MUTED), 7);
         addNavigation(sections, "orders", "inventory", "automation");
@@ -137,9 +176,6 @@ final class StudioChrome {
     }
 
     void active(String page, String projectName) {
-        String title = projectName.isBlank() ? text("sidebar.noWorkspace") : projectName;
-        project.setText(title);
-        project.setToolTipText(title);
         workspace.setText(projectName);
         context.setText(page == null ? "" : text("nav." + page));
         navigation.forEach((id, button) -> {
@@ -149,6 +185,25 @@ final class StudioChrome {
             button.setFont(button.getFont().deriveFont(selected ? Font.BOLD : Font.PLAIN));
             button.getAccessibleContext().setAccessibleDescription(selected ? text("sidebar.active") : null);
         });
+    }
+
+    void updateWorkspaces(Collection<StudioWorkspaceSession> sessions, UUID active) {
+        updatingProjects = true;
+        try {
+            int index = 0;
+            int selected = -1;
+            for (var session : sessions) {
+                if (index >= workspaceRows.size()) workspaceRows.addElement(session);
+                else if (workspaceRows.get(index) != session) workspaceRows.set(index, session);
+                if (session.id.equals(active)) selected = index;
+                index++;
+            }
+            while (workspaceRows.size() > index) workspaceRows.remove(workspaceRows.size() - 1);
+            projects.setSelectedIndex(selected);
+            projects.repaint();
+        } finally {
+            updatingProjects = false;
+        }
     }
 
     void updateControls(boolean busy) {

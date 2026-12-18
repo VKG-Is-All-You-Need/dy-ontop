@@ -4,6 +4,7 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import java.awt.GraphicsEnvironment;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Locale;
 
 /** Launches the desktop workbench directly against the Studio runtime. */
@@ -15,12 +16,12 @@ public final class StudioDesktop {
         Path applicationData = StudioMain.dataDirectory();
         var preferences = StudioPreferences.load(applicationData);
         Locale locale = preferences.locale();
-        Path workspaceFile = null;
+        var workspaceFiles = new ArrayList<Path>();
         for (int i = 0; i < args.length; i += 2) {
             if (i + 1 == args.length) throw new IllegalArgumentException("Missing value for " + args[i]);
             switch (args[i]) {
                 case "--action-port": actionPort = Integer.parseInt(args[i + 1]); break;
-                case "--workspace": workspaceFile = Path.of(args[i + 1]); break;
+                case "--workspace": workspaceFiles.add(Path.of(args[i + 1])); break;
                 case "--language": locale = Locale.forLanguageTag(args[i + 1]); break;
                 default: throw new IllegalArgumentException("Unknown desktop option " + args[i]);
             }
@@ -34,14 +35,13 @@ public final class StudioDesktop {
             Path bundle = Path.of(StudioDesktop.class.getProtectionDomain().getCodeSource().getLocation().toURI())
                     .getParent().getParent();
             System.setProperty("logback.configurationFile", bundle.resolve("log/logback.xml").toString());
-            var workspace = workspaceFile == null ? StudioWorkspace.sample(bundle) : StudioWorkspace.openArchive(workspaceFile);
+            var workspace = StudioWorkspace.sample(bundle);
             var runtime = new StudioRuntime(actionPort, workspace, System.getenv("DYONTOP_STUDIO_ACTION_TOKEN"),
                     bundle, applicationData);
             Runtime.getRuntime().addShutdownHook(new Thread(runtime::close, "studio-shutdown"));
-            Path initialFile = workspaceFile;
             SwingUtilities.invokeLater(() -> {
                 StudioLook.install();
-                new StudioDesktopWindow(runtime, text, bundle.resolve("studio-icon.png"), initialFile, preferences).setVisible(true);
+                new StudioDesktopWindow(runtime, text, bundle.resolve("studio-icon.png"), workspaceFiles, preferences).setVisible(true);
             });
         } catch (Exception e) {
             SwingUtilities.invokeAndWait(() -> JOptionPane.showMessageDialog(null, e.getMessage(),

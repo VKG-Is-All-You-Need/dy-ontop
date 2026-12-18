@@ -117,6 +117,11 @@ bool savedWorkspace(HANDLE file) {
         hasZipEntry(bytes, "orders.properties") && (hasZipEntry(bytes, "orders.obda") || hasZipEntry(bytes, "orders.r2rml.ttl"));
 }
 
+bool workspaceCatalogue(HANDLE file) {
+    const auto bytes = readSmallFile(file, 32 * 1024 * 1024);
+    return bytes.compare(0, 4, "PK\x03\x04") == 0 && hasZipEntry(bytes, "studio-workspaces.json");
+}
+
 bool preferences(HANDLE file) {
     const auto bytes = readSmallFile(file, 4096);
     return bytes.find("\nstudio.preferences.version=1\n") != std::string::npos ||
@@ -165,6 +170,7 @@ bool cleanData() {
     if (!regularDirectory(root.get())) return false;
 
     bool complete = cleanFile(data + L"\\business-workspace.zip", savedWorkspace);
+    complete = cleanFile(data + L"\\desktop-workspaces.zip", workspaceCatalogue) && complete;
     complete = cleanFile(data + L"\\desktop-preferences.properties", preferences) && complete;
     const auto drivers = data + L"\\drivers";
     {
