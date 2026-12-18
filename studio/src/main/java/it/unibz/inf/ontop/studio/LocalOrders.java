@@ -30,17 +30,23 @@ final class LocalOrders implements AutoCloseable {
     String url;
     StudioActions actions;
 
-    private LocalOrders(Path bundle) throws IOException {
+    private LocalOrders(Path bundle, Path applicationData) throws IOException {
         this.bundle = bundle;
-        temporary = Files.createTempDirectory("dyontop-orders-");
+        if (WINDOWS) {
+            // PostgreSQL's restricted process needs access to the current user's data directory.
+            Path examples = Files.createDirectories(applicationData.resolve("examples")).toRealPath();
+            temporary = Files.createTempDirectory(examples, "dyontop-orders-");
+        } else {
+            temporary = Files.createTempDirectory("dyontop-orders-");
+        }
     }
 
     static Path executable(Path bundle, String file) {
         return bundle.resolve("postgres/bin/" + file + (WINDOWS ? ".exe" : ""));
     }
 
-    static LocalOrders start(Path bundle) throws Exception {
-        var demo = new LocalOrders(bundle);
+    static LocalOrders start(Path bundle, Path applicationData) throws Exception {
+        var demo = new LocalOrders(bundle, applicationData);
         try {
             demo.startDatabase();
             demo.startActions();

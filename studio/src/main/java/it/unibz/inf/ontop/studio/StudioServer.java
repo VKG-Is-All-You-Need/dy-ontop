@@ -39,7 +39,7 @@ final class StudioServer implements AutoCloseable {
     StudioServer(int port, int actionPort, ObjectNode sample, String actionToken, Path bundle, Path applicationData) throws IOException {
         this.actions = new StudioActions(actionPort, actionToken);
         this.drivers = new StudioDrivers(applicationData.resolve("drivers"));
-        this.examples = new StudioExamples(bundle);
+        this.examples = new StudioExamples(bundle, applicationData);
         this.query = new StudioQuery(drivers);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 32);
         this.sample = sample;

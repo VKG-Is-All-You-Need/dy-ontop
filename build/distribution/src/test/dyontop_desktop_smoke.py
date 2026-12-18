@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import socket
 import subprocess
 import sys
@@ -97,14 +98,15 @@ jdbc.initScript=CREATE SCHEMA IF NOT EXISTS app; CREATE TABLE IF NOT EXISTS app.
 
 def run(package, test_drivers):
     installed = platform.system() == "Windows" and package.suffix == ".exe"
-    with TemporaryDirectory(prefix="dyontop-desktop-", dir=None if installed else package.parent) as temp:
+    temp_root = os.environ.get("RUNNER_TEMP", package.parent) if installed else package.parent
+    with TemporaryDirectory(prefix="dyontop-desktop-", dir=temp_root) as temp:
         folder = Path(temp)
         launcher = package if installed else unpack(package, folder)
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
         base = f"http://127.0.0.1:{port}"
-        data = folder / "application-data"
+        data = Path(os.environ["LOCALAPPDATA"]) / f"dyontop-studio-test-{uuid4().hex}" if installed else folder / "application-data"
         # The launcher must use its own Java even with JAVA_HOME pointed to a nonexistent installation.
         java_options = os.environ.get("JAVA_TOOL_OPTIONS", "")
         env = {**os.environ, "JAVA_HOME": str(folder / "no-system-java"),
@@ -133,7 +135,7 @@ def run(package, test_drivers):
                 if app.poll() is None:
                     if platform.system() == "Windows":
                         pg = launcher.parent / "app" / "postgres" / "bin"
-                        for pid_file in folder.glob("dyontop-orders-*/db/postmaster.pid"):
+                        for pid_file in (data / "examples").glob("dyontop-orders-*/db/postmaster.pid"):
                             subprocess.run([pg / "pg_ctl.exe", "-D", pid_file.parent, "-w", "-t", "5", "-m", "fast", "stop"],
                                            capture_output=True, timeout=10)
                         subprocess.run(["taskkill", "/PID", str(app.pid), "/T", "/F"], capture_output=True)
@@ -144,6 +146,8 @@ def run(package, test_drivers):
                     except subprocess.TimeoutExpired:
                         app.kill()
                         app.wait(timeout=5)
+                if installed and data.exists():
+                    shutil.rmtree(data)
 
 
 if __name__ == "__main__":

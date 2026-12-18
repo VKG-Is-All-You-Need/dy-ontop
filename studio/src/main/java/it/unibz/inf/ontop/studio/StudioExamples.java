@@ -10,9 +10,13 @@ import java.util.Properties;
 
 final class StudioExamples implements AutoCloseable {
     private final Path bundle;
+    private final Path applicationData;
     private LocalOrders orders;
 
-    StudioExamples(Path bundle) { this.bundle = bundle; }
+    StudioExamples(Path bundle, Path applicationData) {
+        this.bundle = bundle;
+        this.applicationData = applicationData;
+    }
 
     boolean hasLocalOrders() { return Files.isRegularFile(LocalOrders.executable(bundle, "initdb")); }
 
@@ -21,7 +25,8 @@ final class StudioExamples implements AutoCloseable {
         if (name.equals("inventory")) return inventory();
         if (!name.equals("approval") && !name.equals("automation")) throw new IllegalArgumentException("Choose a built-in example");
         if (!hasLocalOrders()) throw new IOException("The local write-back examples are included in the desktop edition");
-        if (orders == null) orders = trace.step("localDatabase", "Start the built-in PostgreSQL example", () -> LocalOrders.start(bundle));
+        if (orders == null) orders = trace.step("localDatabase", "Start the built-in PostgreSQL example",
+                () -> LocalOrders.start(bundle, applicationData));
         var workspace = StudioWorkspace.sample(bundle);
         var documents = (ObjectNode) workspace.get("documents");
         documents.put("jdbc", "jdbc.url=" + orders.url + "\njdbc.driver=org.postgresql.Driver\njdbc.user=postgres\n");
