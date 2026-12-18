@@ -20,6 +20,7 @@ import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GraphicsEnvironment;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Files;
@@ -60,7 +61,8 @@ final class StudioDesktopWindow extends JFrame {
         setName("studio.window");
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         setMinimumSize(new Dimension(940, 660));
-        setSize(1336, 866);
+        var screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        setSize(Math.min(1336, screen.width), Math.min(866, screen.height));
         setLocationRelativeTo(null);
         business = new StudioBusiness(this);
         client = new StudioBusinessClient(runtime);

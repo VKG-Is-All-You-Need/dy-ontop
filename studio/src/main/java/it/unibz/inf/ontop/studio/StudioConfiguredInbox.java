@@ -12,8 +12,10 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.Scrollable;
+import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -40,6 +42,8 @@ final class StudioConfiguredInbox extends JPanel {
     private final JTextArea receipt = paragraph("", MINT);
     private final JTextArea queueStatus = paragraph("", MUTED);
     private final JPanel fields = new DetailFields();
+    private final CardLayout contentLayout = new CardLayout();
+    private final JPanel content = panel(contentLayout, BASE);
     private final JTable table;
     private final DefaultTableModel model;
     private final JComboBox<String> filter;
@@ -112,7 +116,9 @@ final class StudioConfiguredInbox extends JPanel {
         body.setDividerSize(9);
         body.setContinuousLayout(true);
         body.setBorder(null);
-        add(body, BorderLayout.CENTER);
+        content.add(body, "queue");
+        content.add(startPanel(), "start");
+        add(content, BorderLayout.CENTER);
 
         setup.addActionListener(event -> owner.navigate("setup"));
         refresh.addActionListener(event -> load(page, selectedIri()));
@@ -124,6 +130,27 @@ final class StudioConfiguredInbox extends JPanel {
         });
         openAction.addActionListener(event -> openAction());
         drawRows("");
+    }
+
+    private JPanel startPanel() {
+        var shell = panel(new java.awt.GridBagLayout(), BASE);
+        var card = vertical(PANEL);
+        card.setPreferredSize(new Dimension(500, 192));
+        card.setBorder(outline(23, 24));
+        stacked(card, label(t("start.title"), 23f, Font.BOLD, TEXT), 12);
+        var guidance = paragraph(t("start.guide"), MUTED);
+        guidance.setRows(3);
+        stacked(card, guidance, 14);
+        var actions = panel(new FlowLayout(FlowLayout.LEADING, 8, 0), PANEL);
+        var connect = button("studio.business.start", t("start.connect"), true);
+        connect.addActionListener(event -> owner.navigate("setup"));
+        var sample = button("studio.business.sample", t("start.sample"), false);
+        sample.addActionListener(event -> owner.navigate("orders"));
+        actions.add(connect);
+        actions.add(sample);
+        stacked(card, actions, 0);
+        shell.add(card);
+        return shell;
     }
 
     private JPanel queuePanel() {
@@ -171,6 +198,9 @@ final class StudioConfiguredInbox extends JPanel {
         project = configuration;
         heading.setText(project == null ? t("title") : project.name());
         subtitle.setText(project == null ? t("setup.required") : t("subtitle", project.objectLabel(), project.actionLabel()));
+        subtitle.setVisible(project != null);
+        setup.setVisible(project != null);
+        contentLayout.show(content, project == null ? "start" : "queue");
         openAction.setText(project == null ? t("action") : project.actionLabel());
         if (changed) {
             page = 0;
@@ -291,6 +321,7 @@ final class StudioConfiguredInbox extends JPanel {
             if (result.path("fields").isEmpty()) stacked(fields, paragraph(t("detail.empty"), MUTED), 0);
             detailReady = true;
             updateFields();
+            SwingUtilities.invokeLater(() -> fields.scrollRectToVisible(new Rectangle(0, 0, 1, 1)));
             updateControls();
             if (!queueFailed)
                 owner.message(t(serviceUnavailable ? "service.unavailable" : "loaded"), serviceUnavailable);

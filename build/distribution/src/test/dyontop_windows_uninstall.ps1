@@ -95,6 +95,11 @@ Invoke-WebRequest -UseBasicParsing 'https://repo.maven.apache.org/maven2/com/h2d
 if ((Get-FileHash -LiteralPath $jar).Hash -ne '8dae62d22db8982c3dcb3826edb9c727c5d302063a67eef7d63d82de401f07d3') {
     throw 'The test JDBC cache does not match the managed H2 driver.'
 }
+$outside = Join-Path $temp 'linked-driver-cache'
+[void](New-Item -ItemType Directory -Path $outside)
+$outsideDriver = Join-Path $outside 'h2-2.3.232.jar'
+Copy-Item -LiteralPath $jar -Destination $outsideDriver
+$outsideHash = (Get-FileHash -LiteralPath $outsideDriver).Hash
 $export = Join-Path $data 'my-export.zip'
 Copy-Item -LiteralPath $saved -Destination $export
 $database = Join-Path $data 'my-business.duckdb'
@@ -127,4 +132,14 @@ foreach ($path in $owned) {
 foreach ($item in $protected) {
     if ((Get-FileHash -LiteralPath $item.Path).Hash -ne $item.Hash) { throw "A user file changed: $($item.Path)" }
 }
-Write-Output 'Actual Installed Apps uninstaller verified. Unchecked removal kept local data. Checked removal deleted only the managed workspace, settings and JDBC cache.'
+
+Remove-Item -LiteralPath $installExport
+Move-Item -LiteralPath $drivers -Destination (Join-Path $data 'unmanaged-driver-files')
+[void](New-Item -ItemType Junction -Path $drivers -Target $outside)
+$entry = Start-StudioInstall
+$productCode = [regex]::Match($entry.UninstallString, '\{[0-9a-fA-F-]{36}\}').Value
+$quiet = Start-Process $engine -Wait -PassThru -ArgumentList "/x $productCode /qn /norestart DYONTOP_PURGE_DATA=1"
+if ($quiet.ExitCode -ne 0 -or (Get-FileHash -LiteralPath $outsideDriver).Hash -ne $outsideHash) {
+    throw 'The uninstaller did not safely leave the external cache target alone.'
+}
+Write-Output 'Actual Installed Apps uninstaller verified. Unchecked removal kept local data. Checked removal deleted only the managed workspace, settings and JDBC cache. Cleanup did not follow a junction.'

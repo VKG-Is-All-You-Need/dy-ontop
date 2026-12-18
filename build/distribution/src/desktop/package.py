@@ -94,7 +94,7 @@ def make_runtime(runtime, java_home, system):
                     "--no-header-files", "--compress=2", "--output", str(runtime)], check=True)
 
 
-def configure_uninstaller(installer, work):
+def build_uninstaller_actions(work):
     source = DESKTOP_SOURCES / "windows"
     build = work / "uninstaller"
     build.mkdir()
@@ -118,10 +118,15 @@ def configure_uninstaller(installer, work):
         f'@echo off\ncall "{vcvars}" || exit /b 1\n'
         'rc.exe /nologo /fo uninstall.res uninstall.rc || exit /b 1\n'
         'cl.exe /nologo /O2 /MT /std:c++17 /utf-8 /LD uninstall.cpp uninstall.res /Fe:uninstall.dll '
-        '/link msi.lib bcrypt.lib shell32.lib ole32.lib uuid.lib user32.lib\n', encoding="utf-8")
+        '/link msi.lib bcrypt.lib shell32.lib ole32.lib uuid.lib user32.lib advapi32.lib\n', encoding="utf-8")
     subprocess.run(["cmd.exe", "/d", "/c", "compile.cmd"], cwd=build, check=True)
-    subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-File", str(source / "installer.ps1"),
-                    "-Installer", str(installer), "-Actions", str(build / "uninstall.dll")], check=True)
+    return build / "uninstall.dll"
+
+
+def configure_uninstaller(installer, actions):
+    script = DESKTOP_SOURCES / "windows/installer.ps1"
+    subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-File", str(script),
+                    "-Installer", str(installer), "-Actions", str(actions)], check=True)
 
 
 def package(args):
@@ -131,6 +136,7 @@ def package(args):
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="studio-desktop-", dir=output.parent) as temp:
         work = Path(temp)
+        uninstall_actions = build_uninstaller_actions(work) if system == "Windows" and args.installer else None
         app = work / "inputs"
         with ZipFile(args.archive) as distribution:
             distribution.extractall(app)
@@ -160,8 +166,7 @@ def package(args):
         if system == "Darwin":
             subprocess.run(["ditto", "-c", "-k", "--keepParent", str(image), str(base.with_suffix(".zip"))], check=True)
         elif system == "Windows":
-            shutil.make_archive(str(base), "zip", images, image.name)
-            if args.installer:
+            if uninstall_actions:
                 setup = work / "setup"
                 setup.mkdir()
                 subprocess.run([args.jpackage, "--name", NAME, "--app-version", args.version, "--vendor", "Dy-Ontop",
@@ -169,8 +174,9 @@ def package(args):
                                           "--win-per-user-install", "--win-dir-chooser", "--win-menu", "--win-shortcut",
                                           "--win-upgrade-uuid", "39bceb91-fd0a-4f50-b9cd-57bf86b119c0"], check=True)
                 installer, = setup.glob("*.msi")
-                configure_uninstaller(installer, work)
+                configure_uninstaller(installer, uninstall_actions)
                 shutil.move(installer, base.with_suffix(".msi"))
+            shutil.make_archive(str(base), "zip", images, image.name)
         else:
             shutil.make_archive(str(base), "gztar", images, image.name)
 

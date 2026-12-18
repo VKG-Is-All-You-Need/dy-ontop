@@ -140,9 +140,9 @@ public final class DesktopSmokeAgent {
     }
 
     private static void verifyChrome() throws Exception {
-        await("desktop menus, workspace sidebar and resizable detail pane", () ->
+        await("desktop menus, workspace sidebar and first-run actions", () ->
                 find("studio.menu") instanceof JMenuBar && find("studio.sidebar") != null
-                        && find("studio.business.split") instanceof JSplitPane);
+                        && find("studio.business.start") instanceof AbstractButton);
         click("studio.sidebar.search");
         await("command palette", () -> find("studio.palette.query") instanceof JTextField);
         onEdt(() -> {
@@ -161,10 +161,7 @@ public final class DesktopSmokeAgent {
             return null;
         });
         click("studio.preferences.save");
-        await("saved preferences applied to the work queue", () -> {
-            var filter = (JComboBox<?>) find("studio.business.filter");
-            return filter != null && filter.getSelectedIndex() == 1 && ((AbstractButton) find("studio.nav.orders")).isEnabled();
-        });
+        await("saved preferences", () -> text("studio.status").equals("Preferences saved."));
         var saved = Files.readString(Path.of(System.getProperty("dyontop.data"), "desktop-preferences.properties"));
         if (!saved.contains("reopenWorkspace=false") || !saved.contains("showAllObjects=true")) {
             throw new AssertionError("The selected preferences were not persisted");
@@ -175,6 +172,7 @@ public final class DesktopSmokeAgent {
         String queue = "studio.business.queue";
         await("eligible booking in the configured worklist", () -> row(queue, "Panel rehearsal") >= 0);
         await("workspace name in the sidebar", () -> text("studio.sidebar.workspace").equals("Rehearsal scheduling"));
+        await("resizable booking details", () -> find("studio.business.split") instanceof JSplitPane);
         click("studio.business.setup");
         click("studio.setup.discover");
         await("Booking class discovered from the mapped data", () -> selectedChoice("studio.setup.class", "Room booking"));

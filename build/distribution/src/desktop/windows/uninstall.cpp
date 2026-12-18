@@ -180,6 +180,10 @@ bool cleanData() {
             complete = false;
         }
     }
+    {
+        const auto samples = openDirectory(data + L"\\examples");
+        if (samples.valid() && regularDirectory(samples.get())) removeFile(samples.get());
+    }
     removeFile(root.get()); // Databases, exported ZIPs and any other files keep the folder in place.
     return complete;
 }

@@ -81,6 +81,7 @@ final class StudioBusinessAction {
         private final Consumer<ObjectNode> finished;
         private final JDialog dialog;
         private final JTextArea feedback = paragraph("", TEXT);
+        private final JScrollPane feedbackScroll = scroll(feedback);
         private final JButton review = button(ID + "submit", t("review"), true);
         private final JButton retry = button(ID + "retry", t("retry"), true);
         private final JButton cancel = button(ID + "cancel", t("cancel"), false);
@@ -124,8 +125,8 @@ final class StudioBusinessAction {
             commands.add(review);
             commands.add(retry);
             var bottom = vertical(PANEL);
-            var feedbackScroll = scroll(feedback);
             feedbackScroll.setPreferredSize(new Dimension(510, 64));
+            feedbackScroll.setVisible(false);
             stacked(bottom, feedbackScroll, 8);
             stacked(bottom, commands, 0);
             var body = panel(new BorderLayout(0, 8), PANEL);
@@ -144,6 +145,15 @@ final class StudioBusinessAction {
 
         private void close() {
             if (!running && pending == null) dialog.dispose();
+        }
+
+        private void feedback(String message) {
+            feedback.setText(message);
+            boolean visible = !message.isBlank();
+            if (visible != feedbackScroll.isVisible()) {
+                feedbackScroll.setVisible(visible);
+                dialog.pack();
+            }
         }
 
         private void controls() {
@@ -166,21 +176,21 @@ final class StudioBusinessAction {
                 try {
                     field.write(parameters);
                 } catch (IllegalArgumentException e) {
-                    feedback.setText(t("invalid", field.caption, field.hint));
+                    feedback(t("invalid", field.caption, field.hint));
                     field.editor.requestFocusInWindow();
                     return;
                 }
             }
             running = true;
             controls();
-            feedback.setText(t("checking"));
+            feedback(t("checking"));
             owner.work(t("checking"), trace -> client.action(project, request, trace), false, result -> {
                 running = false;
                 String revision = result.path("actionRevision").asText();
                 String version = result.path("reviewedVersion").asText();
                 if (!result.path("ok").asBoolean() || !revision.matches("[A-Za-z0-9_-]{43}")
                         || !version.matches("[0-9]{1,19}")) {
-                    feedback.setText(failure(result, project));
+                    feedback(failure(result, project));
                     controls();
                     return;
                 }
@@ -192,7 +202,7 @@ final class StudioBusinessAction {
                     return;
                 }
                 controls();
-                feedback.setText("");
+                feedback("");
                 if (!confirm(parameters)) return;
                 pending = request.put("execute", true).put("key", UUID.randomUUID().toString())
                         .put("actionRevision", revision).put("reviewedVersion", version);
@@ -242,7 +252,7 @@ final class StudioBusinessAction {
             if (running || pending == null || owner.busy()) return;
             running = true;
             controls();
-            feedback.setText(t("submitting"));
+            feedback(t("submitting"));
             owner.work(t("submitting"), trace -> client.action(project, pending, trace), false, result -> {
                 running = false;
                 if (result.path("ok").asBoolean() && result.hasNonNull("executionId")) {
@@ -255,7 +265,7 @@ final class StudioBusinessAction {
                     boolean clientError = status >= 400 && status < 500 && status != 408 && status != 429;
                     if (uncertain || (!rejected && !clientError)) {
                         uncertain = true;
-                        feedback.setText(t("uncertain"));
+                        feedback(t("uncertain"));
                         owner.message(t("uncertain"), true);
                         controls();
                         return;
