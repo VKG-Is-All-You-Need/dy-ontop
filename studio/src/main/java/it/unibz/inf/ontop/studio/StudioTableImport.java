@@ -39,10 +39,10 @@ final class StudioTableImport {
         var tables = result.putArray("tables");
         try (var connection = connect(runtime, jdbc)) {
             var metadata = connection.getMetaData();
-            try (var rows = metadata.getTables(connection.getCatalog(), null, "%", null)) {
+            try (var rows = metadata.getTables(connection.getCatalog(), null, "%", new String[]{"TABLE", "BASE TABLE"})) {
                 while (rows.next()) {
                     String type = rows.getString("TABLE_TYPE");
-                    if (!type.equals("TABLE") && !type.equals("BASE TABLE")) continue;
+                    if (!"TABLE".equals(type) && !"BASE TABLE".equals(type)) continue;
                     String catalog = rows.getString("TABLE_CAT");
                     String schema = rows.getString("TABLE_SCHEM");
                     if (schema != null && SYSTEM_SCHEMAS.contains(schema.toLowerCase(Locale.ROOT))) continue;
