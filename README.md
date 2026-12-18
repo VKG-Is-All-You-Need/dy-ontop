@@ -8,25 +8,29 @@ Dy-Ontop 以 Ontop 为底座，把业务本体、数据查询、动作和自动�
 
 ## Download Studio
 
-Preview 8 brings Orca-style tab groups and drag-to-split to Dy-Ontop Studio. Open several workspaces, each with its own JDBC connection, ontology, and published Action. Drag tabs between groups or to the edges to split, and reopen Studio to restore the arrangement. The package includes Java, the example PostgreSQL server, and DuckDB and PostgreSQL JDBC drivers. [Download Dy-Ontop Studio](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
+Preview 9 opens a live procurement ontology in the native desktop app. Explore purchase orders, suppliers, and warehouses. Select an object to check its Actions, then see the changed properties, effects on connected objects, and execution receipt. The package includes Java, the example PostgreSQL server, and DuckDB and PostgreSQL JDBC drivers. [Download Dy-Ontop Studio](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
 
 | System | Open Studio |
 | --- | --- |
-| Windows x64 | Launch Dy-Ontop Studio from Start after running the installer, or open `Dy-Ontop Studio.exe` from the portable package. [Installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dyontop-studio-v0.1.0-preview.8-windows-x64.msi) · [Portable ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dyontop-studio-v0.1.0-preview.8-windows-x64.zip) |
-| macOS | Extract the ZIP and open `Dy-Ontop Studio.app`. [Apple silicon](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dyontop-studio-v0.1.0-preview.8-macos-arm64.zip) · [Intel](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dyontop-studio-v0.1.0-preview.8-macos-x64.zip) |
-| Linux x64 | Extract the archive and open `Dy-Ontop Studio/bin/Dy-Ontop Studio`. [Linux archive](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dyontop-studio-v0.1.0-preview.8-linux-x64.tar.gz) |
+| Windows x64 | Launch Dy-Ontop Studio from Start after running the installer, or open `Dy-Ontop Studio.exe` from the portable package. [Installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dyontop-studio-v0.1.0-preview.9-windows-x64.msi) · [Portable ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dyontop-studio-v0.1.0-preview.9-windows-x64.zip) |
+| macOS | Extract the ZIP and open `Dy-Ontop Studio.app`. [Apple silicon](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dyontop-studio-v0.1.0-preview.9-macos-arm64.zip) · [Intel](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dyontop-studio-v0.1.0-preview.9-macos-x64.zip) |
+| Linux x64 | Extract the archive and open `Dy-Ontop Studio/bin/Dy-Ontop Studio`. [Linux archive](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dyontop-studio-v0.1.0-preview.9-linux-x64.tar.gz) |
 
-## Build a worklist with your data
+## Why a business ontology
 
-Open **Set up workspace**, connect your JDBC read source and load your published Actions. Import an existing ontology and read mapping, reuse a Studio ZIP, or generate a read mapping from a table with a primary key. Studio can carry the selected Action's object class and row IRI into the generated mapping. Choose the object type and Action to open the worklist. Operators can check readiness, view details, review a typed form, and see the execution receipt without writing SPARQL. [Studio guide](docs/dy-ontop/11-studio.md)
+A purchase order belongs in a decision alongside its supplier and destination. The ontology gives those concepts stable names and relationships over the underlying databases. Studio uses those same relationships to explore the business and explain Action eligibility. In the procurement example, putting a supplier on hold blocks approval of its linked purchase orders. The graph shows which orders were affected and why.
 
-## Watch two live workspaces
+## Watch the graph in action
 
-This recording shows the packaged desktop app with two independent PostgreSQL databases. It opens and moves tabs, splits the workspace horizontally and vertically, and submits Actions against each database.
+The recording shows the packaged app running the procurement example against local PostgreSQL. Follow the approval dependency from a supplier to a purchase order, then add a business object type through a form.
 
-[![Dy-Ontop Studio showing a native split between two PostgreSQL workspaces](docs/dy-ontop/assets/dy-ontop-studio-demo.gif)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dy-ontop-studio-demo.mp4)
+[![Dy-Ontop Studio showing the live procurement ontology and Action effects](docs/dy-ontop/assets/dy-ontop-studio-demo.gif)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dy-ontop-studio-demo.mp4)
 
-[Watch the full demo (MP4)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dy-ontop-studio-demo.mp4)
+[Watch the full demo (MP4)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dy-ontop-studio-demo.mp4)
+
+## Connect and design with forms
+
+Open **Business design** to name object types, describe properties and relationships, and inspect published Action inputs. **Set up workspace** can import existing mappings or generate read mappings from JDBC tables and their declared foreign keys. Use **Apply and view graph** to try the model on live data. Published Actions supply the executable forms. The **Source and diagnostics** command is under **Tools**. [Studio guide](docs/dy-ontop/11-studio.md)
 
 ## What you can build
 
@@ -35,7 +39,7 @@ This recording shows the packaged desktop app with two independent PostgreSQL da
 | Virtual knowledge graphs | Use RDF or OWL and Ontop mappings to query relational data in place with SPARQL. |
 | Governed Actions | Define versioned actions that bind inputs with SPARQL, check preconditions, and apply explicit PostgreSQL write mappings with transactions, audit records, and idempotent retries. |
 | Agents and automations | Configure human-reviewed action plans and rules that react to committed events. |
-| Studio and CLI | Review and approve business objects in the desktop app, or use the advanced workbench and CLI to author and test configurations. |
+| Studio and CLI | Explore and act on linked objects in the desktop app. The business designer, source workbench, and CLI share the workspace format. |
 
 Studio runs the write-back examples against a private PostgreSQL instance on your machine. For your own business data, publish the explicitly configured PostgreSQL write Action and set up callers and roles. JDBC table import covers the read side. [PostgreSQL deployment and workflow configuration](docs/dy-ontop/09-configured-workflows.md)
 

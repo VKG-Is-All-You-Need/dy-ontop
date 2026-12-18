@@ -53,6 +53,7 @@ final class StudioProjectSetup extends JPanel {
         this.owner = owner;
         this.client = client;
         setName("studio.setup");
+        source.setName("studio.setup.source");
         setBackground(BASE);
         var body = panel(new GridBagLayout(), BASE);
         body.setBorder(pad(12, 18));
@@ -72,7 +73,7 @@ final class StudioProjectSetup extends JPanel {
         form(body, row++, "jdbcUser", user);
         form(body, row++, "jdbcPassword", password);
         form(body, row++, "table", line(tables, command("browse", false, this::browseTables),
-                command("generate", false, this::generateMapping)));
+                command("generate", false, this::generateMapping), command("generateGraph", false, this::generateGraph)));
         wide(body, row++, explanation("generateHint", 2, 55));
         wide(body, row++, label(t("actionHeading"), 18, Font.BOLD, TEXT));
         form(body, row++, "endpoint", endpoint);
@@ -380,23 +381,49 @@ final class StudioProjectSetup extends JPanel {
         Choice action = choice(actions);
         String iri = action == null ? "" : action.value.path("targetClassIri").asText("");
         String template = action == null ? "" : action.value.path("targetIriTemplate").asText("");
+        String suggested = action == null ? StudioObjectReader.humanize(table.value.path("name").asText())
+                : StudioObjectReader.humanize(action.value.path("objectType").asText());
+        var businessName = new JTextField(suggested, 32);
+        businessName.setName("studio.setup.import.name");
         var classField = new JTextField(iri, 36);
         classField.setName("studio.setup.import.classIri");
         var pattern = new JTextField(template, 36);
         pattern.setName("studio.setup.import.template");
         var form = panel(new GridBagLayout(), PANEL);
-        form(form, 0, "classIri", classField);
-        form(form, 1, "template", pattern);
-        wide(form, 2, explanation("templateHelp", 3, 44));
+        form(form, 0, "businessName", businessName);
+        wide(form, 1, explanation("generateHelp", 2, 42));
+        var advanced = new javax.swing.JCheckBox(t("advancedIdentity"));
+        advanced.setName("studio.setup.import.advanced");
+        wide(form, 2, advanced);
+        var identifiers = panel(new GridBagLayout(), PANEL);
+        form(identifiers, 0, "classIri", classField);
+        form(identifiers, 1, "template", pattern);
+        wide(identifiers, 2, explanation("templateHelp", 3, 44));
+        identifiers.setVisible(false);
+        wide(form, 3, identifiers);
+        advanced.addActionListener(e -> {
+            identifiers.setVisible(advanced.isSelected());
+            javax.swing.SwingUtilities.getWindowAncestor(form).pack();
+        });
         if (!owner.confirm(t("generate"), form, "studio.setup.import.confirm", t("generate"))) return;
         Properties jdbc = jdbc();
         String classIri = classField.getText().strip();
         String iriTemplate = pattern.getText().strip();
-        owner.work(t("generate"), () -> StudioTableImport.mapping(owner.runtime, jdbc, table.value, classIri, iriTemplate), false, result -> {
+        String label = businessName.getText().strip();
+        owner.work(t("generate"), () -> {
+            var generated = StudioTableImport.mapping(owner.runtime, jdbc, table.value, classIri, iriTemplate);
+            if (label.isBlank()) return generated;
+            var draft = JSON.createObjectNode().put("format", "obda");
+            draft.putObject("documents").put("ontology", generated.path("ontology").asText());
+            var annotated = StudioModelDraft.edit(draft, StudioModelDraft.Kind.OBJECT,
+                    generated.path("classIri").asText(), label, "", "", "", owner.text.locale());
+            return generated.put("ontology", annotated.path("ontology").asText());
+        }, false, result -> {
             if (!succeeded(result)) return;
             documents().put("ontology", result.path("ontology").asText()).put("mapping", result.path("mapping").asText());
             workspace.put("format", "obda");
             titleProperty = "";
+            if (!label.isBlank()) objectLabel.setText(label);
             source.setText(table.label);
             discoverClasses();
         });
@@ -406,6 +433,43 @@ final class StudioProjectSetup extends JPanel {
         if (result.path("ok").asBoolean()) return true;
         owner.message(result.path("message").asText(t("failure")), true);
         return false;
+    }
+
+    private void generateGraph() {
+        var primary = choice(tables);
+        if (primary == null || !jdbc().equals(tableConnection)) {
+            owner.message(t("noTables"), true);
+            return;
+        }
+        var options = new DefaultListModel<Choice>();
+        for (int index = 0; index < tables.getItemCount(); index++) options.addElement(tables.getItemAt(index));
+        var list = new JList<>(options);
+        list.setName("studio.setup.graph.tables");
+        list.setSelectedValue(primary, true);
+        list.setVisibleRowCount(9);
+        var body = panel(new BorderLayout(0, 10), PANEL);
+        body.add(explanation("generateGraphHelp", 3, 44), BorderLayout.NORTH);
+        body.add(scroll(list), BorderLayout.CENTER);
+        if (!owner.confirm(t("generateGraph"), body, "studio.setup.graph.confirm", t("generateGraph"))) return;
+        var selected = list.getSelectedValuesList();
+        if (!selected.contains(primary) || selected.size() < 2 || selected.size() > 8) {
+            owner.message(t("chooseGraphTables"), true);
+            return;
+        }
+        var serviceAction = choice(actions);
+        String targetClass = serviceAction == null ? "" : serviceAction.value.path("targetClassIri").asText();
+        String template = serviceAction == null ? "" : serviceAction.value.path("targetIriTemplate").asText();
+        Properties settings = jdbc();
+        var selectedTables = selected.stream().map(table -> table.value).collect(java.util.stream.Collectors.toList());
+        owner.work(t("generateGraph"), () -> StudioTableImport.graphMapping(owner.runtime, settings,
+                selectedTables, primary.value, targetClass, template), false, result -> {
+            if (!succeeded(result)) return;
+            documents().put("ontology", result.path("ontology").asText()).put("mapping", result.path("mapping").asText());
+            workspace.put("format", "obda");
+            titleProperty = "";
+            source.setText(String.format(owner.text.locale(), t("graphBuilt"), selected.size(), result.path("links").asInt()));
+            discoverClasses();
+        });
     }
 
     private static Properties readProperties(String content) throws java.io.IOException {

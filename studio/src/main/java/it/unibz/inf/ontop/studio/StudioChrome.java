@@ -54,9 +54,11 @@ final class StudioChrome {
 
     StudioChrome(StudioDesktopWindow owner) {
         this.owner = owner;
-        navigation("business", "●", KeyEvent.VK_1);
+        navigation("ontology", "◇", KeyEvent.VK_1);
+        navigation("business", "●", 0);
         navigation("setup", "＋", KeyEvent.VK_2);
-        navigation("workbench", "≡", KeyEvent.VK_3);
+        navigation("design", "≡", KeyEvent.VK_3);
+        command("nav.workbench", "nav.source", null, () -> owner.navigate("workbench"));
         navigation("orders", "▤", 0);
         navigation("inventory", "◇", 0);
         navigation("automation", "↻", 0);
@@ -94,7 +96,7 @@ final class StudioChrome {
         edit.add(editorAction("menu.paste", KeyEvent.VK_V, new DefaultEditorKit.PasteAction()));
         bar.add(edit);
 
-        var view = menu("view", "nav.business", "nav.setup", "nav.workbench", "refresh", "splitRight", "splitDown");
+        var view = menu("view", "nav.ontology", "nav.business", "nav.setup", "nav.design", "refresh", "splitRight", "splitDown");
         view.addSeparator();
         var search = new JMenuItem(text("menu.palette"));
         search.setName("studio.menu.palette");
@@ -103,7 +105,7 @@ final class StudioChrome {
         view.add(search);
         bar.add(view);
         bar.add(menu("samples", "nav.orders", "nav.inventory", "nav.automation"));
-        bar.add(menu("tools", "drivers"));
+        bar.add(menu("tools", "nav.workbench", "drivers"));
         bar.add(menu("help", "guide", "about"));
         return bar;
     }
@@ -153,7 +155,7 @@ final class StudioChrome {
         projectScroll.setPreferredSize(new Dimension(190, 136));
         projectScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 136));
         stacked(sections, projectScroll, 13);
-        addNavigation(sections, "business", "setup", "workbench");
+        addNavigation(sections, "ontology", "business", "design", "setup");
         stacked(sections, label(text("menu.samples"), 12f, Font.BOLD, MUTED), 7);
         addNavigation(sections, "orders", "inventory", "automation");
         sidebar.add(sections, BorderLayout.CENTER);
@@ -177,7 +179,7 @@ final class StudioChrome {
 
     void active(String page, String projectName) {
         workspace.setText(projectName);
-        context.setText(page == null ? "" : text("nav." + page));
+        context.setText(page == null ? "" : text(page.equals("workbench") ? "nav.source" : "nav." + page));
         navigation.forEach((id, button) -> {
             boolean selected = id.equals(page);
             button.setBackground(selected ? ACTIVE : SIDEBAR);

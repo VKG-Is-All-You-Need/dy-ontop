@@ -1,0 +1,54 @@
+relations:
+  app.suppliers: { tenantColumn: tenant_id, keyColumn: supplier_id, versionColumn: row_version }
+policies:
+  https://example.org/orders/supplierReviewer: { roles: [supplier_reviewer] }
+mappings:
+  - actionIri: https://example.org/orders/pauseSupplier
+    actionVersion: "1.0.0"
+    dataSource: orders
+    dialect: postgresql
+    bindings:
+      inputs: [target, tenant]
+      outputs: { supplierId: supplierId, rowVersion: rowVersion }
+      select: |
+        PREFIX ex: <https://example.org/orders/>
+        SELECT ?supplierId ?rowVersion WHERE {
+          ?target a ex:Supplier ; ex:tenant ?tenant ; ex:supplierId ?supplierId ; ex:rowVersion ?rowVersion .
+        }
+    steps:
+      - id: pause
+        operation: UPDATE
+        sql: |
+          UPDATE app.suppliers SET review_status = 'ON_HOLD', review_note = ?, row_version = row_version + 1
+          WHERE tenant_id = ? AND supplier_id = ? AND row_version = ? AND review_status = 'ACTIVE'
+        parameters:
+          - { parameter: note, jdbcType: VARCHAR, onAbsent: setNull }
+          - { parameter: tenant, jdbcType: VARCHAR }
+          - { parameter: supplierId, jdbcType: BIGINT }
+          - { parameter: rowVersion, jdbcType: BIGINT }
+        expectedRows: { min: 1, max: 1 }
+
+  - actionIri: https://example.org/orders/resumeSupplier
+    actionVersion: "1.0.0"
+    dataSource: orders
+    dialect: postgresql
+    bindings:
+      inputs: [target, tenant]
+      outputs: { supplierId: supplierId, rowVersion: rowVersion }
+      select: |
+        PREFIX ex: <https://example.org/orders/>
+        SELECT ?supplierId ?rowVersion WHERE {
+          ?target a ex:Supplier ; ex:tenant ?tenant ; ex:supplierId ?supplierId ; ex:rowVersion ?rowVersion .
+        }
+    steps:
+      - id: resume
+        operation: UPDATE
+        sql: |
+          UPDATE app.suppliers SET review_status = 'ACTIVE', review_note = ?, row_version = row_version + 1
+          WHERE tenant_id = ? AND supplier_id = ? AND row_version = ? AND review_status = 'ON_HOLD'
+        parameters:
+          - { parameter: note, jdbcType: VARCHAR, onAbsent: setNull }
+          - { parameter: tenant, jdbcType: VARCHAR }
+          - { parameter: supplierId, jdbcType: BIGINT }
+          - { parameter: rowVersion, jdbcType: BIGINT }
+        expectedRows: { min: 1, max: 1 }

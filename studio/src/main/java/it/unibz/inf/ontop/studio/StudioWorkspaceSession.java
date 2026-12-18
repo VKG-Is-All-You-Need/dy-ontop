@@ -32,11 +32,14 @@ final class StudioWorkspaceSession {
     private final StudioConfiguredInbox configured;
     private final StudioWorkbench workbench;
     private final StudioProjectSetup setup;
+    private final StudioOntologyPanel ontology;
+    private final StudioDesigner designer;
     private final Set<String> deferred = new LinkedHashSet<>();
     private StudioProject profile;
     private StudioProject project;
     private String draftName;
     private boolean setupOpened;
+    private boolean exampleDraftOpened;
     private boolean busy;
     private String status;
     private boolean error;
@@ -53,6 +56,9 @@ final class StudioWorkspaceSession {
         configured = new StudioConfiguredInbox(this, client);
         workbench = new StudioWorkbench(this, runtime.workspace(), null);
         setup = new StudioProjectSetup(this, client);
+        var graphData = new StudioOntologyData(runtime, query, client);
+        ontology = new StudioOntologyPanel(this, graphData, client);
+        designer = new StudioDesigner(this, client);
         configured.showAll(window.preferences().showAllObjects);
     }
 
@@ -68,6 +74,8 @@ final class StudioWorkspaceSession {
             case "business": return configured;
             case "setup": return setup;
             case "workbench": return workbench;
+            case "ontology": return ontology;
+            case "design": return designer;
             case "orders": return business.inbox();
             case "inventory": return business.inventory();
             case "automation": return business.automation();
@@ -89,6 +97,14 @@ final class StudioWorkspaceSession {
             setup.open(profile);
             setupOpened = true;
         }
+        if ("ontology".equals(view)) ontology.open(project, profile != null && project == null);
+        if ("design".equals(view)) {
+            if (profile == null && !exampleDraftOpened && ontology.example() != null) {
+                workbench.adoptProject(ontology.example().workspace());
+                exampleDraftOpened = true;
+            }
+            designer.open();
+        }
         business.open(view);
     }
 
@@ -99,7 +115,18 @@ final class StudioWorkspaceSession {
     void exportWorkspace() { navigate("workbench"); workbench.exportProject(); }
     void showDrivers() { navigate("workbench"); workbench.showDrivers(); }
     void refresh() { configured.refresh(); }
+    void refreshOntology() { ontology.refresh(); }
     void showAll(boolean all) { configured.showAll(all); }
+    void editOntologyDraft(String document) { workbench.editOntology(document); }
+    void saveDesign() { workbench.exportProject(); }
+    StudioProject designProject() { return profile == null ? ontology.example() : project; }
+
+    void applyDesign(StudioProject selection, String view) {
+        if (profile == null) {
+            ontology.preview(selection);
+            navigate(view);
+        } else useProject(selection, view);
+    }
 
     void restore(ObjectNode workspace) {
         profile = new StudioProject(workspace, (ObjectNode) workspace.path("business"), "");
@@ -122,6 +149,10 @@ final class StudioWorkspaceSession {
     }
 
     void connectOrConfigure() {
+        connectOrConfigure("business");
+    }
+
+    void connectOrConfigure(String view) {
         if (busy) return;
         if (profile == null) {
             navigate("setup");
@@ -129,7 +160,7 @@ final class StudioWorkspaceSession {
         }
         try {
             StudioProject selected = needsCredentials(profile) ? requestCredentials(profile) : profile;
-            if (selected != null) useProject(selected);
+            if (selected != null) useProject(selected, view);
         } catch (Exception e) {
             message(text.get("failure.generic"), true);
         }
@@ -166,7 +197,11 @@ final class StudioWorkspaceSession {
     }
 
     void useProject(StudioProject selection) {
-        if (!configured.canClose() || !workbench.canChangeProject()) return;
+        useProject(selection, "business");
+    }
+
+    private void useProject(StudioProject selection, String view) {
+        if (!configured.canClose() || !ontology.canClose() || !workbench.canChangeProject()) return;
         byte[][] archive = {null};
         work(text.get("project.checking"), trace -> {
             if (selection.needsJdbcPassword()) throw new IllegalArgumentException(text.get("project.databasePassword"));
@@ -186,18 +221,20 @@ final class StudioWorkspaceSession {
             setupOpened = false;
             workbench.adoptProject(selection.workspace());
             window.changed(this);
-            configured.open(selection);
-            if (window.isActive(this)) navigate("business");
+            if ("business".equals(view)) configured.open(selection);
+            if (window.isActive(this)) navigate(view);
+            if (window.isVisible(id, "ontology")) shown("ontology");
         });
     }
 
     boolean canClose() {
-        return configured.canClose() && business.canClose() && workbench.mayReplace();
+        return ontology.canClose() && configured.canClose() && business.canClose() && workbench.mayReplace();
     }
 
     boolean canCloseTab(String page) {
         if (busy) return false;
         if ("business".equals(page)) return configured.canClose();
+        if ("ontology".equals(page)) return ontology.canClose();
         if ("workbench".equals(page)) return workbench.canChangeProject();
         return !"orders".equals(page) || business.canClose();
     }
@@ -277,6 +314,8 @@ final class StudioWorkspaceSession {
         configured.updateControls();
         setup.updateControls();
         workbench.updateControls();
+        ontology.updateControls();
+        designer.updateControls();
         window.statusChanged(this);
     }
 }

@@ -152,6 +152,9 @@ jobs:
       - name: Verify a published booking Action through the native worklist
         if: runner.os == 'Linux'
         run: xvfb-run -a python build/distribution/src/test/dyontop_desktop_booking.py out/dyontop-studio-linux-x64.tar.gz
+      - name: Operate the native ontology graph and author a model through forms
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-linux-x64.tar.gz --ontology
       - name: Drag and restore native tabs over two PostgreSQL workspaces
         if: runner.os == 'Linux'
         run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_booking.py out/dyontop-studio-linux-x64.tar.gz --multi

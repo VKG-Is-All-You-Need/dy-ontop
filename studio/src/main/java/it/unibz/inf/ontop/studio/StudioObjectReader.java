@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 
 final class StudioObjectReader {
-    private static final String LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
+    static final String LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
     private static final String TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
     private static final int RESULT_LIMIT = 100;
     private final StudioRuntime runtime;
@@ -103,7 +103,7 @@ final class StudioObjectReader {
         return output.put("title", preferredTitle.isBlank() ? humanize(iri) : preferredTitle);
     }
 
-    private void readTitles(ObjectNode workspace, Map<String, String> titles, String property, StudioRun trace)
+    void readTitles(ObjectNode workspace, Map<String, String> titles, String property, StudioRun trace)
             throws Exception {
         String objects = titles.entrySet().stream().filter(entry -> entry.getValue() == null)
                 .map(entry -> term(entry.getKey())).collect(Collectors.joining(" "));
@@ -117,13 +117,13 @@ final class StudioObjectReader {
         }
     }
 
-    private JsonNode query(ObjectNode workspace, String sparql, StudioRun trace) throws Exception {
+    JsonNode query(ObjectNode workspace, String sparql, StudioRun trace) throws Exception {
         var input = StudioProject.readWorkspace(workspace).put("mode", "query");
         ((ObjectNode) input.path("documents")).put("query", sparql);
         return runtime.run(StudioRuntime.Operation.QUERY, input, trace, query).path("rows");
     }
 
-    private static Optional<OWLOntology> ontology(ObjectNode input) throws Exception {
+    static Optional<OWLOntology> ontology(ObjectNode input) throws Exception {
         var workspace = StudioWorkspace.read(input);
         if (!workspace.has("ontology")) return Optional.empty();
         try (var inputStream = workspace.bytes("ontology")) {
@@ -135,24 +135,26 @@ final class StudioObjectReader {
         }
     }
 
-    private static String label(Optional<OWLOntology> ontology, String iri) {
+    static String label(Optional<OWLOntology> ontology, String iri) {
+        String language = java.util.Locale.getDefault().getLanguage();
         return ontology.flatMap(model -> model.importsClosure()
                 .flatMap(source -> source.annotationAssertionAxioms(IRI.create(iri)))
                 .filter(axiom -> axiom.getProperty().isLabel())
                 .flatMap(axiom -> axiom.getValue().asLiteral().stream())
                 .filter(value -> !value.getLiteral().isBlank())
-                .min(Comparator.comparing((OWLLiteral literal) -> !literal.hasLang("en"))
+                .min(Comparator.comparing((OWLLiteral literal) -> !literal.hasLang(language))
+                        .thenComparing(literal -> !literal.hasLang("en"))
                         .thenComparing(literal -> literal.hasLang())
                         .thenComparing(OWLLiteral::getLiteral))
                 .map(OWLLiteral::getLiteral))
                 .orElseGet(() -> iri.equals(TYPE) ? "Type" : humanize(iri));
     }
 
-    private static String value(JsonNode row, int column) {
+    static String value(JsonNode row, int column) {
         return row.path(column).path("value").asText();
     }
 
-    private static String term(String iri) {
+    static String term(String iri) {
         if (iri == null || iri.codePoints().anyMatch(c -> Character.isISOControl(c) || Character.isWhitespace(c)
                 || "<>\"{}|^`\\".indexOf(c) >= 0 || c >= 0xd800 && c <= 0xdfff))
             throw new IllegalArgumentException("Expected an absolute RDF IRI");
@@ -164,7 +166,7 @@ final class StudioObjectReader {
         throw new IllegalArgumentException("Expected an absolute RDF IRI");
     }
 
-    private static String humanize(String iri) {
+    static String humanize(String iri) {
         String local = iri.replaceFirst("[#/]+$", "");
         int separator = Math.max(local.lastIndexOf(':'), Math.max(local.lastIndexOf('/'), local.lastIndexOf('#')));
         String name = local.substring(separator + 1).replaceAll("(?<=[a-z0-9])(?=[A-Z])", " ")

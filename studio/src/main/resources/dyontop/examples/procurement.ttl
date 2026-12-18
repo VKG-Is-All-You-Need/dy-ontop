@@ -1,0 +1,17 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Order rdfs:label "Purchase order"@en, "采购单"@zh .
+ex:Supplier a owl:Class ; rdfs:label "Supplier"@en, "供应商"@zh .
+ex:Warehouse a owl:Class ; rdfs:label "Warehouse"@en, "仓库"@zh .
+ex:suppliedBy a owl:ObjectProperty ; rdfs:domain ex:Order ; rdfs:range ex:Supplier ;
+    rdfs:label "supplied by"@en, "由其供货"@zh .
+ex:deliversTo a owl:ObjectProperty ; rdfs:domain ex:Order ; rdfs:range ex:Warehouse ;
+    rdfs:label "delivers to"@en, "送往"@zh .
+ex:supplierId a owl:DatatypeProperty ; rdfs:label "Supplier ID"@en, "供应商编号"@zh .
+ex:reviewStatus a owl:DatatypeProperty ; rdfs:label "Supplier status"@en, "供应状态"@zh .
+ex:reviewNote a owl:DatatypeProperty ; rdfs:label "Review note"@en, "复核说明"@zh .
+ex:decisionNote a owl:DatatypeProperty ; rdfs:label "Decision note"@en, "审批说明"@zh .
+ex:status rdfs:label "Order status"@en, "订单状态"@zh .
+ex:rowVersion rdfs:label "Revision"@en, "记录版本"@zh .
+ex:amount rdfs:label "Amount"@en, "金额"@zh .
+ex:purpose rdfs:label "Purpose"@en, "用途"@zh .

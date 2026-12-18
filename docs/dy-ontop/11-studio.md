@@ -1,6 +1,6 @@
 # Dy-Ontop Studio
 
-Preview 8 支持在同一个桌面窗口中打开多个工作区，并把待办、本体配置和诊断等标签页拖到不同分屏。桌面发行包自带 Java、DuckDB JDBC 驱动和示例专用 PostgreSQL。 [桌面版下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
+Preview 9 从业务本体图谱进入采购运营示例。桌面工作区可以把实时图谱、业务设计和待办并排打开。桌面发行包自带 Java、DuckDB JDBC 驱动和示例专用 PostgreSQL。 [桌面版下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
 
 ## 启动
 
@@ -14,10 +14,27 @@ Preview 8 支持在同一个桌面窗口中打开多个工作区，并把待办�
 
 可使用发布页提供的 SHA-256 文件校验下载。Windows 或 macOS 可能在首次打开时要求系统确认。退出 Studio 后可删除便携版的解压目录。
 
+## 从业务图谱处理采购
+
+1. 启动 Studio，等待本地采购图谱加载。用 **对象模型** 看采购单、供应商和仓库的类型关系，再切回 **业务对象** 看实际记录。点选节点查看业务属性和服务端检查过的动作。可搜索、按类型筛选、缩放和展开邻居。
+2. 选择 **Northline Supply**，核对并提交 **暂停供货**。回执显示供应状态和记录版本的变化，并复核最多四个已显示的相邻对象所受的影响。
+3. 点选关联的 **Warehouse safety equipment** 采购单。审批按钮会显示阻止原因。回到供应商执行 **恢复供货**，再尝试审批。图上的业务关系与动作前置条件使用相同的本体和映射。
+
+图谱按类型取有限的对象并分页式展开关系。实时计数表示正在画布上查看的对象及连线。执行回执登记已提交的动作，属性和邻居状态来自提交后的读取和复核。 [桌面实录](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.9/dy-ontop-studio-demo.mp4)
+
+## 用表单配置本体和动作
+
+- **业务设计 → 对象与关系** 可添加对象类型、数据属性和关系定义，也可更新业务名称与说明。表单提交产生 OWL 草稿，点击 **应用并查看图谱** 检查模型，或导出 ZIP。
+- **接入工作区** 可以从带主键的单表生成对象映射。连接数据库后选择主表，再点 **生成多表本体图**，可选择两到八张表，从指向完整目标主键的已声明外键生成读关系。手工添加的关系定义可以和已有读映射一起使用。
+- **业务设计 → 已发布动作** 显示目标对象、输入类型和必填项。可把已有动作选作业务待办默认动作。复杂的写入和规则配置仍由 Action 服务发布，Studio 负责按身份检查和提交。
+- **工具 → 源码与诊断** 打开 OWL、映射和 Action 文件编辑器。业务设计页面也提供草稿检查和导出。
+
+对象图的探索借鉴了 Neo4j Bloom 的类型视角与邻居展开。动作界面参考 Foundry OSDK 的先校验再执行，以及执行后反馈对象编辑的流程。桌面画布复用 JGraphX 的 Swing 图形与布局组件。 [Neo4j Bloom 的 Perspectives](https://github.com/neo4j/docs-bloom/blob/main/modules/ROOT/pages/bloom-perspectives/bloom-perspectives.adoc) · [Foundry OSDK Action 源码](https://github.com/palantir/osdk-ts/blob/main/packages/client/src/actions/applyAction.ts) · [JGraphX](https://github.com/jgraph/jgraphx)
+
 ## 桌面工作区
 
 1. 从 **文件 → 新建工作区** 接入一套数据库，或用 **打开工作区** 选择已有 ZIP。也可在启动时重复传入 `--workspace` 打开多个 ZIP。侧栏列出已打开或保存的工作区。
-2. 选中工作区，再从侧栏打开 **业务待办**、**接入工作区** 或 **配置与调试**。这些页面以标签页打开，菜单和命令面板作用于当前选中的工作区。
+2. 选中工作区，再从侧栏打开 **业务本体图谱**、**业务待办**、**业务设计** 或 **接入工作区**。这些页面以标签页打开，菜单和命令面板作用于当前选中的工作区。
 3. 在标签栏内拖动可调整顺序。拖到另一分屏中间可合并标签组，拖到边缘可上下或左右拆分。拖动分隔条可调整区域大小。
 4. 启用 **启动时恢复工作区、标签页和分屏** 后，重开软件会恢复布局。各工作区用自己的数据库连接、本体和已发布 Action，缺少本次会话凭据的工作区会显示重新连接入口。
 
@@ -31,7 +48,7 @@ Studio 移植了 Orca 的标签组拆分树、空组收拢、标签跨组移动�
 
 ## 接入自己的业务数据
 
-首次启动会进入 **业务待办**。点击 **项目配置** 或侧栏的 **接入工作区** 开始。一个业务工作区配置一个本体对象类型和一个作用于现有对象的已发布操作。
+首次启动会进入 **业务本体图谱**。点击 **接入自己的数据** 或侧栏的 **接入工作区** 开始。业务待办使用一个默认对象类型和已发布动作，图谱可以浏览其余已映射对象，并按当前角色检查各对象可执行的动作。
 
 1. 填写读库的 JDBC URL、驱动、用户名和密码。DuckDB 和 PostgreSQL 驱动随桌面包提供。其他支持的 JDBC 读源可通过界面安装驱动。
 2. 输入操作服务 URL 和会话令牌，点击 **加载已发布的操作**。远程服务使用 HTTPS，同机开发服务可以使用回环地址上的 HTTP。现场写入由服务端已发布的 PostgreSQL 参数化 SQL 写映射和调用者权限决定。 [PostgreSQL 与工作流部署](09-configured-workflows.md)
@@ -48,7 +65,7 @@ Studio 移植了 Orca 的标签组拆分树、空组收拢、标签跨组移动�
 
 ## 高级工作台
 
-需要查看 SPARQL、Ontop 生成的 SQL 或工作区配置时，打开 **配置与调试**。使用自己的业务数据时，按部署指南配置 PostgreSQL Action 服务、调用者身份和权限。 [PostgreSQL 与工作流部署](09-configured-workflows.md)
+需要查看 SPARQL、Ontop 生成的 SQL 或工作区配置时，打开 **工具 → 源码与诊断**。使用自己的业务数据时，按部署指南配置 PostgreSQL Action 服务、调用者身份和权限。 [PostgreSQL 与工作流部署](09-configured-workflows.md)
 
 ## 可选的命令行 Web 工作台
 

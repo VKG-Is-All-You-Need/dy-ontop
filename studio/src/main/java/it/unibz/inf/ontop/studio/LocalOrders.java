@@ -25,6 +25,8 @@ final class LocalOrders implements AutoCloseable {
     private final Path bundle;
     private final Path temporary;
     private final String password = secret();
+    private final String actionToken = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes());
+    private int actionPort;
     private Process postgres;
     private Process action;
     String url;
@@ -104,6 +106,8 @@ final class LocalOrders implements AutoCloseable {
                 statement.execute(Files.readString(file));
             }
             statement.executeUpdate("INSERT INTO app.orders (tenant_id, order_id, row_version, status) VALUES ('north', 74, 1, 'APPROVED')");
+            statement.execute(StudioProcurementExample.resource("inbox.sql"));
+            statement.execute(StudioProcurementExample.resource("procurement.sql"));
             connection.commit();
         }
     }
@@ -156,23 +160,21 @@ final class LocalOrders implements AutoCloseable {
     }
 
     private void startActions() throws Exception {
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes());
-        String identity = hex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
-        Path example = bundle.resolve("action/examples/orders");
-        Path runtime = bundle.resolve("action/runtime/src/main/resources/it/unibz/inf/ontop/action");
+        StudioProcurementExample.prepare(bundle, temporary);
+        String identity = hex(MessageDigest.getInstance("SHA-256").digest(actionToken.getBytes(StandardCharsets.UTF_8)));
         Path settings = temporary.resolve("server.properties");
         Files.writeString(temporary.resolve("identities.properties"),
-                identity + "=north|studio-example|order_editor,order_approver,action_history,action_auditor\n");
+                identity + "=north|studio-example|order_editor,order_approver,supplier_reviewer,action_history,action_auditor\n");
         var properties = connection();
         properties.remove("jdbc.password");
         properties.setProperty("listen.port", "0");
         properties.setProperty("jdbc.pool-size", "3");
         properties.setProperty("data-source", "orders");
-        properties.setProperty("ontology.file", example.resolve("orders.ttl").toString());
-        properties.setProperty("obda.file", example.resolve("orders.obda").toString());
-        properties.setProperty("actions.file", runtime.resolve("order-actions.ttl").toString());
-        properties.setProperty("action-mappings.file", runtime.resolve("order-actions.yaml").toString());
-        properties.setProperty("workflows.file", example.resolve("workflows.yaml").toString());
+        properties.setProperty("ontology.file", "orders.ttl");
+        properties.setProperty("obda.file", "orders.obda");
+        properties.setProperty("actions.file", "actions.ttl");
+        properties.setProperty("action-mappings.file", "writes.yaml");
+        properties.setProperty("workflows.file", "workflows.yaml");
         properties.setProperty("identities.file", "identities.properties");
         properties.setProperty("workflow.poll-interval-ms", "100");
         try (var writer = Files.newBufferedWriter(settings)) {
@@ -190,12 +192,25 @@ final class LocalOrders implements AutoCloseable {
         while (action.isAlive() && System.nanoTime() < deadline) {
             var listening = ACTION_PORT.matcher(Files.readString(log));
             if (listening.find()) {
-                actions = new StudioActions(Integer.parseInt(listening.group(1)), token);
+                actionPort = Integer.parseInt(listening.group(1));
+                actions = new StudioActions(actionPort, actionToken);
                 return;
             }
             Thread.sleep(100);
         }
         throw new IOException("The bundled Action service did not start");
+    }
+
+    StudioProject graphProject(com.fasterxml.jackson.databind.node.ObjectNode workspace, String name) throws IOException {
+        var documents = workspace.withObjectProperty("documents");
+        documents.put("definitions", Files.readString(temporary.resolve("actions.ttl")));
+        documents.put("writes", Files.readString(temporary.resolve("writes.yaml")));
+        documents.put("workflows", Files.readString(temporary.resolve("workflows.yaml")));
+        var options = StudioRuntime.JSON.createObjectNode().put("name", name).put("ontology", "orders")
+                .put("classIri", StudioProcurementExample.ORDERS + "Order").put("objectLabel", "Purchase order")
+                .put("action", "approveOrder").put("actionLabel", "Approve order")
+                .put("endpoint", "http://127.0.0.1:" + actionPort);
+        return new StudioProject(workspace, options, actionToken).withCredentials(password, actionToken);
     }
 
     private Process pg(String executable, String log, String... args) throws IOException {

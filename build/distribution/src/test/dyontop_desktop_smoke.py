@@ -44,7 +44,7 @@ def compile_agent(folder):
     return jar
 
 
-def run(package, test_drivers, workspace=None, restart=False):
+def run(package, test_drivers, workspace=None, restart=False, scenario="sample"):
     installed = platform.system() == "Windows" and package.suffix == ".exe"
     temp_root = os.environ.get("RUNNER_TEMP", package.parent) if installed else package.parent
     with TemporaryDirectory(prefix="dyontop-desktop-", dir=temp_root) as temp:
@@ -60,7 +60,7 @@ def run(package, test_drivers, workspace=None, restart=False):
         env = {**os.environ, "JAVA_HOME": str(folder / "no-system-java"),
                "JAVA_TOOL_OPTIONS": java_options, "ONTOP_LOG_LEVEL": "WARN"}
         log = folder / "launcher.log"
-        configuration = workspace(launcher, folder) if workspace else nullcontext(([], {}, "sample"))
+        configuration = workspace(launcher, folder) if workspace else nullcontext(([], {}, scenario))
         with configuration as (arguments, additions, scenario), log.open("w") as stream:
             env.update(additions)
             try:
@@ -107,6 +107,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
     parser.add_argument("--test-drivers", action="store_true")
+    parser.add_argument("--ontology", action="store_true")
     args = parser.parse_args()
-    run(args.package.resolve(), args.test_drivers)
-    print("The native launcher passed the Swing approval, inventory and automation checks.")
+    run(args.package.resolve(), args.test_drivers, scenario="ontology" if args.ontology else "sample")
+    if args.ontology:
+        print("The native launcher verified ontology links, Action impact, and form-based modeling.")
+    else:
+        print("The native launcher passed the Swing approval, inventory and automation checks.")

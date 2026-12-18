@@ -128,7 +128,7 @@ final class StudioDesktopWindow extends JFrame {
         } else if (legacyFound && preferences.reopenWorkspace) {
             readArchives(List.of(legacy), true);
         } else if (dock.state().selected() == null) {
-            navigate(create(UUID.randomUUID()), "business");
+            navigate(create(UUID.randomUUID()), "ontology");
         }
         if (!writable) message(text.get("project.catalogueReadFailed"), true);
     }
@@ -145,7 +145,7 @@ final class StudioDesktopWindow extends JFrame {
 
     void openWorkspace(UUID id) {
         var workspace = workspaces.get(id);
-        if (workspace != null) navigate(workspace, workspace.profile() == null ? "setup" : "business");
+        if (workspace != null) navigate(workspace, workspace.profile() == null ? "setup" : "ontology");
     }
 
     void navigate(String page) {
@@ -168,7 +168,7 @@ final class StudioDesktopWindow extends JFrame {
         if (tab == null) return;
         var group = dock.state().group(dock.state().activeGroup());
         if (group.tabs.size() == 1) {
-            var companion = List.of("workbench", "business", "setup").stream()
+            var companion = List.of("design", "ontology", "business", "setup").stream()
                     .filter(view -> !dock.state().contains(new StudioDockLayout.Tab(tab.workspace, view))).findFirst();
             if (companion.isEmpty()) return;
             navigate(workspaces.get(tab.workspace), companion.get());
@@ -179,7 +179,7 @@ final class StudioDesktopWindow extends JFrame {
     JComponent view(StudioDockLayout.Tab tab) { return workspaces.get(tab.workspace).view(tab.view); }
 
     String tabTitle(StudioDockLayout.Tab tab) {
-        return workspaces.get(tab.workspace).name() + " · " + text.get("nav." + tab.view);
+        return workspaces.get(tab.workspace).name() + " · " + text.get(tab.view.equals("workbench") ? "nav.source" : "nav." + tab.view);
     }
 
     boolean canClose(StudioDockLayout.Tab tab) { return workspaces.get(tab.workspace).canCloseTab(tab.view); }
@@ -276,7 +276,7 @@ final class StudioDesktopWindow extends JFrame {
                         var session = create(UUID.randomUUID());
                         if (opened.archive != null) {
                             session.restore(opened.workspace);
-                            navigate(session, "business");
+                            navigate(session, advancedWhenLegacy ? "business" : "ontology");
                             if (!saveProject(session, opened.archive)) failed = true;
                         } else {
                             session.importDraft(opened.workspace, opened.path.getFileName().toString(), advancedWhenLegacy, opened.path);
@@ -286,7 +286,7 @@ final class StudioDesktopWindow extends JFrame {
                 } catch (Exception e) {
                     failed = true;
                 }
-                if (dock.state().selected() == null) navigate(create(UUID.randomUUID()), "business");
+                if (dock.state().selected() == null) navigate(create(UUID.randomUUID()), "ontology");
                 statusChanged(active());
                 if (failed) message(text.get("project.openFailed"), true);
             }
@@ -309,7 +309,8 @@ final class StudioDesktopWindow extends JFrame {
         var workspace = active();
         if (workspace == null) return;
         var selected = dock.state().selected();
-        if (selected != null && selected.view.equals("business")) workspace.refresh();
+        if (selected != null && selected.view.equals("ontology")) workspace.refreshOntology();
+        else if (selected != null && selected.view.equals("business")) workspace.refresh();
         else navigate(workspace, "business");
     }
 

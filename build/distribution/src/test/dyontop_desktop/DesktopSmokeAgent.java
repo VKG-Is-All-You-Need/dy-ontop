@@ -52,6 +52,7 @@ public final class DesktopSmokeAgent {
                 case "booking": verifyBooking(); break;
                 case "workspaces": verifyWorkspaces(); break;
                 case "workspaces-restart": verifyRestoredWorkspaces(); break;
+                case "ontology": verifyOntology(); break;
                 default: verify();
             }
             Files.writeString(report, "OK\n");
@@ -133,7 +134,7 @@ public final class DesktopSmokeAgent {
         click("studio.nav.orders");
         await("automated order 1001 approved", () -> row("studio.orders.table", "1001", "Approved") >= 0);
 
-        click("studio.nav.workbench");
+        openSource();
         await("configuration source editor", () -> find("studio.config.editor") != null);
         click("studio.config.query");
         await("workbench query results", () -> {
@@ -148,6 +149,8 @@ public final class DesktopSmokeAgent {
     }
 
     private static void verifyChrome() throws Exception {
+        await("initial ontology inspector finished", () -> text("studio.status").equals("Live ontology is up to date"));
+        click("studio.nav.business");
         await("desktop menus, workspace sidebar and first-run actions", () ->
                 find("studio.menu") instanceof JMenuBar && find("studio.sidebar") != null
                         && find("studio.business.start") instanceof AbstractButton);
@@ -176,6 +179,161 @@ public final class DesktopSmokeAgent {
         }
     }
 
+    private static void openSource() throws Exception {
+        await("source diagnostics command", () -> sourceItem() != null && sourceItem().isEnabled());
+        SwingUtilities.invokeLater(() -> sourceItem().doClick(0));
+    }
+
+    private static javax.swing.JMenuItem sourceItem() {
+        var menu = (JMenuBar) find("studio.menu");
+        if (menu == null) return null;
+        for (int i = 0; i < menu.getMenuCount(); i++) {
+            for (var child : menu.getMenu(i).getMenuComponents()) {
+                if ("studio.menu.nav.workbench".equals(child.getName())) return (javax.swing.JMenuItem) child;
+            }
+        }
+        return null;
+    }
+
+    private static void verifyOntology() throws Exception {
+        await("live procurement graph with labeled links", () -> text("studio.ontology.totals").equals("9 objects · 8 links in view"));
+        await("initial object review finished", () -> text("studio.status").equals("Live ontology is up to date"));
+        click("studio.ontology.model");
+        await("schema graph contains only the three object types", () -> graphCells().length == 3);
+        click("studio.ontology.live");
+        await("live graph contains only the nine current objects", () -> graphCells().length == 9);
+        selectGraphNode("Northline Supply");
+        submitGraphAction("pauseSupplier");
+        await("supplier write and linked purchase approval change", () -> {
+            Component receipt = find("studio.ontology.receipt");
+            return containsText(receipt, "Supplier status · Active → On hold")
+                    && containsText(receipt, "Warehouse safety equipment · Approve purchase order · Ready to review → Blocked")
+                    && containsText(receipt, "Receipt · ");
+        });
+        selectGraphNode("Warehouse safety equipment");
+        await("linked order shows the published blocker before submission", () -> {
+            var approve = (AbstractButton) find("studio.ontology.action.approveOrder");
+            return approve != null && !approve.isEnabled()
+                    && containsText(find("studio.ontology"), "The linked supplier is on hold");
+        });
+        selectGraphNode("Northline Supply");
+        submitGraphAction("resumeSupplier");
+        await("resumption restores the order's eligibility", () -> containsText(find("studio.ontology.receipt"),
+                "Warehouse safety equipment · Approve purchase order · Blocked → Ready to review"));
+        selectGraphNode("Warehouse safety equipment");
+        submitGraphAction("approveOrder");
+        await("order receipt shows the actual change", () -> containsText(find("studio.ontology.receipt"),
+                "Order status · Pending → Approved"));
+
+        click("studio.nav.design");
+        await("form-based design opens without the source editor", () -> find("studio.design") != null
+                && find("studio.config.editor") == null && listContains("studio.design.entities", "Supplier"));
+        click("studio.design.add");
+        await("business model naming form", () -> find("studio.design.entityName") instanceof JTextField);
+        onEdt(() -> {
+            ((JTextField) find("studio.design.entityName")).setText("Inspection checkpoint");
+            ((JTextField) find("studio.design.entityDescription")).setText("Records a warehouse inspection");
+            return null;
+        });
+        click("studio.design.entitySave");
+        await("new business object type in the draft", () -> listContains("studio.design.entities", "Inspection checkpoint"));
+        click("studio.design.preview");
+        click("studio.ontology.model");
+        await("the visually authored type appears in the OWL graph", () -> graphPoint("Inspection checkpoint") != null);
+        click("studio.nav.design");
+        click("studio.design.save");
+        await("workspace export chooser", () -> workspaceChooser() != null);
+        Path exported = Path.of(System.getProperty("dyontop.data")).getParent().resolve("Visual ontology draft.zip");
+        SwingUtilities.invokeLater(() -> {
+            var chooser = workspaceChooser();
+            chooser.setSelectedFile(exported.toFile());
+            chooser.approveSelection();
+        });
+        await("visual draft saved", () -> Files.isRegularFile(exported) && find("studio.design.save").isEnabled());
+        try (var archive = new java.util.zip.ZipFile(exported.toFile())) {
+            try (var ontology = archive.getInputStream(archive.getEntry("orders.ttl"))) {
+                if (!new String(ontology.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).contains("Inspection checkpoint")) {
+                    throw new AssertionError("The exported OWL omitted the visually authored object type");
+                }
+            }
+        }
+    }
+
+    private static javax.swing.JFileChooser workspaceChooser() {
+        for (var window : Window.getWindows()) {
+            var chooser = workspaceChooser(window);
+            if (chooser != null) return chooser;
+        }
+        return null;
+    }
+
+    private static javax.swing.JFileChooser workspaceChooser(Component component) {
+        if (!component.isShowing()) return null;
+        if (component instanceof javax.swing.JFileChooser) return (javax.swing.JFileChooser) component;
+        if (component instanceof Container) {
+            for (var child : ((Container) component).getComponents()) {
+                var chooser = workspaceChooser(child);
+                if (chooser != null) return chooser;
+            }
+        }
+        return null;
+    }
+
+    private static void submitGraphAction(String apiName) throws Exception {
+        click("studio.ontology.action." + apiName);
+        click("studio.business.action.submit");
+        click("studio.business.action.confirm");
+    }
+
+    private static boolean listContains(String name, String value) {
+        var items = (JList<?>) find(name);
+        if (items == null) return false;
+        for (int i = 0; i < items.getModel().getSize(); i++) {
+            if (items.getModel().getElementAt(i).toString().contains(value)) return true;
+        }
+        return false;
+    }
+
+    private static void selectGraphNode(String label) throws Exception {
+        await("visible ontology node " + label, () -> graphPoint(label) != null);
+        clickAt(onEdt(() -> graphPoint(label)));
+    }
+
+    private static Point graphPoint(String text) throws Exception {
+        var canvas = find("studio.ontology.canvas");
+        if (canvas == null) return null;
+        // Use real mouse input without loading Swing graph classes into the test agent's class path.
+        var graph = canvas.getClass().getMethod("getGraph").invoke(canvas);
+        var view = graph.getClass().getMethod("getView").invoke(graph);
+        for (Object cell : graphCells()) {
+            Object caption = cell.getClass().getMethod("getValue").invoke(cell);
+            if (!caption.toString().contains(text)) continue;
+            var state = view.getClass().getMethod("getState", Object.class).invoke(view, cell);
+            if (state == null) continue;
+            var rectangle = graphRectangle(state);
+            var control = find("studio.ontology.graphControl");
+            var origin = control.getLocationOnScreen();
+            return new Point(origin.x + rectangle.x + rectangle.width / 2, origin.y + rectangle.y + rectangle.height / 2);
+        }
+        return null;
+    }
+
+    private static Object[] graphCells() throws ReflectiveOperationException {
+        var canvas = find("studio.ontology.canvas");
+        if (canvas == null) return new Object[0];
+        var graph = canvas.getClass().getMethod("getGraph").invoke(canvas);
+        var parent = graph.getClass().getMethod("getDefaultParent").invoke(graph);
+        return (Object[]) graph.getClass().getMethod("getChildVertices", Object.class).invoke(graph, parent);
+    }
+
+    private static java.awt.Rectangle graphRectangle(Object state) throws ReflectiveOperationException {
+        var type = state.getClass();
+        return new java.awt.Rectangle(((Number) type.getMethod("getX").invoke(state)).intValue(),
+                ((Number) type.getMethod("getY").invoke(state)).intValue(),
+                ((Number) type.getMethod("getWidth").invoke(state)).intValue(),
+                ((Number) type.getMethod("getHeight").invoke(state)).intValue());
+    }
+
     private static void verifyBooking() throws Exception {
         String queue = "studio.business.queue";
         await("eligible booking in the configured worklist", () -> row(queue, "Panel rehearsal") >= 0);
@@ -195,6 +353,9 @@ public final class DesktopSmokeAgent {
             return null;
         });
         click("studio.setup.generate");
+        await("friendly object name in the table mapping form", () -> !text("studio.setup.import.name").isBlank()
+                && find("studio.setup.import.classIri") == null);
+        click("studio.setup.import.advanced");
         await("published class and IRI pattern prefilled from the Action", () ->
                 text("studio.setup.import.classIri").equals("https://example.org/bookings/Booking")
                         && text("studio.setup.import.template").equals("https://example.org/bookings/instance/{tenant}/{key}"));
@@ -202,6 +363,19 @@ public final class DesktopSmokeAgent {
         await("Booking class discovered in the generated ontology", () ->
                 selectedChoice("studio.setup.class", "https://example.org/bookings/Booking")
                         && !selectedChoice("studio.setup.class", "Room booking"));
+        click("studio.setup.generateGraph");
+        await("table selection for the business graph", () -> listContains("studio.setup.graph.tables", "app.rooms"));
+        onEdt(() -> {
+            var list = (JList<?>) find("studio.setup.graph.tables");
+            for (int i = 0; i < list.getModel().getSize(); i++) {
+                if (list.getModel().getElementAt(i).toString().equals("app.rooms")) list.addSelectionInterval(i, i);
+            }
+            return null;
+        });
+        click("studio.setup.graph.confirm");
+        await("declared foreign key generates an ontology relationship", () ->
+                text("studio.setup.source").contains("2 object types · 1 foreign-key relationships")
+                        && selectedChoice("studio.setup.class", "https://example.org/bookings/Booking"));
         click("studio.setup.save");
         await("configured worklist reopened", () -> find(queue) instanceof JTable && find(queue).isEnabled()
                 && row(queue, "Panel rehearsal") >= 0);
@@ -249,12 +423,16 @@ public final class DesktopSmokeAgent {
             Component detail = find("studio.business.detail");
             return containsText(detail, "CONFIRMED") && containsText(detail, "45");
         });
+        click("studio.nav.ontology");
+        await("generated graph joins both PostgreSQL tables", () -> graphPoint("Studio A") != null
+                && graphPoint("Panel rehearsal") != null && text("studio.ontology.totals").contains("2 links in view"));
+        await("generated graph Action inspection finished", () -> find("studio.ontology.connect").isEnabled());
     }
 
     private static final String REHEARSALS = "Rehearsal scheduling";
     private static final String EQUIPMENT = "Equipment desk";
     private static final String QUEUE = "Work queue";
-    private static final String CONFIGURATION = "Configuration";
+    private static final String CONFIGURATION = "Source and diagnostics";
 
     private static void verifyWorkspaces() throws Exception {
         await("two workspace tabs in the same group", () -> group(REHEARSALS, QUEUE) != null
@@ -265,7 +443,7 @@ public final class DesktopSmokeAgent {
         await("side-by-side workspaces from different JDBC databases", () -> group(REHEARSALS, QUEUE) != group(EQUIPMENT, QUEUE)
                 && row(table(REHEARSALS), "Panel rehearsal") >= 0 && row(table(EQUIPMENT), "Camera kit") >= 0);
         selectTab(REHEARSALS, QUEUE);
-        click("studio.nav.workbench");
+        openSource();
         await("same-workspace configuration tab", () -> group(REHEARSALS, CONFIGURATION) != null
                 && group(REHEARSALS, CONFIGURATION) == group(REHEARSALS, QUEUE));
         drag(REHEARSALS, CONFIGURATION, REHEARSALS, QUEUE, "before-tab");

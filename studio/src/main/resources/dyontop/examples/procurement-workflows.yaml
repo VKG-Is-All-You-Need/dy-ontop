@@ -1,0 +1,17 @@
+actionTypes:
+  pauseSupplier:
+    actionIri: https://example.org/orders/pauseSupplier
+    actionVersion: '1.0.0'
+    objectType: Supplier
+    targetParameter: supplier
+    targetIriTemplate: https://example.org/orders/supplier/{tenant}/{key}
+    parameterDefaults:
+      note: Supplier documents need review
+  resumeSupplier:
+    actionIri: https://example.org/orders/resumeSupplier
+    actionVersion: '1.0.0'
+    objectType: Supplier
+    targetParameter: supplier
+    targetIriTemplate: https://example.org/orders/supplier/{tenant}/{key}
+    parameterDefaults:
+      note: Supplier documents verified

@@ -1,0 +1,40 @@
+@prefix dy: <https://example.org/dy-ontop/action#> .
+@prefix ex: <https://example.org/orders/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:pauseSupplierV1 a dy:Action ;
+  dy:actionIri ex:pauseSupplier ; dy:version "1.0.0" ;
+  dy:target ex:existingSupplier ; dy:policy ex:supplierReviewer ;
+  dy:parameter ex:supplierIdResult, ex:orderVersionResult, ex:note ;
+  dy:preconditions ( ex:supplierActive ) .
+
+ex:resumeSupplierV1 a dy:Action ;
+  dy:actionIri ex:resumeSupplier ; dy:version "1.0.0" ;
+  dy:target ex:existingSupplier ; dy:policy ex:supplierReviewer ;
+  dy:parameter ex:supplierIdResult, ex:orderVersionResult, ex:note ;
+  dy:preconditions ( ex:supplierPaused ) .
+
+ex:existingSupplier dy:class ex:Supplier ; dy:mode dy:Existing ;
+  dy:tenantPredicate ex:tenant ; dy:keyPredicate ex:supplierId ; dy:keyParameter "supplierId" ;
+  dy:versionPredicate ex:rowVersion ; dy:versionParameter "rowVersion" .
+
+ex:supplierIdResult dy:name "supplierId" ; dy:source dy:Derived ; dy:datatype xsd:integer ; dy:required true .
+
+ex:supplierActive dy:name "supplierActive" ; dy:uses "target", "tenant" ; dy:ask """
+PREFIX ex: <https://example.org/orders/>
+ASK { ?target a ex:Supplier ; ex:tenant ?tenant ; ex:reviewStatus "ACTIVE" . }
+""" .
+
+ex:supplierPaused dy:name "supplierPaused" ; dy:uses "target", "tenant" ; dy:ask """
+PREFIX ex: <https://example.org/orders/>
+ASK { ?target a ex:Supplier ; ex:tenant ?tenant ; ex:reviewStatus "ON_HOLD" . }
+""" .
+
+ex:linkedSupplierAvailable dy:name "supplierAvailable" ; dy:uses "target", "tenant" ; dy:ask """
+PREFIX ex: <https://example.org/orders/>
+ASK {
+  ?target a ex:Order ; ex:tenant ?tenant .
+  OPTIONAL { ?target ex:suppliedBy ?pausedSupplier . ?pausedSupplier ex:reviewStatus "ON_HOLD" . }
+  FILTER(!BOUND(?pausedSupplier))
+}
+""" .

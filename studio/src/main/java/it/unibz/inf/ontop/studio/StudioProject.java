@@ -48,6 +48,17 @@ final class StudioProject {
     String endpoint() { return settings.path("endpoint").asText(); }
     String titleProperty() { return settings.path("titleProperty").asText(); }
 
+    StudioProject forObjectAction(String classIri, String objectLabel, String action, String actionLabel) {
+        return new StudioProject(workspace, settings.deepCopy().put("classIri", classIri).put("objectLabel", objectLabel)
+                .put("action", action).put("actionLabel", actionLabel), token);
+    }
+
+    StudioProject withOntology(String document) {
+        var draft = workspace();
+        draft.withObjectProperty("documents").put("ontology", document);
+        return new StudioProject(draft, settings, token);
+    }
+
     boolean needsJdbcPassword() {
         return settings.path("jdbcPasswordRequired").asBoolean()
                 && jdbc(workspace.path("documents").path("jdbc").asText()).getProperty("jdbc.password", "").isEmpty();

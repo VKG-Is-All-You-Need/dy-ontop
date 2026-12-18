@@ -51,6 +51,7 @@ final class StudioRuntime implements AutoCloseable {
     int actionPort() { return actionPort; }
     boolean hasConfiguredToken() { return actions.hasConfiguredToken(); }
     boolean hasLocalOrders() { return examples.hasLocalOrders(); }
+    StudioProject graphExample(String name, StudioRun trace) throws Exception { return examples.graphProject(name, trace); }
     Path applicationData() { return applicationData; }
 
     ClassLoader prepareDriver(Properties settings) throws Exception { return drivers.prepare(settings); }

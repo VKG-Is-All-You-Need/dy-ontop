@@ -2,6 +2,8 @@ package it.unibz.inf.ontop.studio;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
+import org.eclipse.rdf4j.rio.helpers.NTriplesUtil;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -57,75 +59,175 @@ final class StudioTableImport {
 
     static ObjectNode mapping(StudioRuntime runtime, Properties jdbc, JsonNode table, String requestedClass,
                               String requestedTemplate) throws Exception {
+        try (var connection = connect(runtime, jdbc)) {
+            var tableMap = readTable(connection.getMetaData(), table, requestedClass, requestedTemplate);
+            String mapping = "[PrefixDeclaration]\n\n[MappingDeclaration] @collection [[\n"
+                    + mappingRule("StudioTable", tableMap.path("target").asText(), tableMap.path("source").asText()) + "]]\n";
+            return JSON.createObjectNode().put("ok", true).put("classIri", tableMap.path("classIri").asText())
+                    .put("ontology", tableMap.path("ontology").asText()).put("mapping", mapping);
+        }
+    }
+
+    private static ObjectNode readTable(DatabaseMetaData metadata, JsonNode table, String requestedClass,
+                                        String requestedTemplate) throws SQLException {
         String catalog = table.path("catalog").asText(null);
         String schema = table.path("schema").asText(null);
         String name = table.path("name").asText();
         String namespace = BASE + encode(table.path("display").asText());
         String classIri = requestedClass.isBlank() ? namespace : requestedClass;
         validateIri(classIri);
+        var primaryKey = new TreeMap<Integer, String>();
+        try (var rows = metadata.getPrimaryKeys(catalog, schema, name)) {
+            while (rows.next()) primaryKey.put(rows.getInt("KEY_SEQ"), rows.getString("COLUMN_NAME"));
+        }
+        if (primaryKey.isEmpty()) throw new IllegalArgumentException("Choose a table with a declared primary key.");
+        Map<String, String> columns = new LinkedHashMap<>();
+        Set<String> textColumns = new HashSet<>();
+        try (var rows = metadata.getColumns(catalog, escaped(metadata, schema), escaped(metadata, name), "%")) {
+            while (rows.next()) {
+                if (!name.equals(rows.getString("TABLE_NAME"))) continue;
+                String column = rows.getString("COLUMN_NAME");
+                columns.put(column, "studio_c" + columns.size());
+                if (TEXT_TYPES.contains(rows.getInt("DATA_TYPE"))) textColumns.add(column);
+            }
+        }
+        if (!columns.keySet().containsAll(primaryKey.values())) {
+            throw new IllegalArgumentException("The driver did not return metadata for every primary-key column.");
+        }
+        String template = requestedTemplate;
+        if (template.isBlank()) {
+            // The default uses generated column aliases so arbitrary identifier characters are safe.
+            var slots = new ArrayList<String>();
+            for (String key : primaryKey.values()) slots.add("{" + columns.get(key) + "}");
+            template = namespace + "/row/" + String.join("/", slots);
+        } else {
+            template = mapTemplate(template, columns, new HashSet<>(primaryKey.values()));
+        }
+        validateIri(SLOT.matcher(template).replaceAll("identifier"));
+        var target = new StringBuilder("<").append(template).append("> a <").append(classIri).append('>');
+        for (String candidate : TITLE_COLUMNS) {
+            String labelColumn = uniqueColumn(textColumns, candidate);
+            if (labelColumn == null) continue;
+            target.append(" ; <http://www.w3.org/2000/01/rdf-schema#label> {").append(columns.get(labelColumn)).append('}');
+            break;
+        }
+        var ontology = new StringBuilder("@prefix owl: <http://www.w3.org/2002/07/owl#> .\n")
+                .append('<').append(classIri).append("> a owl:Class .\n");
+        var projections = new ArrayList<String>();
+        for (Map.Entry<String, String> column : columns.entrySet()) {
+            String property = namespace + "/property/" + encode(column.getKey());
+            ontology.append('<').append(property).append("> a owl:DatatypeProperty .\n");
+            target.append(" ; <").append(property).append("> {").append(column.getValue()).append('}');
+            projections.add(identifier(metadata, column.getKey()) + " AS " + identifier(metadata, column.getValue()));
+        }
+        var qualified = new ArrayList<String>();
+        if (schema != null && !schema.isBlank() && metadata.supportsSchemasInDataManipulation()) {
+            qualified.add(identifier(metadata, schema));
+        }
+        qualified.add(identifier(metadata, name));
+        String relation = String.join(".", qualified);
+        if (catalog != null && !catalog.isBlank() && metadata.supportsCatalogsInDataManipulation()) {
+            String delimiter = metadata.getCatalogSeparator();
+            String quotedCatalog = identifier(metadata, catalog);
+            relation = metadata.isCatalogAtStart() ? quotedCatalog + delimiter + relation
+                    : relation + delimiter + quotedCatalog;
+        }
+        var result = JSON.createObjectNode().put("classIri", classIri).put("ontology", ontology.toString())
+                .put("namespace", namespace).put("template", template).put("relation", relation)
+                .put("target", target.append(" .").toString())
+                .put("source", "SELECT " + String.join(", ", projections) + " FROM " + relation);
+        var keys = result.putObject("keys");
+        primaryKey.values().forEach(key -> keys.put(key, columns.get(key)));
+        return result;
+    }
+
+    static ObjectNode graphMapping(StudioRuntime runtime, Properties jdbc, List<JsonNode> tables, JsonNode primary,
+                                   String actionClass, String actionTemplate) throws Exception {
+        if (tables.size() < 2 || tables.size() > 8 || !tables.contains(primary)) {
+            throw new IllegalArgumentException("Select two to eight tables, including the primary business table");
+        }
+        var objects = new LinkedHashMap<List<String>, ObjectNode>();
+        var ontology = new StringBuilder("@prefix owl: <http://www.w3.org/2002/07/owl#> .\n")
+                .append("@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n");
+        var mapping = new StringBuilder("[PrefixDeclaration]\n\n[MappingDeclaration] @collection [[\n");
+        int links = 0;
         try (var connection = connect(runtime, jdbc)) {
             var metadata = connection.getMetaData();
-            var primaryKey = new TreeMap<Integer, String>();
-            try (var rows = metadata.getPrimaryKeys(catalog, schema, name)) {
-                while (rows.next()) primaryKey.put(rows.getInt("KEY_SEQ"), rows.getString("COLUMN_NAME"));
+            for (var table : tables) {
+                var primaryTable = primary.equals(table);
+                var object = readTable(metadata, table, primaryTable ? actionClass : "", primaryTable ? actionTemplate : "");
+                var id = tableId(table.path("catalog").asText(null), table.path("schema").asText(null), table.path("name").asText());
+                objects.put(id, object);
+                ontology.append(object.path("ontology").asText()).append('<').append(object.path("classIri").asText())
+                        .append("> rdfs:label ").append(literal(StudioObjectReader.humanize(id.get(2)))).append(" .\n");
+                mapping.append(mappingRule("StudioTable" + objects.size(), object.path("target").asText(), object.path("source").asText()));
             }
-            if (primaryKey.isEmpty()) throw new IllegalArgumentException("Choose a table with a declared primary key.");
-            Map<String, String> columns = new LinkedHashMap<>();
-            Set<String> textColumns = new HashSet<>();
-            try (var rows = metadata.getColumns(catalog, escaped(metadata, schema), escaped(metadata, name), "%")) {
-                while (rows.next()) {
-                    if (!name.equals(rows.getString("TABLE_NAME"))) continue;
-                    String column = rows.getString("COLUMN_NAME");
-                    columns.put(column, "studio_c" + columns.size());
-                    if (TEXT_TYPES.contains(rows.getInt("DATA_TYPE"))) textColumns.add(column);
+            for (var entry : objects.entrySet()) {
+                var id = entry.getKey();
+                var source = entry.getValue();
+                var joins = new LinkedHashMap<List<String>, Map<String, String>>();
+                try (var rows = metadata.getImportedKeys(id.get(0).isEmpty() ? null : id.get(0),
+                        id.get(1).isEmpty() ? null : id.get(1), id.get(2))) {
+                    while (rows.next()) {
+                        String name = rows.getString("FK_NAME");
+                        if (name == null) continue;
+                        var destination = tableId(rows.getString("PKTABLE_CAT"), rows.getString("PKTABLE_SCHEM"), rows.getString("PKTABLE_NAME"));
+                        if (!objects.containsKey(destination)) continue;
+                        var key = List.of(destination.get(0), destination.get(1), destination.get(2), name);
+                        joins.computeIfAbsent(key, ignored -> new LinkedHashMap<>())
+                                .put(rows.getString("PKCOLUMN_NAME"), rows.getString("FKCOLUMN_NAME"));
+                    }
+                }
+                for (var foreignKey : joins.entrySet()) {
+                    var key = foreignKey.getKey();
+                    var target = objects.get(key.subList(0, 3));
+                    var keys = new HashSet<String>();
+                    target.path("keys").fieldNames().forEachRemaining(keys::add);
+                    if (!keys.equals(foreignKey.getValue().keySet())) continue;
+                    var projections = new ArrayList<String>();
+                    String from = projectIdentity(metadata, source, "src", projections);
+                    String to = projectIdentity(metadata, target, "dst", projections);
+                    var clauses = new ArrayList<String>();
+                    for (var columns : foreignKey.getValue().entrySet()) {
+                        clauses.add("src." + identifier(metadata, columns.getValue()) + " = dst." + identifier(metadata, columns.getKey()));
+                    }
+                    String predicate = source.path("namespace").asText() + "/link/" + encode(key.get(3));
+                    ontology.append('<').append(predicate).append("> a owl:ObjectProperty ; rdfs:domain <")
+                            .append(source.path("classIri").asText()).append("> ; rdfs:range <")
+                            .append(target.path("classIri").asText()).append("> ; rdfs:label ")
+                            .append(literal(StudioObjectReader.humanize(key.get(3)))).append(" .\n");
+                    String select = "SELECT " + String.join(", ", projections) + " FROM " + source.path("relation").asText()
+                            + " src JOIN " + target.path("relation").asText() + " dst ON " + String.join(" AND ", clauses);
+                    mapping.append(mappingRule("StudioLink" + ++links, "<" + from + "> <" + predicate + "> <" + to + "> .", select));
                 }
             }
-            if (!columns.keySet().containsAll(primaryKey.values())) {
-                throw new IllegalArgumentException("The driver did not return metadata for every primary-key column.");
-            }
-            String template = requestedTemplate;
-            if (template.isBlank()) {
-                // The default uses generated column aliases so arbitrary identifier characters are safe.
-                var slots = new ArrayList<String>();
-                for (String key : primaryKey.values()) slots.add("{" + columns.get(key) + "}");
-                template = namespace + "/row/" + String.join("/", slots);
-            } else {
-                template = mapTemplate(template, columns, new HashSet<>(primaryKey.values()));
-            }
-            validateIri(SLOT.matcher(template).replaceAll("identifier"));
-            var prefixes = new StringBuilder("[PrefixDeclaration]\n\n[MappingDeclaration] @collection [[\nmappingId\tStudioTable\n");
-            var target = new StringBuilder("target\t<").append(template).append("> a <").append(classIri).append('>');
-            for (String candidate : TITLE_COLUMNS) {
-                String labelColumn = uniqueColumn(textColumns, candidate);
-                if (labelColumn == null) continue;
-                target.append(" ; <http://www.w3.org/2000/01/rdf-schema#label> {").append(columns.get(labelColumn)).append('}');
-                break;
-            }
-            var ontology = new StringBuilder("@prefix owl: <http://www.w3.org/2002/07/owl#> .\n")
-                    .append('<').append(classIri).append("> a owl:Class .\n");
-            var projections = new ArrayList<String>();
-            for (Map.Entry<String, String> column : columns.entrySet()) {
-                String property = namespace + "/property/" + encode(column.getKey());
-                ontology.append('<').append(property).append("> a owl:DatatypeProperty .\n");
-                target.append(" ; <").append(property).append("> {").append(column.getValue()).append('}');
-                projections.add(identifier(metadata, column.getKey()) + " AS " + identifier(metadata, column.getValue()));
-            }
-            var qualified = new ArrayList<String>();
-            if (schema != null && !schema.isBlank() && metadata.supportsSchemasInDataManipulation()) {
-                qualified.add(identifier(metadata, schema));
-            }
-            qualified.add(identifier(metadata, name));
-            String relation = String.join(".", qualified);
-            if (catalog != null && !catalog.isBlank() && metadata.supportsCatalogsInDataManipulation()) {
-                String delimiter = metadata.getCatalogSeparator();
-                String quotedCatalog = identifier(metadata, catalog);
-                relation = metadata.isCatalogAtStart() ? quotedCatalog + delimiter + relation
-                        : relation + delimiter + quotedCatalog;
-            }
-            String mapping = prefixes.append(target).append(" .\nsource\tSELECT ")
-                    .append(String.join(", ", projections)).append(" FROM ").append(relation).append("\n]]\n").toString();
-            return JSON.createObjectNode().put("ok", true).put("ontology", ontology.toString()).put("mapping", mapping);
         }
+        var root = objects.get(tableId(primary.path("catalog").asText(null), primary.path("schema").asText(null), primary.path("name").asText()));
+        return JSON.createObjectNode().put("ok", true).put("classIri", root.path("classIri").asText())
+                .put("links", links).put("ontology", ontology.toString()).put("mapping", mapping.append("]]\n").toString());
+    }
+
+    private static List<String> tableId(String catalog, String schema, String name) {
+        return List.of(catalog == null ? "" : catalog, schema == null ? "" : schema, name);
+    }
+
+    private static String projectIdentity(DatabaseMetaData metadata, ObjectNode table, String alias, List<String> projections)
+            throws SQLException {
+        var keys = table.path("keys").fields();
+        while (keys.hasNext()) {
+            var key = keys.next();
+            projections.add(alias + "." + identifier(metadata, key.getKey()) + " AS "
+                    + identifier(metadata, alias + "_" + key.getValue().asText()));
+        }
+        return SLOT.matcher(table.path("template").asText()).replaceAll("{" + alias + "_$1}");
+    }
+
+    private static String literal(String value) {
+        return NTriplesUtil.toNTriplesString(SimpleValueFactory.getInstance().createLiteral(value));
+    }
+
+    private static String mappingRule(String id, String target, String select) {
+        return "mappingId\t" + id + "\ntarget\t" + target + "\nsource\t" + select + "\n\n";
     }
 
     private static String mapTemplate(String template, Map<String, String> columns, Set<String> primaryKey) {

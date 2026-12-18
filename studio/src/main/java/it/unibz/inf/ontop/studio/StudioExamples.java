@@ -12,7 +12,6 @@ final class StudioExamples implements AutoCloseable {
     private final Path bundle;
     private final Path applicationData;
     private LocalOrders orders;
-    private boolean inboxPrepared;
 
     StudioExamples(Path bundle, Path applicationData) {
         this.bundle = bundle;
@@ -33,33 +32,16 @@ final class StudioExamples implements AutoCloseable {
         var documents = (ObjectNode) workspace.get("documents");
         documents.put("jdbc", "jdbc.url=" + orders.url + "\njdbc.driver=org.postgresql.Driver\njdbc.user=postgres\n");
         if (inbox) {
-            prepareInbox(trace);
-            String mapping = documents.path("mapping").asText().stripTrailing();
-            if (!mapping.endsWith("]]")) throw new IOException("The bundled order mapping is incomplete");
-            documents.put("mapping", mapping.substring(0, mapping.length() - 2) + "\n" + resource("inbox.mapping") + "]]\n");
-            documents.put("ontology", documents.path("ontology").asText() + "\n" + resource("inbox.ttl"));
+            documents.put("mapping", StudioProcurementExample.mapping(documents.path("mapping").asText()));
+            documents.put("ontology", StudioProcurementExample.ontology(documents.path("ontology").asText()));
             documents.put("query", resource("inbox.rq"));
         }
         return workspace.put("localExample", true);
     }
 
-    private void prepareInbox(StudioRun trace) throws Exception {
-        if (inboxPrepared) return;
-        trace.step("businessData", "Load sample purchasing orders", () -> {
-            try (var connection = orders.openConnection();
-                 var statement = connection.createStatement()) {
-                connection.setAutoCommit(false);
-                try {
-                    statement.execute(resource("inbox.sql"));
-                    connection.commit();
-                } catch (Exception e) {
-                    connection.rollback();
-                    throw e;
-                }
-            }
-            inboxPrepared = true;
-            return null;
-        });
+    synchronized StudioProject graphProject(String name, StudioRun trace) throws Exception {
+        var workspace = open("inbox", trace);
+        return orders.graphProject(workspace, name);
     }
 
     synchronized StudioActions actions() throws IOException {
@@ -94,7 +76,6 @@ final class StudioExamples implements AutoCloseable {
         if (orders != null) {
             orders.close();
             orders = null;
-            inboxPrepared = false;
         }
     }
 }

@@ -61,6 +61,10 @@ final class StudioBusinessClient {
         return objects.detail(project.workspace(), project.classIri(), project.titleProperty(), iri, trace);
     }
 
+    JsonNode suggestions(StudioProject project, String iri, StudioRun trace) throws Exception {
+        return suggestions(project, iri, runtime.actionClient(project.endpoint(), project.token()), trace);
+    }
+
     ObjectNode action(StudioProject project, ObjectNode request, StudioRun trace) throws Exception {
         var input = request.deepCopy().put("ontology", project.ontology()).put("action", project.action());
         input.remove("token");
@@ -85,14 +89,8 @@ final class StudioBusinessClient {
     private static void describe(ObjectNode row, StudioProject project, StudioActions service, StudioRun trace)
             throws Exception {
         String iri = row.path("iri").asText();
-        var result = service.run(JSON.createObjectNode().put("suggestTarget", iri), trace);
-        var reply = result.path("response");
-        if (!result.path("ok").asBoolean() || !project.ontology().equals(reply.path("ontology").asText())
-                || !iri.equals(reply.path("targetIri").asText()) || !reply.path("suggestions").isArray()) {
-            throw new IOException("Could not check the selected Action");
-        }
         row.put("availability", "BLOCKED");
-        for (JsonNode suggestion : reply.path("suggestions")) {
+        for (JsonNode suggestion : suggestions(project, iri, service, trace)) {
             if (!matches(project, suggestion.path("actionType"))) continue;
             String status = suggestion.path("status").asText();
             if (!STATUSES.contains(status)) throw new IOException("Unsupported Action availability");
@@ -100,6 +98,17 @@ final class StudioBusinessClient {
             row.set("suggestion", suggestion);
             return;
         }
+    }
+
+    private static JsonNode suggestions(StudioProject project, String iri, StudioActions service, StudioRun trace)
+            throws Exception {
+        var result = service.run(JSON.createObjectNode().put("suggestTarget", iri), trace);
+        var reply = result.path("response");
+        if (!result.path("ok").asBoolean() || !project.ontology().equals(reply.path("ontology").asText())
+                || !iri.equals(reply.path("targetIri").asText()) || !reply.path("suggestions").isArray()) {
+            throw new IOException("Could not check Actions for this object");
+        }
+        return reply.path("suggestions");
     }
 
     private static boolean matches(StudioProject project, JsonNode type) {

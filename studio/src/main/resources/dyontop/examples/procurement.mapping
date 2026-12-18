@@ -1,0 +1,19 @@
+mappingId OrderDisplayName
+target ex:instance/{tenant_id}/{order_id} rdfs:label {subject}^^xsd:string .
+source SELECT tenant_id, order_id, subject FROM app.order_details
+
+mappingId OrderDecisionNote
+target ex:instance/{tenant_id}/{order_id} ex:decisionNote {decision_note}^^xsd:string .
+source SELECT tenant_id, order_id, decision_note FROM app.orders
+
+mappingId SupplierObject
+target ex:supplier/{tenant_id}/{supplier_id} a ex:Supplier ; rdfs:label {name}^^xsd:string ; ex:supplierId {supplier_id}^^xsd:integer ; ex:tenant {tenant_id}^^xsd:string ; ex:rowVersion {row_version}^^xsd:integer ; ex:reviewStatus {review_status}^^xsd:string ; ex:reviewNote {review_note}^^xsd:string .
+source SELECT tenant_id, supplier_id, name, row_version, review_status, review_note FROM app.suppliers
+
+mappingId WarehouseObject
+target ex:warehouse/{tenant_id}/{warehouse_id} a ex:Warehouse ; rdfs:label {name}^^xsd:string .
+source SELECT tenant_id, warehouse_id, name FROM app.warehouses
+
+mappingId ProcurementLinks
+target ex:instance/{tenant_id}/{order_id} ex:suppliedBy ex:supplier/{tenant_id}/{supplier_id} ; ex:deliversTo ex:warehouse/{tenant_id}/{warehouse_id} .
+source SELECT tenant_id, order_id, supplier_id, warehouse_id FROM app.procurement_routes

@@ -190,6 +190,12 @@ final class StudioWorkbench extends JPanel {
 
     ObjectNode snapshot() { return workspace.deepCopy(); }
 
+    void editOntology(String content) {
+        workspace.withObjectProperty("documents").put("ontology", content);
+        if (active.equals("ontology")) showDocument();
+        updateControls();
+    }
+
     void adoptProject(ObjectNode workspace) {
         if (this.workspace.equals(baseline)) setWorkspace(workspace, null);
     }
