@@ -30,10 +30,20 @@ public final class StudioMain {
         Path bundle = Path.of(System.getProperty("dyontop.home", "."));
         var workspace = workspaceFile == null ? StudioWorkspace.sample(bundle) : StudioWorkspace.openArchive(workspaceFile);
         var server = new StudioServer(port, actionPort, workspace.put("startupWorkspace", workspaceFile != null),
-                System.getenv("DYONTOP_STUDIO_ACTION_TOKEN"));
+                System.getenv("DYONTOP_STUDIO_ACTION_TOKEN"), bundle, dataDirectory());
         Runtime.getRuntime().addShutdownHook(new Thread(server::close));
         server.start();
         System.out.printf("Dy-Ontop Studio http://127.0.0.1:%d/%n", server.port());
+    }
+
+    static Path dataDirectory() {
+        String configured = System.getProperty("dyontop.data");
+        if (configured != null && !configured.isBlank()) return Path.of(configured);
+        Path home = Path.of(System.getProperty("user.home"));
+        String os = System.getProperty("os.name");
+        if (os.startsWith("Windows")) return Path.of(System.getenv().getOrDefault("LOCALAPPDATA", home.toString()), "Dy-Ontop");
+        if (os.startsWith("Mac")) return home.resolve("Library/Application Support/Dy-Ontop");
+        return Path.of(System.getenv().getOrDefault("XDG_DATA_HOME", home.resolve(".local/share").toString()), "dy-ontop");
     }
 
     private static int port(String value, int min) {

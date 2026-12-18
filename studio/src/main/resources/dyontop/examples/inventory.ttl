@@ -1,0 +1,11 @@
+@prefix ex: <https://example.org/inventory/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/inventory> a owl:Ontology .
+ex:StockItem a owl:Class .
+ex:product a owl:DatatypeProperty ; rdfs:domain ex:StockItem ; rdfs:range xsd:string .
+ex:warehouse a owl:DatatypeProperty ; rdfs:domain ex:StockItem ; rdfs:range xsd:string .
+ex:units a owl:DatatypeProperty ; rdfs:domain ex:StockItem ; rdfs:range xsd:integer .
+ex:reorderAt a owl:DatatypeProperty ; rdfs:domain ex:StockItem ; rdfs:range xsd:integer .

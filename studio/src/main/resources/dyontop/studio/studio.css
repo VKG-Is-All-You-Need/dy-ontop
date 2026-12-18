@@ -73,6 +73,11 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
 .scope-dot { background: var(--violet); box-shadow: 0 0 9px #ab88ff72; }
 h1 { margin-top: 3px; font-size: clamp(1.9rem, 3.4vw, 3rem); font-weight: 745; line-height: 1.14; letter-spacing: -.065em; }
 .workspace-hero p { color: var(--muted); margin-top: 6px; font-size: .91rem; }
+.button.example-trigger { margin-top: 13px; color: #140c28; background: #b29bee; border-color: #c9b7ff; }
+.button.example-trigger:hover:not(:disabled) { background: #d7cbff; }
+.example-guide { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -2px 0 13px;
+  padding: 8px 12px; border: 1px solid #39565a; border-radius: 8px; background: #15262f; color: #c7eadf; font-size: .82rem; }
+.example-guide .button { white-space: normal; }
 .model-flow { flex: 0 1 408px; display: grid; grid-template-columns: repeat(3, minmax(80px, 1fr)); gap: 14px; position: relative; }
 .model-flow::before { content: ''; position: absolute; inset: -32px -24px; pointer-events: none; background-image: radial-gradient(#655695 1px, transparent 1px); background-size: 12px 12px; opacity: .33; mask-image: radial-gradient(ellipse, #000, transparent 73%); }
 .flow-node { display: grid; place-items: start; gap: 2px; z-index: 1; position: relative; border: 1px solid #56457c; border-radius: 9px; padding: 9px 11px; text-align: left; background: #191b33; min-width: 0; }
@@ -246,6 +251,28 @@ dialog p { color: var(--muted); margin: 8px 0 15px; font-size: .87rem; }
 .dialog-head, .dialog-buttons { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dialog-head h2 { font-size: 1.05rem; }
 .dialog-buttons { justify-content: flex-end; }
+.gallery-dialog { width: min(660px, calc(100% - 30px)); }
+.example-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 13px; }
+.example-card { display: grid; align-content: start; gap: 8px; padding: 13px 12px; min-height: 100px; text-align: left;
+  border: 1px solid #504971; border-radius: 8px; background: linear-gradient(135deg, #27223d, #151c2d 90%); }
+.example-card:hover:not(:disabled) { border-color: var(--violet); }
+.example-card strong { color: #f0ebff; font-size: .93rem; }
+.example-card span { color: var(--muted); font-size: .81rem; overflow-wrap: anywhere; }
+.driver-list { display: grid; gap: 5px; margin-top: 10px; }
+.driver-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 9px;
+  padding: 7px 9px; background: var(--editor); border: 1px solid var(--line); border-radius: 7px; }
+.driver-row strong { overflow-wrap: anywhere; font-size: .85rem; }
+.driver-row small { color: var(--muted); }
+.database-form { padding: 11px; border: 1px solid var(--line); border-radius: 7px; }
+.database-form p { margin: 0; font-size: .79rem; }
+.database-identity { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.database-wide { grid-column: 1 / -1; }
+.database-form summary { cursor: pointer; margin-bottom: 5px; }
+.database-form button { justify-self: start; }
+#driver-note { margin-bottom: 0; color: var(--mint); }
+#driver-note[data-error='true'] { color: var(--pink); }
+.automation-result { display: grid; gap: 6px; margin-block: 5px 10px; font: .8rem/1.5 var(--mono); overflow-wrap: anywhere; }
+.automation-result strong { color: var(--mint); }
 #write-dialog .dialog-buttons { margin-top: 12px; }
 .history-item { display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; gap: 10px; margin-top: 6px; padding: 7px; color: var(--ink); background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
 .history-item:hover { border-color: var(--violet); }
@@ -285,5 +312,6 @@ dialog p { color: var(--muted); margin: 8px 0 15px; font-size: .87rem; }
   .editor-scroll { height: 269px; grid-template-columns: 35px minmax(0, 1fr); }
   .run-panes { grid-template-columns: minmax(0, 1fr); }
   .trace-pane { border-right: 0; border-bottom: 1px solid var(--soft-line); }
+  .example-tiles { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }

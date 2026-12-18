@@ -94,10 +94,87 @@ jobs:
           path: build/distribution/target/dyontop-*.zip
           compression-level: 0
           if-no-files-found: error
+          retention-days: 7
+
+  desktop:
+    needs: cli-demo
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            runner: windows-2022
+            package: zip
+            options: '--installer'
+          - target: macos-arm64
+            runner: macos-15
+            package: zip
+            options: ''
+          - target: macos-x64
+            runner: macos-15-intel
+            package: zip
+            options: ''
+          - target: linux-x64
+            runner: ubuntu-22.04
+            package: tar.gz
+            options: ''
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dyontop-cli
+          path: cli
+      - name: Locate WiX tools for the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Get-Command candle.exe -ErrorAction SilentlyContinue) { exit 0 }
+          $wix = Get-ChildItem "C:\Program Files (x86)" -Directory -Filter "WiX Toolset v3*" | Select-Object -First 1
+          if (!$wix) { throw "WiX 3 is required to build the Windows installer." }
+          Join-Path $wix.FullName bin | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Build the native launcher, Java runtime and built-in database
+        shell: bash
+        run: python build/distribution/src/desktop/package.py cli/dyontop-*.zip --output out ${{ matrix.options }}
+      - name: Open the native launcher and run the database examples
+        shell: bash
+        run: python build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-${{ matrix.target }}.${{ matrix.package }} ${{ runner.os == 'Linux' && '--test-drivers' || '' }}
+      - name: Verify Windows installation and removal
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem out -Filter '*.msi').FullName
+          $products = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          $install = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i `"$installer`" /qn /norestart"
+          if ($install.ExitCode -ne 0) { throw "MSI installation failed with exit code $($install.ExitCode)." }
+          try {
+            $entries = Get-ItemProperty $products -ErrorAction SilentlyContinue | Where-Object DisplayName -EQ 'Dy-Ontop Studio'
+            if (!$entries) { throw "Dy-Ontop Studio was not registered for this user." }
+          } finally {
+            $remove = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/x `"$installer`" /qn /norestart"
+            if ($remove.ExitCode -ne 0) { throw "MSI removal failed with exit code $($remove.ExitCode)." }
+          }
+          if (Get-ItemProperty $products -ErrorAction SilentlyContinue | Where-Object DisplayName -EQ 'Dy-Ontop Studio') {
+            throw "Dy-Ontop Studio is still registered after removal."
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          path: out/dyontop-studio-*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
 
   publish-studio:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [action-tests, cli-demo]
+    needs: [action-tests, cli-demo, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -105,7 +182,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: dyontop-cli
+          path: release/cli
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
           path: release
+          merge-multiple: true
       - name: Publish the tested Studio preview
         working-directory: release
         env:
@@ -117,15 +199,22 @@ jobs:
             echo 'Expected a Studio preview tag.' >&2
             exit 1
           fi
-          packages=(dyontop-*.zip)
+          packages=(cli/dyontop-*.zip)
           if [[ ${#packages[@]} != 1 || ! -f "${packages[0]}" ]]; then
             echo 'Expected exactly one CLI ZIP in the tested artifact.' >&2
             exit 1
           fi
-          archive="$tag.zip"
-          checksum="$archive.sha256"
+          archive="$tag-cli.zip"
           mv -- "${packages[0]}" "$archive"
-          sha256sum "$archive" > "$checksum"
+          assets=("$archive")
+          for package in windows-x64.msi windows-x64.zip macos-arm64.zip macos-x64.zip linux-x64.tar.gz; do
+            test -f "dyontop-studio-$package"
+            mv -- "dyontop-studio-$package" "$tag-$package"
+            assets+=("$tag-$package")
+          done
+          checksum="$tag.sha256"
+          sha256sum "${assets[@]}" > "$checksum"
+          assets+=("$checksum")
 
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --prerelease --verify-tag \
@@ -137,15 +226,15 @@ jobs:
             exit 1
           fi
           if [[ "$(jq -r .isDraft <<< "$release")" == false ]]; then
-            jq -e --arg archive "$archive" --arg checksum "$checksum" \
-              'any(.assets[]; .name == $archive and .state == "uploaded") and
-               any(.assets[]; .name == $checksum and .state == "uploaded")' <<< "$release" >/dev/null
+            for file in "${assets[@]}"; do
+              jq -e --arg file "$file" 'any(.assets[]; .name == $file and .state == "uploaded")' <<< "$release" >/dev/null
+            done
             jq -r .url <<< "$release" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
           uploads=()
-          for file in "$archive" "$checksum"; do
+          for file in "${assets[@]}"; do
             if jq -e --arg file "$file" '.assets | any(.name == $file)' <<< "$release" >/dev/null; then
               mkdir -p previous
               gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir previous

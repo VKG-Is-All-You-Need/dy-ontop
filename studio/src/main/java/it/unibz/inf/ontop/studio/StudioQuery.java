@@ -25,10 +25,13 @@ import java.util.stream.Stream;
 
 final class StudioQuery implements AutoCloseable {
     private static final int ROW_LIMIT = 100;
+    private final StudioDrivers drivers;
     private List<String> compiledDraft = List.of();
     private OntopRepository repository;
 
-    synchronized ObjectNode run(JsonNode payload, StudioRun trace) throws Exception {
+    StudioQuery(StudioDrivers drivers) { this.drivers = drivers; }
+
+    synchronized ObjectNode run(JsonNode payload, StudioRun trace, Properties exampleConnection) throws Exception {
         var workspace = StudioWorkspace.read(payload);
         String mode = payload.path("mode").asText();
         if (!List.of("validate", "query", "plan").contains(mode)) throw new IllegalArgumentException("Choose validate, query or plan");
@@ -37,15 +40,29 @@ final class StudioQuery implements AutoCloseable {
             var properties = workspace.properties("jdbc");
             if (properties.getProperty("jdbc.url", "").isBlank()) throw new IllegalArgumentException("Set jdbc.url in the connection file");
             properties.setProperty("ontop.queryLogging", "false");
+            if (exampleConnection != null && exampleConnection.getProperty("jdbc.url").equals(properties.getProperty("jdbc.url"))) {
+                properties.putAll(exampleConnection);
+            }
             return properties;
         });
+        Thread thread = Thread.currentThread();
+        ClassLoader previous = thread.getContextClassLoader();
+        thread.setContextClassLoader(drivers.prepare(jdbc));
+        try {
+            return evaluate(workspace, jdbc, mode, trace);
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
+    }
+
+    private ObjectNode evaluate(StudioWorkspace workspace, Properties jdbc, String mode, StudioRun trace) throws Exception {
         if (mode.equals("validate") && (workspace.has("definitions") || workspace.has("writes") || workspace.has("workflows"))) {
             trace.step("actions", "Validate Actions and workflows", () -> {
                 validateActions(workspace, jdbc);
                 return null;
             });
         }
-        List<String> draft = List.of(workspace.get("ontology"), workspace.get("mapping"), workspace.get("jdbc"),
+        List<String> draft = List.of(workspace.get("ontology"), workspace.get("mapping"), jdbc.toString(),
                 workspace.isR2rml() ? "r2rml" : "obda");
         boolean validate = mode.equals("validate");
         if (validate || !draft.equals(compiledDraft)) {

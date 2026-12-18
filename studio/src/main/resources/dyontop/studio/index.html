@@ -16,6 +16,7 @@
     </a>
     <nav class="top-nav" aria-label="Studio">
       <a aria-current="page" href="#workspace" data-i18n="workspace">Workspace</a>
+      <button class="text-button" type="button" id="drivers-open" data-i18n="drivers">Database drivers</button>
       <button class="text-button" type="button" id="history-open" data-i18n="history">Run history</button>
     </nav>
     <div class="top-tools">
@@ -31,6 +32,7 @@
         <div class="scope"><span class="scope-dot"></span><span id="workspace-kind" data-i18n="sample">Order sample</span></div>
         <h1 id="workspace-name" data-i18n="title">Ontology workspace</h1>
         <p data-i18n="lead">Edit your model and test the current draft against a live engine.</p>
+        <button class="button example-trigger" type="button" id="examples-open" data-i18n="tryExamples">Try an example</button>
       </div>
       <div class="model-flow" aria-label="Workspace model and execution paths">
         <button type="button" class="flow-node" data-open-file="ontology"><span class="flow-icon" aria-hidden="true">◇</span><b data-i18n="ontology">Ontology</b><small data-i18n="class">Object model</small></button>
@@ -38,6 +40,10 @@
         <button type="button" class="flow-node last" data-open-file="workflows"><span class="flow-icon" aria-hidden="true">↯</span><b data-i18n="automation">Automation</b><small data-i18n="eventAction">Event → Action</small></button>
       </div>
     </section>
+    <div id="example-guide" class="example-guide" hidden>
+      <span id="example-next"></span>
+      <button class="button quiet small" type="button" id="run-automation" data-i18n="runAutomation" hidden>Create a sample order</button>
+    </div>
 
     <div class="work-area">
       <aside class="panel file-panel" aria-labelledby="files-title">
@@ -145,6 +151,49 @@
   <dialog id="history-dialog" aria-labelledby="history-title">
     <div class="dialog-head"><h2 id="history-title" data-i18n="history">Run history</h2><button class="icon-button" type="button" data-close="history-dialog" aria-label="Close">×</button></div>
     <div id="history-list"></div>
+  </dialog>
+  <dialog id="examples-dialog" aria-labelledby="examples-title" class="gallery-dialog">
+    <div class="dialog-head"><h2 id="examples-title" data-i18n="examples">Built-in examples</h2><button class="icon-button" type="button" data-close="examples-dialog" aria-label="Close">×</button></div>
+    <div class="example-tiles">
+      <button class="example-card" type="button" data-example="approval">
+        <strong data-i18n="approvalExample">Approve an order</strong>
+        <span data-i18n="approvalLead">Select an order, review a suggested Action and write back to local PostgreSQL.</span>
+      </button>
+      <button class="example-card" type="button" data-example="automation">
+        <strong data-i18n="automationExample">Watch an automation</strong>
+        <span data-i18n="automationLead">Create a sample order and watch a published rule approve it.</span>
+      </button>
+      <button class="example-card" type="button" data-example="inventory">
+        <strong data-i18n="inventoryExample">Find low stock</strong>
+        <span data-i18n="inventoryLead">Query an inventory ontology and inspect how Ontop turns SPARQL into SQL.</span>
+      </button>
+      <button class="example-card" type="button" data-example="explore">
+        <strong data-i18n="ordersExample">Explore orders</strong>
+        <span data-i18n="ordersLead">Browse three sample orders in DuckDB and try a status check.</span>
+      </button>
+    </div>
+    <p id="desktop-examples-note" data-i18n="desktopExamples" hidden>Install the desktop edition for the local write-back examples.</p>
+  </dialog>
+  <dialog id="drivers-dialog" aria-labelledby="drivers-title" class="gallery-dialog">
+    <div class="dialog-head"><h2 id="drivers-title" data-i18n="drivers">Database drivers</h2><button class="icon-button" type="button" data-close="drivers-dialog" aria-label="Close">×</button></div>
+    <div id="driver-list" class="driver-list"></div>
+    <form id="database-form" class="database-form mode-options" hidden>
+      <h3 id="database-name"></h3>
+      <p data-i18n="driverHelp">Use your database address and, if required, its username and password.</p>
+      <div id="database-network" class="database-identity">
+        <label><span data-i18n="databaseHost">Host</span><input id="database-host" spellcheck="false" autocomplete="off"></label>
+        <label><span data-i18n="databasePort">Port</span><input id="database-port" inputmode="numeric" autocomplete="off"></label>
+        <label class="database-wide"><span data-i18n="databaseName">Database</span><input id="database-db" spellcheck="false" autocomplete="off"></label>
+      </div>
+      <label id="database-path-field" hidden><span data-i18n="databaseFile">Database file</span><input id="database-path" spellcheck="false" autocomplete="off"></label>
+      <div class="database-identity">
+        <label><span data-i18n="databaseUser">Username</span><input id="database-user" autocomplete="off"></label>
+        <label><span data-i18n="databasePassword">Password</span><input id="database-password" type="password" autocomplete="off"></label>
+      </div>
+      <details id="database-advanced"><summary data-i18n="advancedUrl">Advanced JDBC URL</summary><input id="database-url" aria-label="JDBC URL" spellcheck="false" autocomplete="off"></details>
+      <button type="submit" class="button export" data-i18n="applyConnection">Use this connection</button>
+    </form>
+    <p id="driver-note" role="status"></p>
   </dialog>
   <dialog id="write-dialog" aria-labelledby="write-title">
     <div class="dialog-head"><h2 id="write-title" data-i18n="confirmTitle">Execute against the live service</h2><button class="icon-button" type="button" data-close="write-dialog" aria-label="Close">×</button></div>

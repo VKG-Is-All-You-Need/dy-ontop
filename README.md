@@ -6,15 +6,17 @@ Our goal is to make an ontology something a team can build, test, and run from i
 
 Dy-Ontop 以 Ontop 为底座，把业务本体、数据查询、动作和自动化连接在一起。配置可以版本管理，并在本地用真实引擎验证。 [中文设计与使用文档](https://github.com/VKG-Is-All-You-Need/dy-ontop/tree/dy-ontop/studio/docs/dy-ontop)
 
-## Try Studio
+## Download Studio
 
-Download the Studio preview ZIP from GitHub Releases and extract it. With Java 11 or newer, run the command below from the extracted directory. [Download Dy-Ontop Studio](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
+Choose a desktop download under **Assets** on GitHub Releases. The desktop edition includes Java, DuckDB, the PostgreSQL server used by the examples, and the JDBC drivers for DuckDB and PostgreSQL. The launcher starts the local workbench in your default browser. [Download Dy-Ontop Studio](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
 
-```sh
-./dyontop studio
-```
+| System | Open Studio |
+| --- | --- |
+| Windows x64 | Open the `windows-x64.msi` installer, then launch Dy-Ontop Studio from Start. The portable ZIP includes `Dy-Ontop Studio.exe`. |
+| macOS | Extract the ZIP for Apple silicon or Intel and open `Dy-Ontop Studio.app`. |
+| Linux x64 | Extract the archive and open `Dy-Ontop Studio/bin/Dy-Ontop Studio`. |
 
-Open `http://127.0.0.1:8120/` on your machine. The included DuckDB order project runs a SPARQL query at startup. Edit the query or configuration, run it again, and inspect each execution stage. On Windows, use `dyontop.bat studio`. [Studio guide](https://github.com/VKG-Is-All-You-Need/dy-ontop/blob/dy-ontop/studio/docs/dy-ontop/11-studio.md)
+The example gallery covers inventory queries, reviewed order approval and automatic approval of a new order. Try the examples with their included data, then use **Database drivers** to prepare a connection to your own database. [Studio guide](docs/dy-ontop/11-studio.md)
 
 ![Dy-Ontop Studio showing a real order query, its execution trace, and results](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/studio-workspace.png)
 
@@ -27,7 +29,7 @@ Open `http://127.0.0.1:8120/` on your machine. The included DuckDB order project
 | Agents and automations | Configure human-reviewed action plans and rules that react to committed events. |
 | Studio and CLI | Edit, validate, and export configurations, test SPARQL against a live engine, and inspect Action preflight and execution receipts. |
 
-The preview includes a local workbench and sample data. For real writes, deploy the PostgreSQL Action service and configure the callers and their roles. [PostgreSQL deployment and workflow configuration](https://github.com/VKG-Is-All-You-Need/dy-ontop/blob/dy-ontop/studio/docs/dy-ontop/09-configured-workflows.md)
+Studio runs the write-back examples against a private PostgreSQL instance on your machine. For your own business data, deploy the Action service and configure callers and roles. [PostgreSQL deployment and workflow configuration](docs/dy-ontop/09-configured-workflows.md)
 
 ## Build from source
 

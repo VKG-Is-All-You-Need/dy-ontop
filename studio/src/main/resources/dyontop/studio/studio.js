@@ -53,6 +53,25 @@ const dictionary = {
     suggestionReady: 'Ready to review', needsInputs: 'More inputs needed', blocked: 'Precondition failed',
     fromObject: 'from object', fromDefaults: 'default', refreshQuery: 'Refresh query results',
     startupWorkspace: 'Loaded workspace', restoreWorkspace: 'Reset workspace', resetQuestion: 'Replace the draft with the startup workspace?',
+    tryExamples: 'Try an example', examples: 'Built-in examples', approvalExample: 'Approve an order',
+    approvalLead: 'Select an order, review a suggested Action and write back to local PostgreSQL.',
+    automationExample: 'Watch an automation', automationLead: 'Create a sample order and watch a published rule approve it.',
+    inventoryExample: 'Find low stock', inventoryLead: 'Query an inventory ontology and inspect how Ontop turns SPARQL into SQL.',
+    ordersExample: 'Explore orders', ordersLead: 'Browse three sample orders in DuckDB and try a status check.',
+    desktopExamples: 'Install the desktop edition for the local write-back examples.',
+    approvalNext: 'Select order 42 in the results to review a suggested approval.',
+    automationNext: 'Create order 1001 in the private sample database and watch the approval rule.',
+    inventoryNext: 'Two products are below their reorder point. Inspect the SQL or change the filter.',
+    runAutomation: 'Create a sample order', localDatabase: 'Start local PostgreSQL', createOrder: 'Create sample order 1001',
+    automationRun: 'Wait for the approval rule', autoApproved: 'The automation approved the sample order.',
+    sourceExecution: 'Order created', effectExecution: 'Approval committed', localActionService: 'Built-in Action service',
+    replaceWithExample: 'Open this example and replace the current draft?',
+    drivers: 'Database drivers', builtInDriver: 'Built in', installedDriver: 'Installed', downloadDriver: 'Install',
+    useDriver: 'Use', driverHelp: 'Use your database address and, if required, its username and password.',
+    databaseUser: 'Username', databasePassword: 'Password', applyConnection: 'Use this connection',
+    installingDriver: 'Installing the JDBC driver…', connectionSet: 'Connection saved in the workspace.',
+    databaseHost: 'Host', databasePort: 'Port', databaseName: 'Database', databaseFile: 'Database file',
+    advancedUrl: 'Advanced JDBC URL', databaseRequired: 'Enter the database address and name.',
   },
   zh: {
     workspace: '工作台', history: '运行历史', export: '导出 ZIP', sample: '订单样例', modified: '已编辑工作区',
@@ -92,6 +111,25 @@ const dictionary = {
     suggestionReady: '预检通过', needsInputs: '还需补充参数', blocked: '前置条件未通过',
     fromObject: '来自对象', fromDefaults: '配置默认值', refreshQuery: '刷新查询结果',
     startupWorkspace: '已载入工作区', restoreWorkspace: '重置工作区', resetQuestion: '用启动时载入的工作区替换草稿？',
+    tryExamples: '试用内置示例', examples: '内置示例', approvalExample: '审批一条订单',
+    approvalLead: '从订单结果选择 Action，核对后写回本地 PostgreSQL。',
+    automationExample: '看自动化执行', automationLead: '创建示例订单，然后查看已发布规则如何自动审批。',
+    inventoryExample: '查找低库存', inventoryLead: '查询库存本体，查看 Ontop 如何将 SPARQL 改写为 SQL。',
+    ordersExample: '浏览订单', ordersLead: '浏览 DuckDB 里的三条订单，并检查订单状态。',
+    desktopExamples: '本地写回示例随桌面版提供。',
+    approvalNext: '在结果中点击订单 42，核对工作台推荐的审批动作。',
+    automationNext: '在独立示例库创建订单 1001，查看审批规则的执行结果。',
+    inventoryNext: '两种商品低于补货线。可以查看生成的 SQL，也可以调整筛选条件。',
+    runAutomation: '创建示例订单', localDatabase: '启动本地 PostgreSQL', createOrder: '创建示例订单 1001',
+    automationRun: '等待审批规则', autoApproved: '自动化已审批示例订单。',
+    sourceExecution: '订单创建', effectExecution: '审批提交', localActionService: '内置 Action 服务',
+    replaceWithExample: '打开此示例并替换当前草稿？',
+    drivers: '数据库驱动', builtInDriver: '已内置', installedDriver: '已安装', downloadDriver: '安装',
+    useDriver: '使用', driverHelp: '填写业务数据库的地址和名称。数据库有认证时，再填写账号和密码。',
+    databaseUser: '用户名', databasePassword: '密码', applyConnection: '使用此连接',
+    installingDriver: '正在安装 JDBC 驱动…', connectionSet: '已将连接保存到工作区。',
+    databaseHost: '主机', databasePort: '端口', databaseName: '数据库名', databaseFile: '数据库文件',
+    advancedUrl: '高级 JDBC URL', databaseRequired: '请填写数据库主机和名称。',
   },
 };
 
@@ -101,6 +139,7 @@ const state = {
   busy: false, steps: new Map(), result: null, history: [], actionPort: 8090, test: 'query',
   catalog: null, schema: null, rawParameters: true, review: null, pending: null, confirmation: null,
   targetIri: null, suggestions: null, configuredToken: false, showToken: false, startupWorkspace: false,
+  example: null, originalExample: null, localExample: false, localExamples: false, driverCatalog: [], selectedDriver: null,
 };
 const t = key => dictionary[state.locale][key] ?? key;
 const node = (tag, text, className) => {
@@ -109,10 +148,14 @@ const node = (tag, text, className) => {
   if (className) result.className = className;
   return result;
 };
-const fileName = file => file.id === 'mapping' && state.format === 'r2rml' ? 'orders.r2rml.ttl' : file.name;
+const fileName = file => file.id === 'mapping' && state.format === 'r2rml' ? 'orders.r2rml.ttl'
+  : state.example === 'inventory' ? file.name.replace(/^orders/, 'inventory') : file.name;
 const fileType = file => file.id === 'mapping' && state.format === 'r2rml' ? 'R2RML' : file.type;
 const dirty = id => state.documents[id] !== state.originals[id] || (id === 'mapping' && state.format !== state.originalFormat);
-const workspace = () => ({ format: state.format, documents: state.documents });
+const exampleContext = () => state.localExample ? { localExample: true } : {};
+const workspace = () => ({ format: state.format, documents: state.documents, ...exampleContext() });
+const hasToken = () => state.localExample || state.configuredToken || !!$('action-token').value.trim();
+const exampleTitle = { explore: 'ordersExample', approval: 'approvalExample', automation: 'automationExample', inventory: 'inventoryExample' };
 const post = (path, payload) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
 
 function showStatus(message) { $('runner-note').textContent = message; }
@@ -123,7 +166,8 @@ function drawLocale() {
   document.querySelectorAll('[data-i18n]').forEach(element => { element.textContent = t(element.dataset.i18n); });
   $('engine-status').textContent = t(state.connected ? 'local' : 'offline');
   $('restore').textContent = t(state.startupWorkspace ? 'restoreWorkspace' : 'restore');
-  document.querySelectorAll('[data-query]').forEach(button => { button.hidden = state.startupWorkspace; });
+  drawExamples();
+  drawDriverCatalog();
   drawFiles();
   drawEditorHeading();
   drawActionFields();
@@ -167,7 +211,7 @@ function drawEditorHeading() {
   $('format-field').hidden = file.id !== 'mapping';
   $('mapping-format').value = state.format;
   const modified = files.some(item => dirty(item.id));
-  $('workspace-kind').textContent = t(modified ? 'modified' : state.startupWorkspace ? 'startupWorkspace' : 'sample');
+  $('workspace-kind').textContent = t(modified ? 'modified' : exampleTitle[state.example] ?? (state.startupWorkspace ? 'startupWorkspace' : 'sample'));
   $('draft-status').textContent = dirty(file.id) ? t('draft') : '';
   $('draft-status').dataset.dirty = String(dirty(file.id));
 }
@@ -224,14 +268,24 @@ function openFile(id, focus = false) {
 function updateDocument(id, value) {
   const wasDirty = dirty(id);
   state.documents[id] = value;
-  if (id === 'jdbc') syncJdbc();
+  if (id === 'jdbc') {
+    if (state.localExample && jdbcUrl(value) !== jdbcUrl(state.originals.jdbc)) {
+      state.localExample = false;
+      state.example = null;
+      clearTarget();
+      drawExamples();
+    }
+    syncJdbc();
+  }
   if (dirty(id) !== wasDirty) drawFiles();
   drawEditorHeading();
 }
 
 function syncJdbc() {
-  $('jdbc-url').value = (state.documents.jdbc ?? '').match(/^\s*jdbc\.url\s*[:=]\s*(.*)$/m)?.[1]?.trim() ?? '';
+  $('jdbc-url').value = jdbcUrl(state.documents.jdbc ?? '');
 }
+
+const jdbcUrl = content => content.match(/^\s*jdbc\.url\s*[:=]\s*(.*)$/m)?.[1]?.trim() ?? '';
 
 function drawRunner() {
   document.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode)));
@@ -239,19 +293,20 @@ function drawRunner() {
   $('validation-options').hidden = state.mode !== 'validate';
   $('action-options').hidden = state.mode !== 'action';
   $('runner-subtitle').textContent = t(state.mode === 'action' ? 'actionLead' : 'runnerLead');
-  $('action-address').textContent = `http://127.0.0.1:${state.actionPort}`;
+  $('action-address').textContent = state.localExample ? t('localActionService') : `http://127.0.0.1:${state.actionPort}`;
   $('action-object').hidden = !state.targetIri;
   $('action-target').textContent = state.targetIri ?? '';
   $('load-actions').hidden = !!state.targetIri && !state.schema;
   $('load-actions').textContent = t(state.targetIri ? 'refreshActions' : 'loadActions');
-  $('configured-token').hidden = !state.configuredToken || !!$('action-token').value;
-  $('token-entry').hidden = state.configuredToken && !state.showToken;
-  $('change-token').hidden = !state.configuredToken;
+  $('configured-token').hidden = state.localExample || !state.configuredToken || !!$('action-token').value;
+  $('token-entry').hidden = state.localExample || state.configuredToken && !state.showToken;
+  $('change-token').hidden = state.localExample || !state.configuredToken;
   $('change-token').textContent = t(state.showToken ? 'resetToken' : 'changeToken');
   const test = defaultTest();
   $('run-label').textContent = state.busy ? t('running') : test === 'suggest' ? t('findActions') : modes()[test];
   const disabled = state.busy || !state.connected;
-  for (const id of ['run', 'export', 'inspect-plan', 'load-actions', 'action-retry', 'clear-object']) $(id).disabled = disabled;
+  for (const id of ['run', 'export', 'inspect-plan', 'load-actions', 'action-retry', 'clear-object', 'examples-open',
+    'run-automation', 'drivers-open']) $(id).disabled = disabled;
   $('action-execute').disabled = disabled || !state.review || !!state.pending;
   const contextualReview = !!(state.mode === 'action' && state.targetIri && state.review && !state.pending);
   $('action-execute').classList.toggle('primary-review', contextualReview);
@@ -264,10 +319,11 @@ function drawRunner() {
 }
 
 const actionLabels = { config: 'config', actions: 'actions', model: 'modelStep', source: 'source', reuse: 'reuse', sparql: 'sparql',
-  result: 'result', parameters: 'parametersStep', action: 'action', catalog: 'catalog', plan: 'plan', suggest: 'findActions' };
+  result: 'result', parameters: 'parametersStep', action: 'action', catalog: 'catalog', plan: 'plan', suggest: 'findActions',
+  localDatabase: 'localDatabase', createOrder: 'createOrder', automation: 'automationRun' };
 const milliseconds = value => value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${value} ms`;
 const modes = () => ({ query: t('runQuery'), validate: t('runValidate'), plan: t('inspectSql'), catalog: t('catalog'),
-  action: t('runAction'), suggest: t('suggestions'), execute: t('runningAction') });
+  action: t('runAction'), suggest: t('suggestions'), execute: t('runningAction'), example: t('examples'), automation: t('automation') });
 const defaultTest = () => state.mode === 'action' && state.targetIri && !state.schema ? 'suggest' : state.mode;
 const outcome = result => result.uncertain ? 'uncertain' : result.ok ? 'passed' : 'failed';
 const status = () => state.busy ? 'running' : state.result ? outcome(state.result) : 'ready';
@@ -354,6 +410,15 @@ function drawResult() {
     view.append(node('p', t('nativePlan'), 'result-message'), plan);
   } else if (data.kind === 'suggestions' && data.ok) {
     drawSuggestions(view, data.response);
+  } else if (data.kind === 'automation' && data.ok) {
+    view.append(node('p', t('autoApproved'), 'result-message'));
+    const result = node('div', undefined, 'automation-result');
+    result.append(node('strong', data.run.automationApiName), node('span', data.run.targetIri),
+      node('span', `${t('sourceExecution')} · ${data.run.sourceExecutionId}`),
+      node('span', `${t('effectExecution')} · ${data.run.effectExecutionId}`));
+    view.append(result, refreshResultsButton());
+  } else if (data.kind === 'workspace') {
+    view.append(node('p', t('examples'), 'result-message'));
   } else if (data.kind === 'action' || data.kind === 'catalog' || data.kind === 'suggestions') {
     drawServiceResult(view, data);
   } else if (data.kind === 'validation') {
@@ -404,13 +469,7 @@ function drawServiceResult(view, data) {
   if (data.kind === 'action' && data.ok && data.actionRevision) {
     view.append(node('p', reviewVersion(data), 'result-detail'));
   }
-  if (data.executionId) {
-    const refresh = node('button', t('refreshQuery'), 'button quiet small');
-    refresh.type = 'button';
-    refresh.disabled = state.busy;
-    refresh.addEventListener('click', () => { selectMode('query'); run('query'); });
-    view.append(refresh);
-  }
+  if (data.executionId) view.append(refreshResultsButton());
   const detail = data.validationCode === 'WRITE_CONFLICT' ? t('revisedConflict')
     : data.response.validation?.submissionCriteria?.[0]?.configuredFailureMessage
       ?? data.response.parameters?.message ?? data.response.message;
@@ -418,6 +477,14 @@ function drawServiceResult(view, data) {
   const raw = node('details', undefined, 'service-response');
   raw.append(node('summary', t('rawResponse')), node('pre', JSON.stringify(data.response, null, 2), 'response-json'));
   view.append(raw);
+}
+
+function refreshResultsButton() {
+  const refresh = node('button', t('refreshQuery'), 'button quiet small');
+  refresh.type = 'button';
+  refresh.disabled = state.busy;
+  refresh.addEventListener('click', () => { selectMode('query'); run('query'); });
+  return refresh;
 }
 
 async function events(response, accept) {
@@ -555,7 +622,8 @@ function actionInput() {
     ontology: state.schema ? (state.suggestions ?? state.catalog).ontology : $('action-ontology').value.trim(),
     action: state.schema?.apiName ?? $('action-name').value.trim(),
     parametersText: state.rawParameters ? $('action-parameters').value : JSON.stringify(formParameters(true), null, 2),
-    token: $('action-token').value.trim(),
+    token: state.localExample ? '' : $('action-token').value.trim(),
+    ...exampleContext(),
     ...(state.targetIri ? { targetIri: state.targetIri } : {}),
   };
 }
@@ -567,7 +635,7 @@ function selectTarget(iri) {
   state.catalog = null;
   state.mode = 'action';
   drawForm(null);
-  if (state.configuredToken || $('action-token').value.trim()) run('suggest');
+  if (hasToken()) run('suggest');
   else {
     showStatus(t('enterToken'));
     $('action-token').focus();
@@ -579,7 +647,7 @@ function reviewedAction(input, reviewed) {
 }
 
 function chooseSuggestion(suggestion) {
-  if (state.busy) return;
+  if (state.busy || !state.targetIri || !state.suggestions?.suggestions?.includes(suggestion)) return;
   selectMode('action');
   drawForm(suggestion.actionType, suggestion.parameters);
   if (suggestion.status === 'READY') {
@@ -595,12 +663,15 @@ function chooseSuggestion(suggestion) {
 
 async function run(test = defaultTest(), confirmation = null) {
   if (state.busy || !state.connected) return;
-  const action = ['action', 'catalog', 'execute', 'suggest'].includes(test);
+  const action = ['action', 'catalog', 'execute', 'suggest', 'automation'].includes(test);
+  const token = state.localExample ? '' : $('action-token').value.trim();
   let input;
   try {
     if (test === 'execute') input = { ...confirmation, execute: true };
-    else if (test === 'catalog') input = { catalog: true, token: $('action-token').value.trim() };
-    else if (test === 'suggest') input = { suggestTarget: state.targetIri, token: $('action-token').value.trim() };
+    else if (test === 'catalog') input = { catalog: true, token, ...exampleContext() };
+    else if (test === 'suggest') input = { suggestTarget: state.targetIri, token, ...exampleContext() };
+    else if (test === 'example') input = { id: confirmation };
+    else if (test === 'automation') input = { automationExample: true, ...exampleContext() };
     else if (test === 'action') input = actionInput();
     else input = { mode: test, ...workspace() };
   } catch (error) {
@@ -621,7 +692,8 @@ async function run(test = defaultTest(), confirmation = null) {
   drawRun();
   const started = performance.now();
   try {
-    await events(await post(action ? '/api/action' : '/api/run', input), event => {
+    const endpoint = action ? '/api/action' : test === 'example' ? '/api/examples' : '/api/run';
+    await events(await post(endpoint, input), event => {
       if (event.type === 'step') state.steps.set(event.id, event);
       if (event.type === 'result') state.result = event;
       drawRun();
@@ -631,11 +703,12 @@ async function run(test = defaultTest(), confirmation = null) {
     state.result = { ok: false, message: error.message, milliseconds: Math.floor(performance.now() - started) };
   } finally {
     state.busy = false;
-    if (test === 'catalog' && input.token === $('action-token').value.trim()) {
+    const sameService = !!input.localExample === state.localExample
+      && input.token === (state.localExample ? '' : $('action-token').value.trim());
+    if (test === 'catalog' && sameService) {
       showCatalog(state.result.ok ? state.result.response : null);
     }
-    if (test === 'suggest' && state.result.ok && input.suggestTarget === state.targetIri
-      && input.token === $('action-token').value.trim()) {
+    if (test === 'suggest' && state.result.ok && input.suggestTarget === state.targetIri && sameService) {
       state.suggestions = state.result.response;
     }
     if (test === 'action' && state.result.ok) {
@@ -655,12 +728,17 @@ async function run(test = defaultTest(), confirmation = null) {
     drawRunner();
     drawRun();
   }
+  if (test === 'example' && state.result.ok) {
+    loadExample(confirmation, state.result);
+    await run('query');
+  }
 }
 
 function sameActionInput(input) {
   try {
     const current = actionInput();
-    return Object.entries(current).every(([name, value]) => value === input[name]);
+    return current.localExample === input.localExample
+      && Object.entries(current).every(([name, value]) => value === input[name]);
   } catch {
     return false;
   }
@@ -742,6 +820,133 @@ function identify(name, text, single) {
   return single ? state.active : null;
 }
 
+function clearTarget() {
+  state.targetIri = null;
+  state.suggestions = null;
+  showCatalog(null);
+}
+
+function drawExamples() {
+  const next = { approval: 'approvalNext', automation: 'automationNext', inventory: 'inventoryNext' }[state.example];
+  $('example-guide').hidden = !next;
+  $('example-next').textContent = next ? t(next) : '';
+  $('run-automation').hidden = state.example !== 'automation' || !state.localExample;
+  $('desktop-examples-note').hidden = state.localExamples;
+  document.querySelectorAll('[data-example]').forEach(button => {
+    button.disabled = ['approval', 'automation'].includes(button.dataset.example) && !state.localExamples;
+  });
+  document.querySelectorAll('[data-query]').forEach(button => {
+    button.hidden = state.startupWorkspace || !!state.example && state.example !== 'explore';
+  });
+}
+
+function loadExample(id, loaded) {
+  state.example = id;
+  state.originalExample = { id, local: loaded.localExample === true };
+  state.localExample = state.originalExample.local;
+  state.startupWorkspace = false;
+  state.originals = Object.fromEntries(files.map(file => [file.id, loaded.documents[file.id] ?? '']));
+  state.documents = { ...state.originals };
+  state.format = state.originalFormat = loaded.format;
+  state.mode = 'query';
+  clearTarget();
+  drawLocale();
+  syncJdbc();
+  openFile('query');
+}
+
+function drawDriverCatalog() {
+  const list = $('driver-list');
+  list.replaceChildren();
+  for (const driver of state.driverCatalog) {
+    const row = node('div', undefined, 'driver-row');
+    row.append(node('strong', driver.name), node('small', driver.bundled ? t('builtInDriver') : driver.installed ? t('installedDriver') : ''));
+    const button = node('button', t(driver.installed ? 'useDriver' : 'downloadDriver'), 'button quiet small');
+    button.type = 'button';
+    button.disabled = !!state.installingDriver;
+    button.addEventListener('click', () => driver.installed ? chooseDriver(driver) : installDriver(driver));
+    row.append(button);
+    list.append(row);
+  }
+}
+
+function driverStatus(message, error = false) {
+  $('driver-note').textContent = message;
+  $('driver-note').dataset.error = String(error);
+}
+
+async function showDrivers() {
+  if (state.busy) return;
+  $('drivers-dialog').showModal();
+  driverStatus(t('connecting'));
+  try {
+    const response = await fetch('/api/drivers');
+    if (!response.ok) throw new Error(t('failed'));
+    state.driverCatalog = (await response.json()).drivers;
+    drawDriverCatalog();
+    driverStatus('');
+  } catch (error) { driverStatus(error.message, true); }
+}
+
+async function installDriver(driver) {
+  if (state.installingDriver) return;
+  state.installingDriver = driver.id;
+  drawDriverCatalog();
+  driverStatus(t('installingDriver'));
+  try {
+    let result;
+    await events(await post('/api/drivers', { id: driver.id }), event => {
+      if (event.type === 'result') result = event;
+    });
+    if (!result?.ok) throw new Error(result?.message ?? t('interrupted'));
+    state.driverCatalog = result.drivers;
+    chooseDriver(state.driverCatalog.find(item => item.id === driver.id));
+    driverStatus(t('installedDriver'));
+  } catch (error) { driverStatus(error.message, true); }
+  finally {
+    state.installingDriver = null;
+    drawDriverCatalog();
+  }
+}
+
+const commonlyUsedPorts = { postgresql: '5432', mysql: '3306', mariadb: '3306', sqlserver: '1433' };
+
+function chooseDriver(driver) {
+  const port = commonlyUsedPorts[driver.id];
+  state.selectedDriver = driver;
+  $('database-name').textContent = driver.name;
+  $('database-form').hidden = false;
+  $('database-network').hidden = !port;
+  $('database-path-field').hidden = !!port;
+  $('database-host').value = 'localhost';
+  $('database-port').value = port ?? '';
+  $('database-db').value = '';
+  $('database-path').value = driver.id === 'h2' ? 'mem:workspace' : '';
+  $('database-url').value = driver.url;
+  $('database-user').value = '';
+  $('database-password').value = '';
+  $('database-advanced').open = false;
+  $(port ? 'database-host' : 'database-path').focus();
+}
+
+function connectionUrl(driver) {
+  if ($('database-advanced').open) return $('database-url').value.trim();
+  if (!commonlyUsedPorts[driver.id]) return driver.prefix + $('database-path').value.trim();
+  const host = $('database-host').value.trim();
+  const port = $('database-port').value.trim();
+  const database = $('database-db').value.trim();
+  if (!host || !database || !/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
+    throw new Error(t('databaseRequired'));
+  }
+  const address = `${driver.prefix}//${host}:${port}`;
+  return driver.id === 'sqlserver' ? `${address};databaseName={${database.replace(/}/g, '}}')}};encrypt=true`
+    : `${address}/${encodeURIComponent(database)}`;
+}
+
+function propertyText(value) {
+  return value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t').replace(/^ /, '\\ ');
+}
+
 async function importFiles(selected) {
   const archive = selected.find(file => /\.zip$/i.test(file.name));
   if (archive) {
@@ -750,6 +955,10 @@ async function importFiles(selected) {
     const data = await response.json();
     if (!response.ok) throw new Error(data.message);
     if (files.some(file => dirty(file.id)) && !window.confirm(t('replaceDraft'))) return;
+    state.example = null;
+    state.localExample = false;
+    clearTarget();
+    drawExamples();
     state.documents = Object.fromEntries(files.map(file => [file.id, data.documents[file.id] ?? '']));
     state.format = data.format;
     openFile(Object.keys(data.documents)[0]);
@@ -768,7 +977,7 @@ async function importFiles(selected) {
     documents.set(id, text);
     if (id === 'mapping') format = /\.obda$/i.test(file.name) || /\[MappingDeclaration\]/.test(text) ? 'obda' : 'r2rml';
   }
-  for (const [id, text] of documents) state.documents[id] = text;
+  for (const [id, text] of documents) updateDocument(id, text);
   state.format = format;
   if (documents.size) openFile(documents.keys().next().value);
   syncJdbc();
@@ -780,6 +989,12 @@ document.addEventListener('click', event => {
   if (file) openFile(file.dataset.openFile, true);
   const mode = event.target.closest('[data-mode]');
   if (mode) selectMode(mode.dataset.mode);
+  const example = event.target.closest('[data-example]');
+  if (example && !state.busy) {
+    if (files.some(file => dirty(file.id)) && !window.confirm(t('replaceWithExample'))) return;
+    $('examples-dialog').close();
+    run('example', example.dataset.example);
+  }
   const preset = event.target.closest('[data-query]');
   if (preset) {
     updateDocument('query', preset.dataset.query === 'select' ? state.originals.query
@@ -806,9 +1021,7 @@ $('run').addEventListener('click', () => run());
 $('inspect-plan').addEventListener('click', () => run('plan'));
 $('load-actions').addEventListener('click', () => run(state.targetIri ? 'suggest' : 'catalog'));
 $('clear-object').addEventListener('click', () => {
-  state.targetIri = null;
-  state.suggestions = null;
-  showCatalog(null);
+  clearTarget();
   drawRun();
   showStatus('');
 });
@@ -855,6 +1068,31 @@ $('confirm-execute').addEventListener('click', () => {
 });
 $('write-dialog').addEventListener('close', () => { state.confirmation = null; });
 $('history-open').addEventListener('click', history);
+$('examples-open').addEventListener('click', () => $('examples-dialog').showModal());
+$('run-automation').addEventListener('click', () => run('automation'));
+$('drivers-open').addEventListener('click', showDrivers);
+$('database-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (state.busy || !state.selectedDriver) return;
+  try {
+    const driver = state.selectedDriver;
+    const url = connectionUrl(driver);
+    if (!url.startsWith(driver.prefix)) throw new Error(`${t('connection')} · ${driver.prefix}`);
+    const properties = { 'jdbc.url': url, 'jdbc.driver': driver.driver };
+    if ($('database-user').value) properties['jdbc.user'] = $('database-user').value;
+    if ($('database-password').value) properties['jdbc.password'] = $('database-password').value;
+    state.localExample = false;
+    state.example = null;
+    clearTarget();
+    drawExamples();
+    updateDocument('jdbc', Object.entries(properties).map(([name, value]) => `${name}=${propertyText(value)}`).join('\n') + '\n');
+    $('database-password').value = '';
+    $('drivers-dialog').close();
+    selectMode('query');
+    openFile('jdbc');
+    showStatus(t('connectionSet'));
+  } catch (error) { driverStatus(error.message, true); }
+});
 $('locale').addEventListener('click', () => { state.locale = state.locale === 'en' ? 'zh' : 'en'; drawLocale(); });
 $('copy-file').addEventListener('click', () => copy(editor.value));
 $('copy-result').addEventListener('click', () => copy(JSON.stringify(state.result, null, 2)));
@@ -882,6 +1120,10 @@ $('restore').addEventListener('click', () => {
   if (files.some(file => dirty(file.id)) && !window.confirm(t(state.startupWorkspace ? 'resetQuestion' : 'restoreQuestion'))) return;
   state.documents = { ...state.originals };
   state.format = state.originalFormat;
+  state.example = state.originalExample?.id ?? null;
+  state.localExample = state.originalExample?.local ?? false;
+  clearTarget();
+  drawExamples();
   syncJdbc();
   openFile('query');
   showStatus('');
@@ -909,6 +1151,7 @@ async function start() {
     state.originalFormat = data.format;
     state.actionPort = data.actionPort;
     state.configuredToken = data.configuredActionToken === true;
+    state.localExamples = data.localExamples === true;
     state.startupWorkspace = data.startupWorkspace === true;
     if (state.startupWorkspace) {
       $('action-ontology').value = '';
@@ -921,6 +1164,7 @@ async function start() {
     syncJdbc();
     openFile('query');
     await run();
+    if (data.desktop && !document.querySelector('dialog[open]') && !state.example) $('examples-dialog').showModal();
   } catch (error) {
     $('engine-state').dataset.state = 'error';
     $('engine-status').textContent = t('offline');

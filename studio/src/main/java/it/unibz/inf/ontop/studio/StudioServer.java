@@ -11,11 +11,13 @@ import com.sun.net.httpserver.HttpServer;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 final class StudioServer implements AutoCloseable {
     static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder()
@@ -29,10 +31,16 @@ final class StudioServer implements AutoCloseable {
     private final ObjectNode sample;
     private final int actionPort;
     private final StudioActions actions;
-    private final StudioQuery query = new StudioQuery();
+    private final StudioQuery query;
+    private final StudioDrivers drivers;
+    private final StudioExamples examples;
+    private final AtomicBoolean closed = new AtomicBoolean();
 
-    StudioServer(int port, int actionPort, ObjectNode sample, String actionToken) throws IOException {
+    StudioServer(int port, int actionPort, ObjectNode sample, String actionToken, Path bundle, Path applicationData) throws IOException {
         this.actions = new StudioActions(actionPort, actionToken);
+        this.drivers = new StudioDrivers(applicationData.resolve("drivers"));
+        this.examples = new StudioExamples(bundle);
+        this.query = new StudioQuery(drivers);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 32);
         this.sample = sample;
         this.actionPort = actionPort;
@@ -46,12 +54,23 @@ final class StudioServer implements AutoCloseable {
 
     @Override
     public void close() {
+        if (!closed.compareAndSet(false, true)) return;
         server.stop(0);
         workers.shutdownNow();
         try {
             query.close();
         } catch (Exception e) {
             System.err.println("Studio could not close its query repository");
+        }
+        try {
+            examples.close();
+        } catch (Exception e) {
+            System.err.println("Studio could not remove its temporary example");
+        }
+        try {
+            drivers.close();
+        } catch (Exception e) {
+            System.err.println("Studio could not close its JDBC drivers");
         }
     }
 
@@ -66,7 +85,10 @@ final class StudioServer implements AutoCloseable {
             if (exchange.getRequestMethod().equals("GET")) {
                 if (path.equals("/api/workspace")) {
                     sendJson(exchange, 200, sample.deepCopy().put("actionPort", actionPort)
+                            .put("localExamples", examples.hasLocalOrders())
                             .put("configuredActionToken", actions.hasConfiguredToken()));
+                } else if (path.equals("/api/drivers")) {
+                    sendJson(exchange, 200, JSON.createObjectNode().set("drivers", drivers.catalog()));
                 } else if (ASSETS.containsKey(path)) {
                     staticAsset(exchange, path);
                 } else error(exchange, 404, "Studio route is unavailable");
@@ -94,7 +116,7 @@ final class StudioServer implements AutoCloseable {
     }
 
     private void post(HttpExchange exchange, String path) throws IOException {
-        if (!Set.of("/api/export", "/api/import", "/api/run", "/api/action").contains(path)) {
+        if (!Set.of("/api/export", "/api/import", "/api/run", "/api/action", "/api/examples", "/api/drivers").contains(path)) {
             error(exchange, 404, "Studio route is unavailable");
             return;
         }
@@ -146,10 +168,27 @@ final class StudioServer implements AutoCloseable {
         exchange.sendResponseHeaders(200, 0);
         var trace = new StudioRun(exchange.getResponseBody());
         try {
-            trace.finish(path.equals("/api/action") ? actions.run(input, trace) : query.run(input, trace));
+            trace.finish(run(path, input, trace));
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             trace.failed(e);
+        }
+    }
+
+    private ObjectNode run(String path, JsonNode input, StudioRun trace) throws Exception {
+        switch (path) {
+            case "/api/drivers":
+                var result = JSON.createObjectNode().put("ok", true).put("kind", "drivers");
+                result.set("drivers", trace.step("driver", "Install the JDBC driver", () -> drivers.install(input.path("id").asText())));
+                return result;
+            case "/api/examples":
+                return examples.open(input.path("id").asText(), trace).put("ok", true).put("kind", "workspace");
+            case "/api/action":
+                if (!input.path("localExample").asBoolean()) return actions.run(input, trace);
+                StudioActions localActions = examples.actions();
+                return input.path("automationExample").asBoolean() ? localActions.automationExample(trace) : localActions.run(input, trace);
+            default:
+                return query.run(input, trace, input.path("localExample").asBoolean() ? examples.connection() : null);
         }
     }
 

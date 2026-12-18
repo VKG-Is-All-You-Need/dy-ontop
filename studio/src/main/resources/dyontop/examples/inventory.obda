@@ -1,0 +1,9 @@
+[PrefixDeclaration]
+ex: https://example.org/inventory/
+xsd: http://www.w3.org/2001/XMLSchema#
+
+[MappingDeclaration] @collection [[
+mappingId Stock
+target ex:item/{sku} a ex:StockItem ; ex:product {product}^^xsd:string ; ex:warehouse {warehouse}^^xsd:string ; ex:units {units}^^xsd:integer ; ex:reorderAt {reorder_at}^^xsd:integer .
+source SELECT sku, product, warehouse, units, reorder_at FROM app.stock
+]]

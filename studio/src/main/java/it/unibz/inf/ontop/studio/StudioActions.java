@@ -9,6 +9,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 final class StudioActions {
     private static final int RESPONSE_LIMIT = 128 * 1024;
@@ -26,6 +27,38 @@ final class StudioActions {
     }
 
     boolean hasConfiguredToken() { return !configuredToken.isEmpty(); }
+
+    ObjectNode automationExample(StudioRun trace) throws Exception {
+        var input = StudioServer.JSON.createObjectNode().put("ontology", "orders").put("action", "createOrder")
+                .put("execute", true).put("key", "studio-automation-example-1001");
+        input.putObject("parameters").put("orderId", 1001);
+        var created = trace.step("createOrder", "Create sample order 1001", () -> {
+            var result = apply(request(input), true);
+            if (!result.path("ok").asBoolean()) throw new IOException("Could not create the sample order");
+            return result;
+        });
+        String executionId = created.path("executionId").asText();
+        return trace.step("automation", "Wait for the approval rule", () -> {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
+            do {
+                var response = send(request("/v1/automation-runs?limit=25", input).GET().build());
+                var runs = readJson(response);
+                if (response.statusCode() != 200 || !runs.isArray()) throw new IOException("Could not read sample automation history");
+                for (JsonNode run : runs) {
+                    if (!executionId.equals(run.path("sourceExecutionId").asText())) continue;
+                    String status = run.path("status").asText();
+                    if (status.equals("SUCCEEDED")) {
+                        var result = StudioServer.JSON.createObjectNode().put("ok", true).put("kind", "automation");
+                        result.set("run", run);
+                        return result;
+                    }
+                    if (status.equals("FAILED") || status.equals("SKIPPED")) throw new IOException("The sample approval rule ended as " + status);
+                }
+                Thread.sleep(150);
+            } while (System.nanoTime() < deadline);
+            throw new IOException("The sample approval rule is still running. Run the example again to retrieve its result.");
+        });
+    }
 
     ObjectNode run(JsonNode input, StudioRun trace) throws Exception {
         if (input.path("catalog").asBoolean(false)) {
@@ -109,13 +142,19 @@ final class StudioActions {
     }
 
     private static JsonNode read(HttpResponse<java.io.InputStream> response) throws IOException {
+        JsonNode body = readJson(response);
+        if (!body.isObject()) throw new IOException("The Action service did not return a JSON object");
+        return body;
+    }
+
+    private static JsonNode readJson(HttpResponse<java.io.InputStream> response) throws IOException {
         JsonNode body;
         try (var stream = response.body()) {
             byte[] bytes = stream.readNBytes(RESPONSE_LIMIT + 1);
             if (bytes.length > RESPONSE_LIMIT) throw new IOException("Action response exceeds the Studio preview limit");
             body = StudioServer.JSON.readTree(bytes);
         }
-        if (body == null || !body.isObject()) throw new IOException("The Action service did not return a JSON object");
+        if (body == null) throw new IOException("The Action service did not return JSON");
         return body;
     }
 

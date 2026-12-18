@@ -1,0 +1,10 @@
+PREFIX ex: <https://example.org/inventory/>
+SELECT ?product ?warehouse ?units ?reorderAt WHERE {
+  ?item a ex:StockItem ;
+        ex:product ?product ;
+        ex:warehouse ?warehouse ;
+        ex:units ?units ;
+        ex:reorderAt ?reorderAt .
+  FILTER(?units < ?reorderAt)
+}
+ORDER BY ?units
