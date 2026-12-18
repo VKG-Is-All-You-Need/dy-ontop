@@ -2,14 +2,15 @@
 
 用订单审批检查从打开配置到验证写回的完整路径。Dy-Ontop 的工作区由本体、读写映射和工作流文件组成。Ontop 将 SPARQL 改写为数据库查询，Action 服务在 PostgreSQL 事务内解析目标、检查前置条件并提交写回和成功审计。 [Studio 操作流程](11-studio.md) · [事务设计](06-action-transaction-boundary.md)
 
-## 同类工具对比
+## Foundry OSDK 参考
 
-| 工具 | 公开实现中的做法 | Dy-Ontop 的进展 |
-| --- | --- | --- |
-| Palantir Foundry | Action Type API 提供动作目录与参数类型，OSDK 通过模式区分预检和执行。Object Sentinel 用对象变更触发预设操作。 | Studio 用权限过滤后的已发布目录生成表单。确认阶段固定参数和行版本，PostgreSQL 保存回执。现有 YAML 自动化可以监听已提交的创建事件并执行审批。 [Action Type SDK](https://github.com/palantir/foundry-platform-python/blob/00689d4ef4b067438694b2f273ed33927012b357/foundry_sdk/v2/ontologies/action_type.py#L238-L287) · [OSDK applyAction](https://github.com/palantir/osdk-ts/blob/555023ea459b87fd4550fd858d727a06cd2ffac0/packages/client/src/actions/applyAction.ts#L182-L212) · [Object Sentinel](https://github.com/palantir/osdk-ts/blob/555023ea459b87fd4550fd858d727a06cd2ffac0/packages/client.unstable/src/generated/object-sentinel/api/__components.ts) |
-| Hasura | Console 把动作定义、入参和实时调用测试放在同一工作台。 | Studio 可编辑 Action 定义和写映射，验证草稿，然后调用已发布的 Action。发布目录里的参数类型为表单和其他客户端提供相同契约。 [Hasura 快速入门](https://github.com/hasura/graphql-engine/blob/0c023c9a3418f9d05f53b09fb84d2c09218368ef/docs/docs/actions/quickstart.mdx#L139-L151) |
-| DBeaver | 提供 SQL 编辑器、执行计划与数据库驱动管理。 | **查看 SQL** 展示 Ontop 生成的 SQL 与 RDF 构造步骤，执行控制台按阶段显示耗时。数据库自己的物理执行计划仍由相应数据库工具提供。 [DBeaver README](https://github.com/dbeaver/dbeaver/blob/44090eae32187167acf7898cdc92cf7c5c7e8e77/README.md#L10-L15) |
-| Supabase CLI | 用 `init` 和 `start` 启动可重复的本地环境。 | `dyontop studio` 直接运行内置 DuckDB 样例。工作区可通过 ZIP 恢复并复用配置。PostgreSQL 写回样例目前按部署指南初始化。 [Supabase 本地开发](https://github.com/supabase/cli/blob/6666a6af5b243e968de4ff42a98dfe8133925682/README.md#L51-L74) · [Dy-Ontop CLI](10-cli-and-duckdb.md) |
+Palantir 的公开 React OSDK 文档以员工对象和新的职称为例，展示从业务对象调用类型化 Action 的方式。`validateAction` 可以单独校验参数和提交条件，`applyAction` 执行写入。SDK 提供结构化的校验原因、提交中的状态和对象编辑摘要，并刷新缓存中受影响的对象。公开的待办应用源码演示了如何在当前项目中填写并提交新任务。 [React Action 指南](https://github.com/palantir/osdk-ts/blob/main/docs/content/react/actions.mdx) · [待办应用示例](https://github.com/palantir/osdk-ts/blob/main/examples/example-tutorial-todo-app-sdk-2.x/src/CreateTaskDialog.tsx)
+
+Dy-Ontop 将这些产品思路用于订单审批。桌面工作区从待审批对象入手，用户查看针对该对象的检查结果，按已发布的参数核对并提交，随后查看带执行 ID 的回执。配置与查询放在单独打开的高级工作台。Action 服务在提交时重新检查授权、前置条件和行版本。 [Studio 操作流程](11-studio.md) · [事务设计](06-action-transaction-boundary.md)
+
+## 桌面预览版验收
+
+用当前平台的桌面发行包启动 Studio。选择订单，查看业务对象和检查结果，确认审批，核对回执中的执行 ID 和订单状态。再打开高级工作台，检查 SPARQL、SQL 和配置工具也可从桌面访问。需要验证提交后的库内状态时，可通过同库读映射查询订单，核对状态、行版本和对应的成功审计。
 
 ## 内核测量
 
@@ -24,13 +25,12 @@
 
 在部署检查中，Dy-Ontop 会把写映射解析出的插入列、赋值列、条件列和递增表达式引用与 PostgreSQL 元数据核对。测试将订单状态列改成一个不存在的名字，确认部署检查直接报告具体列。 [实库测试](../../action/runtime/src/test/java/it/unibz/inf/ontop/action/DynamicActionPostgreSQLTest.java)
 
-## 验收记录
+## 较早的验收记录
 
 - JDK 11 下运行 Action、连接、HTTP 和配置测试，其中 25 项连接真实 PostgreSQL。覆盖版本冲突、失败回滚、同键重放、权限隔离和已提交事件的自动化。
 - 用发行 ZIP 跑通 DuckDB SELECT、ASK、SQL 改写预览和工作区导出再打开。写回从同一发行包启动 PostgreSQL Action 服务。在桌面和手机宽度检查界面，验证 JSON 中的 `9007199254740993` 命中正确订单，并在丢失提交回执后用原键重试。SPARQL 最终读到 `APPROVED` 与版本 `9`，数据库仅记录一次成功审计。
 
 ## 后续优先项
 
-1. 给 PostgreSQL 样例补充可重复启动入口，让 DuckDB 查询体验自然过渡到同库写回。
-2. 让工作区记录文件角色与原始路径，并在导出时核对服务配置引用，减少自定义项目迁移成本。
-3. 增加持续运行的自动化负载测试。当前登记逻辑每轮查询从规则首次启用时间开始筛选未处理事件。历史规模增长后，优先评估与成功审计同事务的持久队列，测试迟提交事件和升级补录。 [自动化登记实现](../../action/runtime/src/main/java/it/unibz/inf/ontop/action/WorkflowStore.java)
+1. 让工作区记录文件角色与原始路径，并在导出时核对服务配置引用，减少自定义项目迁移成本。
+2. 增加持续运行的自动化负载测试。当前登记逻辑每轮查询从规则首次启用时间开始筛选未处理事件。历史规模增长后，优先评估与成功审计同事务的持久队列，测试迟提交事件和升级补录。 [自动化登记实现](../../action/runtime/src/main/java/it/unibz/inf/ontop/action/WorkflowStore.java)

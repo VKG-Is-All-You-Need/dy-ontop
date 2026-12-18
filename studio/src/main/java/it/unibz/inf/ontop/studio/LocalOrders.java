@@ -70,6 +70,10 @@ final class LocalOrders implements AutoCloseable {
         return properties;
     }
 
+    Connection openConnection() throws SQLException {
+        return DriverManager.getConnection(url + "?connectTimeout=2&socketTimeout=2", "postgres", password);
+    }
+
     private void startDatabase() throws Exception {
         Path data = temporary.resolve("db");
         Path passwordFile = temporary.resolve("password");
@@ -127,7 +131,7 @@ final class LocalOrders implements AutoCloseable {
         while ((postgres == null || postgres.isAlive()) && System.nanoTime() < deadline) {
             Connection connection;
             try {
-                connection = DriverManager.getConnection(url + "?connectTimeout=2&socketTimeout=2", "postgres", password);
+                connection = openConnection();
             } catch (SQLException e) {
                 Thread.sleep(100);
                 continue;

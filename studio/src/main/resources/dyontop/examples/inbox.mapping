@@ -1,0 +1,3 @@
+mappingId OrderPurchaseDetails
+target ex:instance/{tenant_id}/{order_id} ex:subject {subject}^^xsd:string ; ex:supplier {supplier}^^xsd:string ; ex:amount {amount}^^xsd:decimal ; ex:requester {requester}^^xsd:string ; ex:purpose {purpose}^^xsd:string .
+source SELECT tenant_id, order_id, subject, supplier, amount, requester, purpose FROM app.order_details

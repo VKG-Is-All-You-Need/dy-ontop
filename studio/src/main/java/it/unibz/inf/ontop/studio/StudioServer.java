@@ -1,10 +1,6 @@
 package it.unibz.inf.ontop.studio;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -19,31 +15,23 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
+
 final class StudioServer implements AutoCloseable {
-    static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder()
-            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private static final Map<String, String> ASSETS = Map.of("/", "text/html", "/studio.css", "text/css", "/studio.js", "text/javascript");
+    private static final Map<String, StudioRuntime.Operation> OPERATIONS = Map.of(
+            "/api/run", StudioRuntime.Operation.QUERY, "/api/action", StudioRuntime.Operation.ACTION,
+            "/api/examples", StudioRuntime.Operation.EXAMPLE, "/api/drivers", StudioRuntime.Operation.DRIVER);
 
     private final HttpServer server;
     private final ThreadPoolExecutor workers = new ThreadPoolExecutor(4, 4, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(16), new ThreadPoolExecutor.CallerRunsPolicy());
-    private final ObjectNode sample;
-    private final int actionPort;
-    private final StudioActions actions;
-    private final StudioQuery query;
-    private final StudioDrivers drivers;
-    private final StudioExamples examples;
+    private final StudioRuntime runtime;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     StudioServer(int port, int actionPort, ObjectNode sample, String actionToken, Path bundle, Path applicationData) throws IOException {
-        this.actions = new StudioActions(actionPort, actionToken);
-        this.drivers = new StudioDrivers(applicationData.resolve("drivers"));
-        this.examples = new StudioExamples(bundle, applicationData);
-        this.query = new StudioQuery(drivers);
+        runtime = new StudioRuntime(actionPort, sample, actionToken, bundle, applicationData);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 32);
-        this.sample = sample;
-        this.actionPort = actionPort;
         server.setExecutor(workers);
         server.createContext("/", this::handle);
     }
@@ -57,21 +45,7 @@ final class StudioServer implements AutoCloseable {
         if (!closed.compareAndSet(false, true)) return;
         server.stop(0);
         workers.shutdownNow();
-        try {
-            query.close();
-        } catch (Exception e) {
-            System.err.println("Studio could not close its query repository");
-        }
-        try {
-            examples.close();
-        } catch (Exception e) {
-            System.err.println("Studio could not remove its temporary example");
-        }
-        try {
-            drivers.close();
-        } catch (Exception e) {
-            System.err.println("Studio could not close its JDBC drivers");
-        }
+        runtime.close();
     }
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -84,11 +58,9 @@ final class StudioServer implements AutoCloseable {
             String path = exchange.getRequestURI().getPath();
             if (exchange.getRequestMethod().equals("GET")) {
                 if (path.equals("/api/workspace")) {
-                    sendJson(exchange, 200, sample.deepCopy().put("actionPort", actionPort)
-                            .put("localExamples", examples.hasLocalOrders())
-                            .put("configuredActionToken", actions.hasConfiguredToken()));
+                    sendJson(exchange, 200, runtime.workspace());
                 } else if (path.equals("/api/drivers")) {
-                    sendJson(exchange, 200, JSON.createObjectNode().set("drivers", drivers.catalog()));
+                    sendJson(exchange, 200, JSON.createObjectNode().set("drivers", runtime.drivers()));
                 } else if (ASSETS.containsKey(path)) {
                     staticAsset(exchange, path);
                 } else error(exchange, 404, "Studio route is unavailable");
@@ -116,7 +88,8 @@ final class StudioServer implements AutoCloseable {
     }
 
     private void post(HttpExchange exchange, String path) throws IOException {
-        if (!Set.of("/api/export", "/api/import", "/api/run", "/api/action", "/api/examples", "/api/drivers").contains(path)) {
+        var operation = OPERATIONS.get(path);
+        if (operation == null && !path.equals("/api/export") && !path.equals("/api/import")) {
             error(exchange, 404, "Studio route is unavailable");
             return;
         }
@@ -168,27 +141,10 @@ final class StudioServer implements AutoCloseable {
         exchange.sendResponseHeaders(200, 0);
         var trace = new StudioRun(exchange.getResponseBody());
         try {
-            trace.finish(run(path, input, trace));
+            trace.finish(runtime.run(operation, input, trace));
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             trace.failed(e);
-        }
-    }
-
-    private ObjectNode run(String path, JsonNode input, StudioRun trace) throws Exception {
-        switch (path) {
-            case "/api/drivers":
-                var result = JSON.createObjectNode().put("ok", true).put("kind", "drivers");
-                result.set("drivers", trace.step("driver", "Install the JDBC driver", () -> drivers.install(input.path("id").asText())));
-                return result;
-            case "/api/examples":
-                return examples.open(input.path("id").asText(), trace).put("ok", true).put("kind", "workspace");
-            case "/api/action":
-                if (!input.path("localExample").asBoolean()) return actions.run(input, trace);
-                StudioActions localActions = examples.actions();
-                return input.path("automationExample").asBoolean() ? localActions.automationExample(trace) : localActions.run(input, trace);
-            default:
-                return query.run(input, trace, input.path("localExample").asBoolean() ? examples.connection() : null);
         }
     }
 

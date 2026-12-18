@@ -53,7 +53,7 @@ final class StudioDrivers implements AutoCloseable {
     StudioDrivers(Path directory) { this.directory = directory; }
 
     synchronized ArrayNode catalog() {
-        var result = StudioServer.JSON.createArrayNode();
+        var result = StudioRuntime.JSON.createArrayNode();
         for (Spec spec : CATALOG) {
             result.addObject().put("id", spec.id).put("name", spec.name).put("driver", spec.driver)
                     .put("url", spec.example).put("prefix", spec.prefix).put("bundled", spec.artifact == null)

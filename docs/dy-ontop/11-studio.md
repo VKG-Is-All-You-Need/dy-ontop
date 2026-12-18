@@ -1,45 +1,38 @@
 # Dy-Ontop Studio
 
-Studio 是 Dy-Ontop 的配置编辑与实时测试工作台。桌面发行包自带 Java、DuckDB 和示例专用 PostgreSQL，点开程序就会启动本地引擎并打开默认浏览器。界面支持中英文。 [桌面版下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
-
-![Dy-Ontop Studio 中的订单查询和实时执行轨迹](assets/studio-workspace.png)
+从 Preview 5 起，Studio 以独立桌面窗口运行。桌面发行包自带 Java、DuckDB JDBC 驱动和示例专用 PostgreSQL，并提供中英文界面。 [桌面版下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
 
 ## 启动
 
-在 GitHub Release 的 **Assets** 中选择适合系统的桌面包。
+在 GitHub Releases 中打开预览版的 **Assets**，选择对应的平台文件。
 
 | 平台 | 打开方式 |
 | --- | --- |
-| Windows x64 | 双击 `windows-x64.msi` 安装，再从开始菜单打开 **Dy-Ontop Studio**。也可以解压便携 ZIP，双击 `Dy-Ontop Studio.exe`。安装版可从系统设置的已安装应用中卸载。 |
+| Windows x64 | 打开 `windows-x64.msi` 安装，再从开始菜单启动 **Dy-Ontop Studio**。便携 ZIP 解压后可直接打开 `Dy-Ontop Studio.exe`。 |
 | macOS | Apple 芯片选择 `macos-arm64.zip`，Intel 芯片选择 `macos-x64.zip`。解压并打开 `Dy-Ontop Studio.app`。 |
 | Linux x64 | 解压 `linux-x64.tar.gz`，打开包内 `bin/Dy-Ontop Studio`。 |
 
-关闭桌面启动窗口会退出本地引擎。便携版可以在退出后删除解压目录。桌面预览使用开发者自签或未签名发行包，Windows 或 macOS 可能在首次打开时要求系统确认。通过项目发布页提供的 SHA‑256 文件可校验下载。
+可使用发布页提供的 SHA-256 文件校验下载。Windows 或 macOS 可能在首次打开时要求系统确认。退出 Studio 后可删除便携版的解压目录。
 
-## 试用内置示例
+## 审批订单
 
-启动时先显示示例选择页。
+首次打开桌面应用时，首页显示订单审批队列。内置订单与自动化示例使用本机独立的临时 PostgreSQL 数据库。
 
-![Studio 首次启动时的内置示例选择页](assets/studio-desktop-examples.png)
+1. 从队列选择订单，查看对象详情。
+2. 查看该订单的审批动作和检查结果，核对表单内容。
+3. 确认前核对目标订单和提交内容。Action 服务在写入前再次检查授权、当前业务条件和行版本。
+4. 提交完成后查看回执和执行 ID，并核对更新后的订单状态。
 
-| 示例 | 可以试到的功能 |
-| --- | --- |
-| 审批一条订单 | 从 SPARQL 结果点订单 42，查看通过预检的审批建议，再核对并确认。刷新查询可以看到版本增加和状态变为 `APPROVED`。 |
-| 看自动化执行 | 点击 **创建示例订单**。真实规则监听已提交的创建事件，自动审批订单 1001。控制台展示创建与审批的两个执行 ID。 |
-| 查找低库存 | 查询库存本体，找出低于补货线的商品，并查看 Ontop 改写生成的 SQL。 |
-| 浏览订单 | 用内置 DuckDB 数据练习 SELECT 和 ASK。 |
+还可以切换到库存和自动化示例。自动化示例用一条已提交的订单创建事件触发审批。
 
-订单写回和规则示例使用独立的临时 PostgreSQL 库。退出软件后清理该示例库。示例令牌和数据库密码留在本地进程内。
+## 高级工作台
 
-## 连接自己的数据库
+需要查看 SPARQL、Ontop 生成的 SQL 或工作区配置时，主动打开高级工作台。使用自己的业务数据时，按部署指南配置 PostgreSQL Action 服务、调用者身份和权限。 [PostgreSQL 与工作流部署](09-configured-workflows.md)
 
-打开 **数据库驱动**。DuckDB 和 PostgreSQL 驱动已内置。H2、MySQL、MariaDB、SQL Server 和 SQLite 可以点击 **安装**，Studio 从 Maven Central 下载固定版本、校验 SHA‑256，并在当前会话启用。联网失败时，工作台会显示下载状态和网络提示。
+## 可选的命令行 Web 工作台
 
-点击 **使用** 后，填写数据库主机、数据库名和所需账号，Studio 会生成连接 URL。文件型数据库填写数据库文件，特殊连接选项可在 **高级 JDBC URL** 里调整。工作区保存连接配置，映射和本体仍可在文件面板编辑或导入。
 
-## 命令行与已有工作区
-
-命令行发行包可用 `./dyontop studio`，然后打开 `http://127.0.0.1:8120/`。Windows 使用 `dyontop.bat studio`。追加 `--port 8121` 可改用其他本地端口。 [CLI 发行包](10-cli-and-duckdb.md)
+开发人员可以从命令行打开独立的本地 Web 工作台。命令行发行包可用 `./dyontop studio`，然后打开 `http://127.0.0.1:8120/`。Windows 使用 `dyontop.bat studio`。追加 `--port 8121` 可改用其他本地端口。 [CLI 发行包](10-cli-and-duckdb.md)
 
 团队可以共用导出的工作区。启动时用 `--workspace` 加载 ZIP，Studio 会直接运行其中的 SPARQL。令牌可由启动环境提供，浏览器只接收是否已配置的标记。以下命令使用已部署的本地 Action 服务和现有的 `ACTION_TOKEN`。
 
@@ -56,7 +49,7 @@ cd dyontop-dist
 ./dyontop studio
 ```
 
-## 编辑与现场验证
+### 编辑与现场验证
 
 左侧项目树支持编辑 OWL 本体、Ontop `.obda` 或 R2RML、JDBC properties、Action Turtle、YAML 写映射、Agent 与自动化规则、服务启动配置和 SPARQL。用顶部的 `导出 ZIP` 保存当前草稿，也可以通过项目树的 `＋` 重新打开 ZIP 或导入单文件。重新打开 ZIP 会恢复文件内容和映射格式。导出的部署配置可在解压后使用，按项目核对 `server.properties` 中的相对路径和身份文件。
 
@@ -65,7 +58,7 @@ cd dyontop-dist
 - **配置校验** 重新装配读映射和数据库元数据，检查 Action 的 RDF 定义、SQL 写映射和工作流引用。用 `dyontop action --check` 核对 PostgreSQL 中实际存在的写映射列及审计表。
 - **执行控制台** 显示实时阶段、耗时条、错误信息、查询结果或 Action 回执。运行历史保存在当前页面会话。按 `Ctrl+Enter` 或 `⌘+Enter` 运行当前检查。
 
-## 从查询结果找到适用的 Action
+### 从查询结果找到适用的 Action
 
 ![Studio 从订单对象生成审批建议，填入大整数订单键、默认备注并显示已预检的行版本](assets/studio-object-suggestions.png)
 

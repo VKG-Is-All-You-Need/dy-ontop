@@ -7,11 +7,21 @@ import java.io.OutputStream;
 import java.util.concurrent.TimeUnit;
 
 final class StudioRun {
-    private final OutputStream output;
+    private final EventSink sink;
     private final long started = System.nanoTime();
 
     StudioRun(OutputStream output) {
-        this.output = output;
+        this(event -> {
+            output.write(StudioRuntime.JSON.writeValueAsBytes(event));
+            output.write('\n');
+            output.flush();
+        });
+    }
+
+    StudioRun(EventSink sink) { this.sink = sink; }
+
+    interface EventSink {
+        void accept(ObjectNode event) throws IOException;
     }
 
     interface Work<T> {
@@ -20,7 +30,7 @@ final class StudioRun {
 
     <T> T step(String id, String label, Work<T> work) throws Exception {
         long begin = System.nanoTime();
-        var event = StudioServer.JSON.createObjectNode().put("type", "step").put("id", id).put("label", label);
+        var event = StudioRuntime.JSON.createObjectNode().put("type", "step").put("id", id).put("label", label);
         send(event.put("status", "running"));
         T result;
         try {
@@ -37,14 +47,14 @@ final class StudioRun {
         send(result.put("type", "result").put("milliseconds", elapsed(started)));
     }
 
-    void failed(Exception error) throws IOException {
-        finish(StudioServer.JSON.createObjectNode().put("ok", false).put("message", message(error)));
+    ObjectNode failed(Exception error) throws IOException {
+        var result = StudioRuntime.JSON.createObjectNode().put("ok", false).put("message", message(error));
+        finish(result);
+        return result;
     }
 
     private void send(ObjectNode event) throws IOException {
-        output.write(StudioServer.JSON.writeValueAsBytes(event));
-        output.write('\n');
-        output.flush();
+        sink.accept(event.deepCopy());
     }
 
     private static long elapsed(long begin) {

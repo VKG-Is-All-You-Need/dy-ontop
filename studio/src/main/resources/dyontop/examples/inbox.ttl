@@ -1,0 +1,5 @@
+ex:subject a owl:DatatypeProperty .
+ex:supplier a owl:DatatypeProperty .
+ex:amount a owl:DatatypeProperty .
+ex:requester a owl:DatatypeProperty .
+ex:purpose a owl:DatatypeProperty .

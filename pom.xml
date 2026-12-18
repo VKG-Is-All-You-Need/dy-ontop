@@ -138,6 +138,8 @@
         <h2gis.version>2.2.3</h2gis.version>
         <h2.version>2.2.220</h2.version>
         <duckdb-jdbc.version>1.4.2.0</duckdb-jdbc.version>
+        <flatlaf.version>3.6.2</flatlaf.version>
+        <rsyntaxtextarea.version>3.6.0</rsyntaxtextarea.version>
         <hamcrest.version>1.3</hamcrest.version>
         <hikari-cp.version>3.4.5</hikari-cp.version>
         <httpclient.version>4.5.13</httpclient.version>
@@ -1067,6 +1069,18 @@
                 <groupId>com.fasterxml.jackson.dataformat</groupId>
                 <artifactId>jackson-dataformat-yaml</artifactId>
                 <version>${jackson.version}</version>
+            </dependency>
+
+            <!-- Desktop Studio controls and configuration editor -->
+            <dependency>
+                <groupId>com.formdev</groupId>
+                <artifactId>flatlaf</artifactId>
+                <version>${flatlaf.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.fifesoft</groupId>
+                <artifactId>rsyntaxtextarea</artifactId>
+                <version>${rsyntaxtextarea.version}</version>
             </dependency>
 
             <!-- Gson -->

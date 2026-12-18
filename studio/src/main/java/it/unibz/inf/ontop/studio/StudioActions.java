@@ -29,7 +29,7 @@ final class StudioActions {
     boolean hasConfiguredToken() { return !configuredToken.isEmpty(); }
 
     ObjectNode automationExample(StudioRun trace) throws Exception {
-        var input = StudioServer.JSON.createObjectNode().put("ontology", "orders").put("action", "createOrder")
+        var input = StudioRuntime.JSON.createObjectNode().put("ontology", "orders").put("action", "createOrder")
                 .put("execute", true).put("key", "studio-automation-example-1001");
         input.putObject("parameters").put("orderId", 1001);
         var created = trace.step("createOrder", "Create sample order 1001", () -> {
@@ -48,7 +48,7 @@ final class StudioActions {
                     if (!executionId.equals(run.path("sourceExecutionId").asText())) continue;
                     String status = run.path("status").asText();
                     if (status.equals("SUCCEEDED")) {
-                        var result = StudioServer.JSON.createObjectNode().put("ok", true).put("kind", "automation");
+                        var result = StudioRuntime.JSON.createObjectNode().put("ok", true).put("kind", "automation");
                         result.set("run", run);
                         return result;
                     }
@@ -73,15 +73,15 @@ final class StudioActions {
     }
 
     private ObjectNode suggest(JsonNode input) throws IOException, InterruptedException {
-        var body = StudioServer.JSON.createObjectNode().put("targetIri", input.path("suggestTarget").asText());
+        var body = StudioRuntime.JSON.createObjectNode().put("targetIri", input.path("suggestTarget").asText());
         var request = request("/v1/action-suggestions", input).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(StudioServer.JSON.writeValueAsBytes(body)));
+                .POST(HttpRequest.BodyPublishers.ofByteArray(StudioRuntime.JSON.writeValueAsBytes(body)));
         return serviceResult("suggestions", send(request.build()));
     }
 
     private static ObjectNode serviceResult(String kind, HttpResponse<java.io.InputStream> response) throws IOException {
         JsonNode body = read(response);
-        var result = StudioServer.JSON.createObjectNode().put("kind", kind).put("status", response.statusCode())
+        var result = StudioRuntime.JSON.createObjectNode().put("kind", kind).put("status", response.statusCode())
                 .put("ok", response.statusCode() == 200);
         result.set("response", body);
         return result;
@@ -91,13 +91,13 @@ final class StudioActions {
         String ontology = name(input, "ontology");
         String action = name(input, "action");
         boolean execute = input.path("execute").asBoolean(false);
-        var body = StudioServer.JSON.createObjectNode();
+        var body = StudioRuntime.JSON.createObjectNode();
         body.set("parameters", parameters(input));
         body.putObject("options").put("mode", execute ? "VALIDATE_AND_EXECUTE" : "VALIDATE_ONLY")
                 .put("returnEdits", execute ? "ALL_V2_WITH_DELETIONS" : "NONE");
         var request = request("/api/v2/ontologies/" + ontology + "/actions/" + action + "/apply", input)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(StudioServer.JSON.writeValueAsBytes(body)));
+                .POST(HttpRequest.BodyPublishers.ofByteArray(StudioRuntime.JSON.writeValueAsBytes(body)));
         if (execute) {
             String key = input.path("key").asText();
             if (!key.matches("[A-Za-z0-9_.-]{1,128}")) throw new IllegalArgumentException("Supply an idempotency key for execution");
@@ -124,7 +124,7 @@ final class StudioActions {
             if (!parameters.isMissingNode() || !input.get("parametersText").isTextual())
                 throw new IllegalArgumentException("Supply parameters as one JSON object");
             try {
-                parameters = StudioServer.JSON.readTree(input.get("parametersText").textValue());
+                parameters = StudioRuntime.JSON.readTree(input.get("parametersText").textValue());
             } catch (IOException e) {
                 throw new IllegalArgumentException("Action parameters contain invalid JSON or duplicate fields");
             }
@@ -152,7 +152,7 @@ final class StudioActions {
         try (var stream = response.body()) {
             byte[] bytes = stream.readNBytes(RESPONSE_LIMIT + 1);
             if (bytes.length > RESPONSE_LIMIT) throw new IOException("Action response exceeds the Studio preview limit");
-            body = StudioServer.JSON.readTree(bytes);
+            body = StudioRuntime.JSON.readTree(bytes);
         }
         if (body == null) throw new IOException("The Action service did not return JSON");
         return body;
@@ -164,7 +164,7 @@ final class StudioActions {
         boolean valid = response.statusCode() == 200 && body.path("validation").path("result").asText().equals("VALID");
         var receipt = response.headers().firstValue("X-Dy-Execution-Id");
         if (valid && execute && receipt.isEmpty()) throw new IOException("The Action service returned no execution receipt");
-        var result = StudioServer.JSON.createObjectNode().put("ok", valid).put("kind", "action").put("status", response.statusCode());
+        var result = StudioRuntime.JSON.createObjectNode().put("ok", valid).put("kind", "action").put("status", response.statusCode());
         receipt.ifPresent(id -> result.put("executionId", id));
         response.headers().firstValue("X-Dy-Validation-Code").ifPresent(code -> result.put("validationCode", code));
         response.headers().firstValue("X-Dy-Action-Revision").ifPresent(value -> result.put("actionRevision", value));

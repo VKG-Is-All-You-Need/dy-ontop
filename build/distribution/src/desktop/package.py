@@ -107,6 +107,7 @@ def package(args):
                     if entry.external_attr >> 16 & 0o111:
                         (app / entry.filename).chmod(0o755)
         install_postgres(app / "postgres", postgres, expected, args.postgres_archive)
+        shutil.copy2(Path(__file__).with_name("studio-icon.png"), app / "studio-icon.png")
         prepare_launcher(app)
         runtime = work / "runtime"
         make_runtime(runtime, args.java_home, system)
@@ -145,7 +146,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--version", default="0.1.4")
+    parser.add_argument("--version", default="0.1.5")
     parser.add_argument("--java-home", default=os.environ.get("JAVA_HOME", ""))
     parser.add_argument("--jpackage", default="jpackage")
     parser.add_argument("--postgres-archive", type=Path)

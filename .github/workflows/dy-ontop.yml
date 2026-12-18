@@ -143,9 +143,12 @@ jobs:
       - name: Build the native launcher, Java runtime and built-in database
         shell: bash
         run: python build/distribution/src/desktop/package.py cli/dyontop-*.zip --output out ${{ matrix.options }}
-      - name: Open the native launcher and run the database examples
+      - name: Install a display server for Swing on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth
+      - name: Open the native window and use the database examples
         shell: bash
-        run: python build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-${{ matrix.target }}.${{ matrix.package }} ${{ runner.os == 'Linux' && '--test-drivers' || '' }}
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} python build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-${{ matrix.target }}.${{ matrix.package }} ${{ runner.os == 'Linux' && '--test-drivers' || '' }}
       - name: Verify Windows installation and removal
         if: runner.os == 'Windows'
         shell: pwsh
@@ -187,6 +190,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: dyontop-cli
@@ -220,6 +226,11 @@ jobs:
             mv -- "dyontop-studio-$package" "$tag-$package"
             assets+=("$tag-$package")
           done
+          demo=dy-ontop-studio-demo.mp4
+          if [[ -f "../docs/dy-ontop/assets/$demo" ]]; then
+            cp -- "../docs/dy-ontop/assets/$demo" "$demo"
+            assets+=("$demo")
+          fi
           checksum="$tag.sha256"
           sha256sum "${assets[@]}" > "$checksum"
           assets+=("$checksum")

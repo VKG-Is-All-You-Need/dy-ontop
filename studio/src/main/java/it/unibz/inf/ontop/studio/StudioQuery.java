@@ -75,14 +75,14 @@ final class StudioQuery implements AutoCloseable {
             });
         } else trace.step("reuse", "Reuse compiled mapping", () -> null);
         if (validate) {
-            return StudioServer.JSON.createObjectNode().put("ok", true).put("kind", "validation")
+            return StudioRuntime.JSON.createObjectNode().put("ok", true).put("kind", "validation")
                     .put("message", "Ontology, mapping and connection are ready.");
         }
         try (var connection = repository.getConnection()) {
             String sparql = workspace.require("query");
             if (mode.equals("plan")) {
                 String plan = trace.step("plan", "Reformulate SPARQL to SQL", () -> connection.reformulate(sparql, ImmutableMultimap.of()));
-                return StudioServer.JSON.createObjectNode().put("ok", true).put("kind", "plan").put("plan", plan);
+                return StudioRuntime.JSON.createObjectNode().put("ok", true).put("kind", "plan").put("plan", plan);
             }
             Query parsed = trace.step("sparql", "Parse SPARQL", () ->
                     connection.prepareQuery(QueryLanguage.SPARQL, sparql, (String) null));
@@ -136,7 +136,7 @@ final class StudioQuery implements AutoCloseable {
     }
 
     private static ObjectNode evaluate(Query query) throws Exception {
-        var output = StudioServer.JSON.createObjectNode().put("ok", true);
+        var output = StudioRuntime.JSON.createObjectNode().put("ok", true);
         if (query instanceof BooleanQuery) {
             return output.put("kind", "boolean").put("value", ((BooleanQuery) query).evaluate());
         }
@@ -170,8 +170,8 @@ final class StudioQuery implements AutoCloseable {
     }
 
     private static JsonNode term(Value value) {
-        if (value == null) return StudioServer.JSON.nullNode();
-        var cell = StudioServer.JSON.createObjectNode().put("value", value.stringValue());
+        if (value == null) return StudioRuntime.JSON.nullNode();
+        var cell = StudioRuntime.JSON.createObjectNode().put("value", value.stringValue());
         if (value instanceof IRI) return cell.put("kind", "iri");
         if (value instanceof BNode) return cell.put("kind", "bnode");
         var literal = (Literal) value;

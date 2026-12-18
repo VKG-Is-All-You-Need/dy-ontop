@@ -40,7 +40,7 @@ final class StudioWorkspace {
     }
 
     static ObjectNode sample(Path bundle) throws IOException {
-        var response = StudioServer.JSON.createObjectNode().put("format", "obda");
+        var response = StudioRuntime.JSON.createObjectNode().put("format", "obda");
         var documents = response.putObject("documents");
         for (var file : FILES) {
             String content = Files.readString(bundle.resolve(file.get(2) + file.get(1)));
@@ -73,7 +73,7 @@ final class StudioWorkspace {
 
     static ObjectNode readArchive(byte[] archive) throws IOException {
         if (archive.length > MAX_BYTES) throw new IllegalArgumentException("The workspace exceeds 1 MiB");
-        var response = StudioServer.JSON.createObjectNode().put("format", "obda");
+        var response = StudioRuntime.JSON.createObjectNode().put("format", "obda");
         var documents = response.putObject("documents");
         try (var zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
             ZipEntry entry;
