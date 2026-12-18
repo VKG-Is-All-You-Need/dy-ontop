@@ -1,6 +1,6 @@
 # Dy-Ontop Studio
 
-Preview 6 在独立桌面窗口中提供可配置的业务待办。桌面发行包自带 Java、DuckDB JDBC 驱动和示例专用 PostgreSQL，并提供中英文界面。 [桌面版下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
+Preview 7 提供文件、编辑和视图菜单、工作区侧栏、命令面板与可调整的待办分栏。桌面发行包自带 Java、DuckDB JDBC 驱动和示例专用 PostgreSQL，并提供中英文界面。 [桌面版下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
 
 ## 启动
 
@@ -14,9 +14,19 @@ Preview 6 在独立桌面窗口中提供可配置的业务待办。桌面发行�
 
 可使用发布页提供的 SHA-256 文件校验下载。Windows 或 macOS 可能在首次打开时要求系统确认。退出 Studio 后可删除便携版的解压目录。
 
+## 桌面工作区
+
+左侧显示当前工作区和各业务入口。使用 **文件** 菜单打开工作区、导出配置或打开设置。使用 `Ctrl+K` 或 `⌘K` 搜索命令，按回车执行。拖动待办与对象详情之间的分隔条可调整宽度。**设置** 可选择显示语言、控制启动时是否恢复工作区，以及设置待办的默认筛选。语言设置在重启后应用。
+
+Studio 采用 Orca 工作区的侧栏和命令面板组织方式，复用了深色主题的基础色值并移植了搜索查询的 Unicode 归一化规则。上游使用 MIT 许可，软件包内保留其许可证。 [Orca 源码与许可证](https://github.com/stablyai/orca/tree/7922f6f77b9e7f284f32427bffdbfb2ac43133ff)
+
+## Windows 卸载
+
+退出 Studio 后，在 **设置 → 应用 → 已安装的应用** 中找到 **Dy-Ontop Studio**，选择卸载。勾选 **同时清理本地数据**，再点 **卸载**，即可移除当前用户默认 Studio 数据目录里自动保存的工作区、偏好设置及已校验的 JDBC 缓存。此选项默认关闭。卸载会保留你自己的数据库和导出的工作区文件。
+
 ## 接入自己的业务数据
 
-首次启动会进入 **业务待办**。点击 **项目配置** 或顶部的 **接入工作区** 开始。一个业务工作区配置一个本体对象类型和一个作用于现有对象的已发布操作。
+首次启动会进入 **业务待办**。点击 **项目配置** 或侧栏的 **接入工作区** 开始。一个业务工作区配置一个本体对象类型和一个作用于现有对象的已发布操作。
 
 1. 填写读库的 JDBC URL、驱动、用户名和密码。DuckDB 和 PostgreSQL 驱动随桌面包提供。其他支持的 JDBC 读源可通过界面安装驱动。
 2. 输入操作服务 URL 和会话令牌，点击 **加载已发布的操作**。远程服务使用 HTTPS，同机开发服务可以使用回环地址上的 HTTP。现场写入由服务端已发布的 PostgreSQL 参数化 SQL 写映射和调用者权限决定。 [PostgreSQL 与工作流部署](09-configured-workflows.md)
@@ -29,7 +39,7 @@ Preview 6 在独立桌面窗口中提供可配置的业务待办。桌面发行�
 
 ## 试用内置示例
 
-顶部的 **订单示例** 提供内置审批队列，可以选择订单、核对条件、确认审批并查看回执。还可选择 **库存** 和 **自动化** 示例。订单与自动化示例使用本机独立的临时 PostgreSQL 数据库。自动化由已提交的订单创建事件触发。 [内置订单示例视频](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.5/dy-ontop-studio-demo.mp4)
+从 **示例** 菜单或侧栏打开 **订单示例**，可选择订单、核对条件、确认审批并查看回执。同处提供 **库存** 和 **自动化** 示例。订单与自动化示例使用本机独立的临时 PostgreSQL 数据库。自动化由已提交的订单创建事件触发。 [内置订单示例视频](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.5/dy-ontop-studio-demo.mp4)
 
 ## 高级工作台
 

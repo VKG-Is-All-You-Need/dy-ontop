@@ -13,9 +13,14 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javax.swing.AbstractButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JMenuBar;
+import javax.swing.JSplitPane;
 import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 
@@ -61,6 +66,7 @@ public final class DesktopSmokeAgent {
 
     private static void verify() throws Exception {
         await("visible desktop window", () -> find("studio.window") != null);
+        verifyChrome();
         click("studio.nav.orders");
         await("order 42 in the sample inbox", () -> {
             var orders = (JTable) find("studio.orders.table");
@@ -133,9 +139,42 @@ public final class DesktopSmokeAgent {
         }
     }
 
+    private static void verifyChrome() throws Exception {
+        await("desktop menus, workspace sidebar and resizable detail pane", () ->
+                find("studio.menu") instanceof JMenuBar && find("studio.sidebar") != null
+                        && find("studio.business.split") instanceof JSplitPane);
+        click("studio.sidebar.search");
+        await("command palette", () -> find("studio.palette.query") instanceof JTextField);
+        onEdt(() -> {
+            ((JTextField) find("studio.palette.query")).setText("preferences");
+            var results = (JList<?>) find("studio.palette.results");
+            if (results.getModel().getSize() != 1 || !results.getSelectedValue().toString().contains("Preferences")) {
+                throw new AssertionError("Preferences was not discoverable in the command palette");
+            }
+            SwingUtilities.invokeLater(() -> ((JTextField) find("studio.palette.query")).postActionEvent());
+            return null;
+        });
+        await("search command opened preferences", () -> find("studio.preferences.restore") instanceof JCheckBox);
+        onEdt(() -> {
+            ((JCheckBox) find("studio.preferences.restore")).setSelected(false);
+            ((JCheckBox) find("studio.preferences.all")).setSelected(true);
+            return null;
+        });
+        click("studio.preferences.save");
+        await("saved preferences applied to the work queue", () -> {
+            var filter = (JComboBox<?>) find("studio.business.filter");
+            return filter != null && filter.getSelectedIndex() == 1 && ((AbstractButton) find("studio.nav.orders")).isEnabled();
+        });
+        var saved = Files.readString(Path.of(System.getProperty("dyontop.data"), "desktop-preferences.properties"));
+        if (!saved.contains("reopenWorkspace=false") || !saved.contains("showAllObjects=true")) {
+            throw new AssertionError("The selected preferences were not persisted");
+        }
+    }
+
     private static void verifyBooking() throws Exception {
         String queue = "studio.business.queue";
         await("eligible booking in the configured worklist", () -> row(queue, "Panel rehearsal") >= 0);
+        await("workspace name in the sidebar", () -> text("studio.sidebar.workspace").equals("Rehearsal scheduling"));
         click("studio.business.setup");
         click("studio.setup.discover");
         await("Booking class discovered from the mapped data", () -> selectedChoice("studio.setup.class", "Room booking"));

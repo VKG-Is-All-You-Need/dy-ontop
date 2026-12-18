@@ -8,7 +8,7 @@ Dy-Ontop 以 Ontop 为底座，把业务本体、数据查询、动作和自动�
 
 ## Download Studio
 
-Preview 6 adds a configurable business worklist to the native desktop app. Choose the package for your system under **Assets** on GitHub Releases. The package includes Java, the example PostgreSQL server, and the DuckDB and PostgreSQL JDBC drivers. [Download Dy-Ontop Studio](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
+Preview 7 adds an Orca-style workspace sidebar, desktop menus, a searchable command palette, persistent preferences, and a resizable work queue. Windows uninstallation can also remove Studio's saved workspace, preferences, and managed JDBC cache. The package includes Java, the example PostgreSQL server, and the DuckDB and PostgreSQL JDBC drivers. [Download Dy-Ontop Studio](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases)
 
 | System | Open Studio |
 | --- | --- |

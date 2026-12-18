@@ -1,0 +1,272 @@
+package it.unibz.inf.ontop.studio;
+
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
+import javax.swing.text.DefaultEditorKit;
+import javax.swing.text.JTextComponent;
+import java.awt.BorderLayout;
+import java.awt.Desktop;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.KeyboardFocusManager;
+import java.awt.Toolkit;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static it.unibz.inf.ontop.studio.StudioDesktopWindow.stacked;
+import static it.unibz.inf.ontop.studio.StudioDesktopWindow.vertical;
+import static it.unibz.inf.ontop.studio.StudioLook.*;
+
+final class StudioChrome {
+    private static final int SHORTCUT = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+    private static final String GUIDE = "https://github.com/VKG-Is-All-You-Need/dy-ontop/blob/dy-ontop/studio/docs/dy-ontop/11-studio.md";
+    private final StudioDesktopWindow owner;
+    private final Map<String, Command> commands = new LinkedHashMap<>();
+    private final Map<String, JButton> navigation = new LinkedHashMap<>();
+    private final JLabel project = label("", 13f, Font.BOLD, TEXT);
+    private final JLabel context = label("", 13f, Font.BOLD, TEXT);
+    private final JLabel workspace = label("", 12f, Font.PLAIN, MUTED);
+
+    StudioChrome(StudioDesktopWindow owner) {
+        this.owner = owner;
+        navigation("business", "●", KeyEvent.VK_1);
+        navigation("setup", "＋", KeyEvent.VK_2);
+        navigation("workbench", "≡", KeyEvent.VK_3);
+        navigation("orders", "▤", 0);
+        navigation("inventory", "◇", 0);
+        navigation("automation", "↻", 0);
+        command("open", "menu.open", shortcut(KeyEvent.VK_O), owner::openProject);
+        command("export", "menu.export", KeyStroke.getKeyStroke(KeyEvent.VK_S, SHORTCUT | InputEvent.SHIFT_DOWN_MASK),
+                owner::exportWorkspace);
+        command("refresh", "menu.refresh", shortcut(KeyEvent.VK_R), owner::refreshWorkQueue);
+        command("drivers", "menu.drivers", null, owner::showDrivers);
+        command("preferences", "menu.preferences", shortcut(KeyEvent.VK_COMMA), this::showPreferences);
+        command("guide", "menu.guide", null, this::openGuide);
+        command("about", "menu.about", null, () -> JOptionPane.showMessageDialog(owner,
+                text("app.about"), text("menu.about"), JOptionPane.INFORMATION_MESSAGE));
+    }
+
+    JMenuBar menuBar() {
+        var bar = new JMenuBar();
+        bar.setName("studio.menu");
+        bar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, LINE));
+        var file = menu("file", "open", "export", "preferences");
+        file.addSeparator();
+        var exit = new JMenuItem(text("menu.exit"));
+        exit.setAccelerator(shortcut(KeyEvent.VK_Q));
+        exit.addActionListener(event -> owner.requestClose());
+        file.add(exit);
+        bar.add(file);
+
+        var edit = new JMenu(text("menu.edit"));
+        edit.setMnemonic(KeyEvent.VK_E);
+        edit.add(editorAction("menu.cut", KeyEvent.VK_X, new DefaultEditorKit.CutAction()));
+        edit.add(editorAction("menu.copy", KeyEvent.VK_C, new DefaultEditorKit.CopyAction()));
+        edit.add(editorAction("menu.paste", KeyEvent.VK_V, new DefaultEditorKit.PasteAction()));
+        bar.add(edit);
+
+        var view = menu("view", "nav.business", "nav.setup", "nav.workbench", "refresh");
+        view.addSeparator();
+        var search = new JMenuItem(text("menu.palette"));
+        search.setName("studio.menu.palette");
+        search.setAccelerator(shortcut(KeyEvent.VK_K));
+        search.addActionListener(event -> showPalette());
+        view.add(search);
+        bar.add(view);
+        bar.add(menu("samples", "nav.orders", "nav.inventory", "nav.automation"));
+        bar.add(menu("tools", "drivers"));
+        bar.add(menu("help", "guide", "about"));
+        return bar;
+    }
+
+    JPanel sidebar() {
+        var sidebar = panel(new BorderLayout(0, 12), SIDEBAR);
+        sidebar.setName("studio.sidebar");
+        sidebar.setPreferredSize(new Dimension(225, 0));
+        sidebar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, LINE), pad(14, 12)));
+
+        var head = vertical(SIDEBAR);
+        stacked(head, label(text("app.title"), 16f, Font.BOLD, TEXT), 14);
+        var search = rowButton("studio.sidebar.search", text("menu.search") + "    " + shortcutLabel(KeyEvent.VK_K));
+        search.addActionListener(event -> showPalette());
+        stacked(head, search, 16);
+        stacked(head, label(text("sidebar.workspace"), 12f, Font.BOLD, MUTED), 7);
+        project.setName("studio.sidebar.workspace");
+        project.setPreferredSize(new Dimension(192, 23));
+        project.setMaximumSize(new Dimension(192, 23));
+        stacked(head, project, 8);
+        sidebar.add(head, BorderLayout.NORTH);
+
+        var sections = vertical(SIDEBAR);
+        addNavigation(sections, "business", "setup", "workbench");
+        stacked(sections, label(text("menu.samples"), 12f, Font.BOLD, MUTED), 7);
+        addNavigation(sections, "orders", "inventory", "automation");
+        sidebar.add(sections, BorderLayout.CENTER);
+
+        var foot = vertical(SIDEBAR);
+        var settings = rowButton("studio.sidebar.preferences", "⚙   " + text("menu.preferences"));
+        settings.addActionListener(event -> commands.get("preferences").go());
+        stacked(foot, settings, 0);
+        sidebar.add(foot, BorderLayout.SOUTH);
+        return sidebar;
+    }
+
+    JPanel contextBar() {
+        var bar = panel(new BorderLayout(16, 0), PANEL);
+        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, LINE), pad(10, 16)));
+        context.setName("studio.context");
+        bar.add(context, BorderLayout.WEST);
+        bar.add(workspace, BorderLayout.EAST);
+        return bar;
+    }
+
+    void active(String page, String projectName) {
+        String title = projectName.isBlank() ? text("sidebar.noWorkspace") : projectName;
+        project.setText(title);
+        project.setToolTipText(title);
+        workspace.setText(projectName);
+        context.setText(page == null ? "" : text("nav." + page));
+        navigation.forEach((id, button) -> {
+            boolean selected = id.equals(page);
+            button.setBackground(selected ? ACTIVE : SIDEBAR);
+            button.setForeground(selected ? TEXT : MUTED);
+            button.setFont(button.getFont().deriveFont(selected ? Font.BOLD : Font.PLAIN));
+            button.getAccessibleContext().setAccessibleDescription(selected ? text("sidebar.active") : null);
+        });
+    }
+
+    void updateControls(boolean busy) {
+        commands.values().forEach(command -> command.setEnabled(!busy));
+        navigation.values().forEach(button -> button.setEnabled(!busy));
+    }
+
+    private JMenu menu(String name, String... ids) {
+        var menu = new JMenu(text("menu." + name));
+        menu.setMnemonic(Character.toUpperCase(name.charAt(0)));
+        for (String id : ids) {
+            var item = new JMenuItem(commands.get(id));
+            item.setName("studio.menu." + id);
+            menu.add(item);
+        }
+        return menu;
+    }
+
+    private JMenuItem editorAction(String key, int shortcutKey, javax.swing.Action editor) {
+        var item = new JMenuItem(text(key));
+        item.setAccelerator(shortcut(shortcutKey));
+        item.addActionListener(event -> {
+            var target = KeyboardFocusManager.getCurrentKeyboardFocusManager().getPermanentFocusOwner();
+            if (target instanceof JTextComponent) editor.actionPerformed(new ActionEvent(target, event.getID(), key));
+        });
+        return item;
+    }
+
+    private void navigation(String page, String symbol, int key) {
+        var command = command("nav." + page, "nav." + page, key == 0 ? null : shortcut(key), () -> owner.navigate(page));
+        var button = rowButton("studio.nav." + page, symbol + "   " + command.title);
+        button.getAccessibleContext().setAccessibleName(command.title);
+        button.addActionListener(event -> command.go());
+        navigation.put(page, button);
+    }
+
+    private void addNavigation(JPanel group, String... pages) {
+        for (String page : pages) stacked(group, navigation.get(page), 3);
+        group.add(Box.createVerticalStrut(12));
+    }
+
+    private static JButton rowButton(String name, String title) {
+        var button = new JButton(title);
+        button.setName(name);
+        button.setHorizontalAlignment(SwingConstants.LEADING);
+        button.setBackground(SIDEBAR);
+        button.setForeground(TEXT);
+        button.putClientProperty("FlatLaf.style", "arc: 7; borderWidth: 0; hoverBackground: #353535; focusWidth: 1");
+        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 33));
+        return button;
+    }
+
+    private Command command(String id, String key, KeyStroke accelerator, Runnable run) {
+        var command = new Command(text(key), accelerator, run);
+        commands.put(id, command);
+        return command;
+    }
+
+    private void showPalette() {
+        if (owner.busy()) return;
+        StudioCommandPalette.show(owner, text("menu.palette"), text("palette.search"), text("palette.empty"), commands.values());
+    }
+
+    private void showPreferences() {
+        var current = owner.preferences();
+        var language = new JComboBox<>(new String[]{text("preferences.system"), "English", "简体中文"});
+        language.setName("studio.preferences.language");
+        language.setSelectedIndex(current.language.ordinal());
+        var restore = new JCheckBox(text("preferences.restore"), current.reopenWorkspace);
+        restore.setName("studio.preferences.restore");
+        var showAll = new JCheckBox(text("preferences.all"), current.showAllObjects);
+        showAll.setName("studio.preferences.all");
+        var body = vertical(PANEL);
+        body.setPreferredSize(new Dimension(415, 210));
+        stacked(body, label(text("preferences.interface"), 16f, Font.BOLD, TEXT), 9);
+        var caption = label(text("preferences.language"), 13f, Font.PLAIN, TEXT);
+        caption.setLabelFor(language);
+        stacked(body, caption, 4);
+        stacked(body, language, 6);
+        stacked(body, label(text("preferences.restart"), 12f, Font.PLAIN, MUTED), 16);
+        stacked(body, label(text("sidebar.workspace"), 16f, Font.BOLD, TEXT), 7);
+        stacked(body, restore, 5);
+        stacked(body, showAll, 0);
+        if (owner.confirm(text("menu.preferences"), body, "studio.preferences.save", text("preferences.save"))) {
+            owner.savePreferences(new StudioPreferences(StudioPreferences.Language.values()[language.getSelectedIndex()],
+                    restore.isSelected(), showAll.isSelected()));
+        }
+    }
+
+    private void openGuide() {
+        try {
+            Desktop.getDesktop().browse(URI.create(GUIDE));
+        } catch (Exception e) {
+            owner.message(text("menu.guideFailed"), true);
+        }
+    }
+
+    private String text(String key) { return owner.text.get(key); }
+
+    private static KeyStroke shortcut(int key) { return KeyStroke.getKeyStroke(key, SHORTCUT); }
+
+    private static String shortcutLabel(int key) {
+        return (SHORTCUT == InputEvent.META_DOWN_MASK ? "⌘" : "Ctrl+") + KeyEvent.getKeyText(key);
+    }
+
+    static final class Command extends AbstractAction {
+        final String title;
+        private final Runnable operation;
+
+        Command(String title, KeyStroke accelerator, Runnable operation) {
+            super(title);
+            this.title = title;
+            this.operation = operation;
+            putValue(ACCELERATOR_KEY, accelerator);
+        }
+
+        void go() { if (isEnabled()) operation.run(); }
+        @Override public void actionPerformed(ActionEvent event) { go(); }
+        @Override public String toString() { return title; }
+    }
+}

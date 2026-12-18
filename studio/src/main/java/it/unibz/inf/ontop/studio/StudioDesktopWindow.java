@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ImageIcon;
-import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
@@ -21,16 +20,13 @@ import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.Image;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 
 import static it.unibz.inf.ontop.studio.StudioLook.*;
@@ -41,7 +37,6 @@ final class StudioDesktopWindow extends JFrame {
     final StudioText text;
     private final CardLayout cards = new CardLayout();
     private final JPanel pages = panel(cards, BASE);
-    private final Map<String, JButton> navigation = new LinkedHashMap<>();
     private final JLabel status = label("", 12f, Font.PLAIN, MUTED);
     private final JProgressBar progress = new JProgressBar();
     private final StudioBusiness business;
@@ -49,16 +44,19 @@ final class StudioDesktopWindow extends JFrame {
     private final StudioBusinessClient client;
     private final StudioConfiguredInbox configured;
     private final StudioProjectSetup setup;
+    private final StudioChrome chrome;
     private final Path rememberedWorkspace;
+    private StudioPreferences preferences;
     private StudioProject project;
     private boolean setupOpened;
     private boolean busy;
     private String active;
 
-    StudioDesktopWindow(StudioRuntime runtime, StudioText text, Path icon, Path initialFile) {
+    StudioDesktopWindow(StudioRuntime runtime, StudioText text, Path icon, Path initialFile, StudioPreferences preferences) {
         super(text.get("app.title"));
         this.runtime = runtime;
         this.text = text;
+        this.preferences = preferences;
         setName("studio.window");
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         setMinimumSize(new Dimension(940, 660));
@@ -69,6 +67,7 @@ final class StudioDesktopWindow extends JFrame {
         configured = new StudioConfiguredInbox(this, client);
         workbench = new StudioWorkbench(this, runtime.workspace(), initialFile);
         setup = new StudioProjectSetup(this, client);
+        chrome = new StudioChrome(this);
         rememberedWorkspace = runtime.applicationData().resolve("business-workspace.zip");
         pages.add(configured, "business");
         pages.add(business.inbox(), "orders");
@@ -76,55 +75,34 @@ final class StudioDesktopWindow extends JFrame {
         pages.add(business.automation(), "automation");
         pages.add(setup, "setup");
         pages.add(workbench, "workbench");
+        configured.showAll(preferences.showAllObjects);
         var content = panel(new BorderLayout(), BASE);
-        content.add(header(icon), BorderLayout.NORTH);
-        content.add(pages, BorderLayout.CENTER);
+        content.add(chrome.sidebar(), BorderLayout.WEST);
+        var center = panel(new BorderLayout(), BASE);
+        center.add(chrome.contextBar(), BorderLayout.NORTH);
+        center.add(pages, BorderLayout.CENTER);
+        content.add(center, BorderLayout.CENTER);
         content.add(footer(), BorderLayout.SOUTH);
         setContentPane(content);
+        setJMenuBar(chrome.menuBar());
+        if (Files.isRegularFile(icon)) setIconImage(new ImageIcon(icon.toString()).getImage());
         addWindowListener(new WindowAdapter() {
             @Override public void windowOpened(WindowEvent event) {
                 start(initialFile);
             }
             @Override public void windowClosing(WindowEvent event) {
-                if (busy) {
-                    message(text.get("wait.end"), false);
-                } else if (configured.canClose() && business.canClose() && workbench.mayReplace()) {
-                    dispose();
-                    System.exit(0);
-                }
+                requestClose();
             }
         });
     }
 
-    private JPanel header(Path icon) {
-        var header = panel(new BorderLayout(18, 0), PANEL);
-        header.setBorder(pad(14, 21));
-        var brand = panel(new FlowLayout(FlowLayout.LEADING, 9, 0), PANEL);
-        if (Files.isRegularFile(icon)) {
-            var original = new ImageIcon(icon.toString());
-            setIconImage(original.getImage());
-            brand.add(new JLabel(new ImageIcon(original.getImage().getScaledInstance(31, 31, Image.SCALE_SMOOTH))));
+    void requestClose() {
+        if (busy) {
+            message(text.get("wait.end"), false);
+        } else if (configured.canClose() && business.canClose() && workbench.mayReplace()) {
+            dispose();
+            System.exit(0);
         }
-        brand.add(label(text.get("app.title"), 18f, Font.BOLD, TEXT));
-        header.add(brand, BorderLayout.WEST);
-        var nav = panel(new FlowLayout(FlowLayout.LEADING, 6, 0), PANEL);
-        addNavigation(nav, "business", text.get("nav.business"));
-        addNavigation(nav, "orders", text.get("nav.orders"));
-        addNavigation(nav, "inventory", text.get("nav.inventory"));
-        addNavigation(nav, "automation", text.get("nav.automation"));
-        header.add(nav, BorderLayout.CENTER);
-        var tools = panel(new FlowLayout(FlowLayout.TRAILING, 6, 0), PANEL);
-        addNavigation(tools, "setup", text.get("nav.setup"));
-        addNavigation(tools, "workbench", text.get("nav.workbench"));
-        header.add(tools, BorderLayout.EAST);
-        return header;
-    }
-
-    private void addNavigation(JPanel toolbar, String id, String title) {
-        var control = button("studio.nav." + id, title, false);
-        control.addActionListener(event -> navigate(id));
-        navigation.put(id, control);
-        toolbar.add(control);
     }
 
     private JPanel footer() {
@@ -143,10 +121,7 @@ final class StudioDesktopWindow extends JFrame {
         if (busy || page.equals(active)) return;
         active = page;
         cards.show(pages, page);
-        navigation.forEach((id, control) -> {
-            control.setForeground(id.equals(page) ? MINT : TEXT);
-            control.setFont(control.getFont().deriveFont(id.equals(page) ? Font.BOLD : Font.PLAIN));
-        });
+        chrome.active(page, project == null ? "" : project.name());
         message(text.get("app.local"), false);
         if (page.equals("business")) configured.open(project);
         if (page.equals("setup") && !setupOpened) {
@@ -162,7 +137,7 @@ final class StudioDesktopWindow extends JFrame {
             loadProject(initial, false);
         } else if (initialFile != null) {
             navigate("workbench");
-        } else if (Files.isRegularFile(rememberedWorkspace)) {
+        } else if (preferences.reopenWorkspace && Files.isRegularFile(rememberedWorkspace)) {
             navigate("business");
             readProject(rememberedWorkspace, false);
         } else {
@@ -173,9 +148,48 @@ final class StudioDesktopWindow extends JFrame {
     ObjectNode workspaceDraft() { return workbench.snapshot(); }
 
     void openProject() {
+        if (!workbench.mayReplace()) return;
         var chooser = new JFileChooser();
         chooser.setFileFilter(new FileNameExtensionFilter(text.get("project.zip"), "zip"));
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) readProject(chooser.getSelectedFile().toPath(), true);
+    }
+
+    boolean isManagedWorkspace(Path path) throws java.io.IOException {
+        return path.toAbsolutePath().normalize().equals(rememberedWorkspace.toAbsolutePath().normalize())
+                || Files.exists(path) && Files.exists(rememberedWorkspace) && Files.isSameFile(path, rememberedWorkspace);
+    }
+
+    void exportWorkspace() {
+        navigate("workbench");
+        workbench.exportProject();
+    }
+
+    void showDrivers() {
+        navigate("workbench");
+        workbench.showDrivers();
+    }
+
+    void refreshWorkQueue() {
+        if ("business".equals(active)) configured.refresh(); else navigate("business");
+    }
+
+    StudioPreferences preferences() { return preferences; }
+
+    void savePreferences(StudioPreferences next) {
+        work(text.get("preferences.saving"), () -> {
+            next.save(runtime.applicationData());
+            return JSON.createObjectNode().put("ok", true);
+        }, false, result -> {
+            if (!result.path("ok").asBoolean()) {
+                message(result.path("message").asText(text.get("failure.generic")), true);
+                return;
+            }
+            boolean languageChanged = preferences.language != next.language;
+            boolean filterChanged = preferences.showAllObjects != next.showAllObjects;
+            preferences = next;
+            if (filterChanged) configured.showAll(next.showAllObjects);
+            message(text.get(languageChanged ? "preferences.savedRestart" : "preferences.saved"), false);
+        });
     }
 
     private void readProject(Path file, boolean remember) {
@@ -268,6 +282,7 @@ final class StudioDesktopWindow extends JFrame {
 
     private void activateProject(StudioProject selected) {
         project = selected;
+        chrome.active(active, project.name());
         setupOpened = false;
         workbench.adoptProject(selected.workspace());
         if ("business".equals(active)) configured.open(project);
@@ -359,7 +374,7 @@ final class StudioDesktopWindow extends JFrame {
 
     private void setBusy(boolean working) {
         busy = working;
-        navigation.values().forEach(button -> button.setEnabled(!working));
+        chrome.updateControls(working);
         progress.setIndeterminate(working);
         progress.setVisible(working);
         business.updateControls();

@@ -6,6 +6,7 @@ import io
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import struct
 import subprocess
@@ -17,6 +18,7 @@ from zipfile import ZipFile
 
 NAME = "Dy-Ontop Studio"
 MAIN = "it.unibz.inf.ontop.studio.StudioDesktop"
+DESKTOP_SOURCES = Path(__file__).resolve().parent
 PG_VERSION = "14.25.0"
 CENTRAL = "https://repo.maven.apache.org/maven2/"
 TARGETS = {
@@ -92,6 +94,36 @@ def make_runtime(runtime, java_home, system):
                     "--no-header-files", "--compress=2", "--output", str(runtime)], check=True)
 
 
+def configure_uninstaller(installer, work):
+    source = DESKTOP_SOURCES / "windows"
+    build = work / "uninstaller"
+    build.mkdir()
+    for filename in ("uninstall.cpp", "uninstall.rc"):
+        shutil.copy2(source / filename, build)
+    catalog = DESKTOP_SOURCES.parents[3] / "studio/src/main/java/it/unibz/inf/ontop/studio/StudioDrivers.java"
+    drivers = re.findall(r'"[^"\n]+/([a-zA-Z0-9_.-]+\.jar)",\s*"([0-9a-f]{64})",\s*(\d+)',
+                         catalog.read_text(encoding="utf-8"))
+    if not drivers:
+        raise ValueError("Could not find the managed JDBC cache in the Studio driver catalog")
+    entries = "\n".join(f'    {{L"{name}", "{digest}", {size}}},' for name, digest, size in drivers)
+    (build / "driver-cache.inc").write_text(f"constexpr DriverCache driverCache[] = {{\n{entries}\n}};\n", encoding="ascii")
+    vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    visual_studio = subprocess.check_output([str(vswhere), "-latest", "-products", "*", "-requires",
+                                             "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                                             "-property", "installationPath"], text=True).strip()
+    if not visual_studio:
+        raise ValueError("Install the Visual Studio C++ desktop build tools to build the Windows installer")
+    vcvars = Path(visual_studio) / "VC/Auxiliary/Build/vcvars64.bat"
+    (build / "compile.cmd").write_text(
+        f'@echo off\ncall "{vcvars}" || exit /b 1\n'
+        'rc.exe /nologo /fo uninstall.res uninstall.rc || exit /b 1\n'
+        'cl.exe /nologo /O2 /MT /std:c++17 /utf-8 /LD uninstall.cpp uninstall.res /Fe:uninstall.dll '
+        '/link msi.lib bcrypt.lib shell32.lib ole32.lib uuid.lib user32.lib\n', encoding="utf-8")
+    subprocess.run(["cmd.exe", "/d", "/c", "compile.cmd"], cwd=build, check=True)
+    subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-File", str(source / "installer.ps1"),
+                    "-Installer", str(installer), "-Actions", str(build / "uninstall.dll")], check=True)
+
+
 def package(args):
     system = platform.system()
     target, postgres, expected = native_platform()
@@ -137,6 +169,7 @@ def package(args):
                                           "--win-per-user-install", "--win-dir-chooser", "--win-menu", "--win-shortcut",
                                           "--win-upgrade-uuid", "39bceb91-fd0a-4f50-b9cd-57bf86b119c0"], check=True)
                 installer, = setup.glob("*.msi")
+                configure_uninstaller(installer, work)
                 shutil.move(installer, base.with_suffix(".msi"))
         else:
             shutil.make_archive(str(base), "gztar", images, image.name)
@@ -146,7 +179,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--version", default="0.1.6")
+    parser.add_argument("--version", default="0.1.7")
     parser.add_argument("--java-home", default=os.environ.get("JAVA_HOME", ""))
     parser.add_argument("--jpackage", default="jpackage")
     parser.add_argument("--postgres-archive", type=Path)

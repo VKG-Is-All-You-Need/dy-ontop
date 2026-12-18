@@ -234,6 +234,8 @@ final class StudioWorkbench extends JPanel {
         });
     }
 
+    void exportProject() { save(true); }
+
     private void save(boolean choose) {
         Path target = file;
         if (target == null || choose) {
@@ -251,6 +253,7 @@ final class StudioWorkbench extends JPanel {
         var path = target.toAbsolutePath();
         var snapshot = workspace.deepCopy();
         owner.work("Saving workspace", () -> {
+            if (owner.isManagedWorkspace(path)) throw new IllegalArgumentException(owner.text.get("project.managedExport"));
             byte[] archive = StudioWorkspace.read(snapshot).archive();
             StudioWorkspace.readArchive(archive);
             var temp = Files.createTempFile(path.getParent(), ".dyontop-", ".zip");
@@ -373,7 +376,7 @@ final class StudioWorkbench extends JPanel {
                 + "  ·  " + result.path("milliseconds").asLong() + " ms");
     }
 
-    private void showDrivers() {
+    void showDrivers() {
         owner.work("Loading JDBC drivers", () -> JSON.createObjectNode().put("ok", true)
                 .set("drivers", owner.runtime.drivers()), true, response -> {
             if (response.path("ok").asBoolean()) driverDialog(response.path("drivers"));

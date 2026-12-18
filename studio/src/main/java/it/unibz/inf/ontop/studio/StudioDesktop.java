@@ -12,7 +12,9 @@ public final class StudioDesktop {
 
     public static void main(String[] args) throws Exception {
         int actionPort = 8090;
-        Locale locale = Locale.getDefault();
+        Path applicationData = StudioMain.dataDirectory();
+        var preferences = StudioPreferences.load(applicationData);
+        Locale locale = preferences.locale();
         Path workspaceFile = null;
         for (int i = 0; i < args.length; i += 2) {
             if (i + 1 == args.length) throw new IllegalArgumentException("Missing value for " + args[i]);
@@ -34,12 +36,12 @@ public final class StudioDesktop {
             System.setProperty("logback.configurationFile", bundle.resolve("log/logback.xml").toString());
             var workspace = workspaceFile == null ? StudioWorkspace.sample(bundle) : StudioWorkspace.openArchive(workspaceFile);
             var runtime = new StudioRuntime(actionPort, workspace, System.getenv("DYONTOP_STUDIO_ACTION_TOKEN"),
-                    bundle, StudioMain.dataDirectory());
+                    bundle, applicationData);
             Runtime.getRuntime().addShutdownHook(new Thread(runtime::close, "studio-shutdown"));
             Path initialFile = workspaceFile;
             SwingUtilities.invokeLater(() -> {
                 StudioLook.install();
-                new StudioDesktopWindow(runtime, text, bundle.resolve("studio-icon.png"), initialFile).setVisible(true);
+                new StudioDesktopWindow(runtime, text, bundle.resolve("studio-icon.png"), initialFile, preferences).setVisible(true);
             });
         } catch (Exception e) {
             SwingUtilities.invokeAndWait(() -> JOptionPane.showMessageDialog(null, e.getMessage(),

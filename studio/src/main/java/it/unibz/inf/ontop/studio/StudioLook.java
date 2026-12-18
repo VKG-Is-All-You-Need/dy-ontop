@@ -21,12 +21,15 @@ import java.io.IOException;
 import java.util.Map;
 
 final class StudioLook {
-    static final Color BASE = new Color(0x10131B);
-    static final Color PANEL = new Color(0x181D28);
-    static final Color INSET = new Color(0x121722);
-    static final Color LINE = new Color(0x303B4C);
-    static final Color TEXT = new Color(0xE9F0F8);
-    static final Color MUTED = new Color(0xA2B2C7);
+    // Orca dark theme tokens (MIT). See third-party/ORCA-LICENSE.txt.
+    static final Color BASE = new Color(0x0A0A0A);
+    static final Color PANEL = new Color(0x171717);
+    static final Color INSET = new Color(0x1E1E1E);
+    static final Color SIDEBAR = new Color(0x2A2A2A);
+    static final Color ACTIVE = new Color(0x353535);
+    static final Color LINE = new Color(0x303030);
+    static final Color TEXT = new Color(0xF0F0F0);
+    static final Color MUTED = new Color(0xACACAC);
     static final Color MINT = new Color(0x6DE7C6);
     static final Color BLUE = new Color(0x94B9FF);
     static final Color AMBER = new Color(0xFFD082);
@@ -42,9 +45,9 @@ final class StudioLook {
                 Map.entry("defaultFont", UIManager.getFont("Label.font").deriveFont(14f)),
                 Map.entry("Component.focusColor", BLUE), Map.entry("Panel.background", PANEL),
                 Map.entry("Label.foreground", TEXT), Map.entry("Table.background", INSET),
-                Map.entry("Table.alternateRowColor", PANEL), Map.entry("Table.selectionBackground", new Color(0x273E5A)),
+                Map.entry("Table.alternateRowColor", PANEL), Map.entry("Table.selectionBackground", ACTIVE),
                 Map.entry("TableHeader.background", PANEL), Map.entry("TableHeader.foreground", MUTED),
-                Map.entry("List.background", PANEL), Map.entry("List.selectionBackground", new Color(0x253B49)),
+                Map.entry("List.background", PANEL), Map.entry("List.selectionBackground", ACTIVE),
                 Map.entry("TabbedPane.underlineColor", MINT), Map.entry("TabbedPane.selectedBackground", PANEL),
                 Map.entry("ProgressBar.foreground", MINT), Map.entry("TextComponent.arc", 8)
         ).forEach(UIManager::put);
@@ -71,7 +74,7 @@ final class StudioLook {
             button.putClientProperty("FlatLaf.style", "background: #6DE7C6; foreground: #0B2023; hoverBackground: #A5F1DB; focusedBackground: #83ECCD; pressedBackground: #57C9AD; disabledBackground: #2B4242; disabledText: #A3BBB9");
             button.setFont(button.getFont().deriveFont(Font.BOLD));
         } else {
-            button.putClientProperty("FlatLaf.style", "background: #222C3A; hoverBackground: #303D50");
+            button.putClientProperty("FlatLaf.style", "background: #262626; hoverBackground: #353535");
         }
         return button;
     }
@@ -88,8 +91,8 @@ final class StudioLook {
         area.setForeground(TEXT);
         area.setBackground(INSET);
         area.setCaretColor(MINT);
-        area.setSelectionColor(new Color(0x284562));
-        area.setCurrentLineHighlightColor(new Color(0x1B2536));
+        area.setSelectionColor(ACTIVE);
+        area.setCurrentLineHighlightColor(new Color(0x262626));
         area.setTabsEmulated(true);
         area.setTabSize(2);
         area.setAntiAliasingEnabled(true);

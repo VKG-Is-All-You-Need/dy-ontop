@@ -7,6 +7,7 @@ import javax.swing.BoxLayout;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
@@ -101,9 +102,16 @@ final class StudioConfiguredInbox extends JPanel {
         header.add(setupBar, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
 
-        var body = panel(new BorderLayout(16, 0), BASE);
-        body.add(queuePanel(), BorderLayout.CENTER);
-        body.add(detailPanel(), BorderLayout.EAST);
+        var queue = queuePanel();
+        queue.setMinimumSize(new Dimension(300, 0));
+        var detail = detailPanel();
+        detail.setMinimumSize(new Dimension(235, 0));
+        var body = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, queue, detail);
+        body.setName("studio.business.split");
+        body.setResizeWeight(.64);
+        body.setDividerSize(9);
+        body.setContinuousLayout(true);
+        body.setBorder(null);
         add(body, BorderLayout.CENTER);
 
         setup.addActionListener(event -> owner.navigate("setup"));
@@ -191,6 +199,10 @@ final class StudioConfiguredInbox extends JPanel {
     }
 
     boolean canClose() { return action.canClose(); }
+
+    void refresh() { if (project != null) load(page, selectedIri()); }
+
+    void showAll(boolean all) { filter.setSelectedIndex(all ? 1 : 0); }
 
     private void load(int targetPage, String selection) {
         if (project == null || owner.busy()) return;
