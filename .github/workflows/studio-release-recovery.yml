@@ -68,3 +68,43 @@ jobs:
           fi
           gh release upload "$STUDIO_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY"
           gh release edit "$STUDIO_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --notes-file notes.md
+      - name: Add the verified Apple silicon build
+        shell: bash
+        run: |
+          package="$STUDIO_TAG-macos-arm64.zip"
+          checksum="$STUDIO_TAG.sha256"
+          release=$(gh release view "$STUDIO_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets,body)
+          if jq -e --arg package "$package" '.assets | any(.name == $package and .state == "uploaded")' <<< "$release"; then
+            exit 0
+          fi
+          jq -e '.isDraft == false' <<< "$release"
+
+          source_run="$STUDIO_RUN"
+          source_commit="$STUDIO_COMMIT"
+          apple_passed='any(.jobs[]; (.name | startswith("desktop (macos-arm64")) and .conclusion == "success")'
+          if ! gh run view "$source_run" --repo "$GITHUB_REPOSITORY" --json jobs --jq "$apple_passed" | grep -qx true; then
+            source_run=50201428065
+            source_commit=5e9c6d51edf4c4d99078e10b3f5164cfec56a976
+          fi
+          gh run view "$source_run" --repo "$GITHUB_REPOSITORY" --json headSha,jobs |
+            jq -e --arg commit "$source_commit" ".headSha == \$commit and $apple_passed"
+
+          mkdir apple
+          cd apple
+          gh run download "$source_run" --repo "$GITHUB_REPOSITORY" -n desktop-macos-arm64 -D .
+          mv dyontop-studio-macos-arm64.zip "$package"
+          gh release download "$STUDIO_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$checksum" --dir .
+          sha256sum "$package" >> "$checksum"
+          jq -r .body <<< "$release" | sed '/^The Apple silicon build is waiting for a macOS runner\.$/d' > notes.md
+          download="https://github.com/$GITHUB_REPOSITORY/releases/download/$STUDIO_TAG/$package"
+          sed -i "s@^| macOS | \[Intel\]@| macOS | [Apple silicon]($download) · [Intel]@" notes.md
+          if [[ "$source_commit" != "$STUDIO_COMMIT" ]]; then
+            printf '\nThe Apple silicon package was built and tested at `%s`. The later application change moves the Windows examples into the per-user Studio data folder.\n' "$source_commit" >> notes.md
+          fi
+
+          if gh release view "$STUDIO_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "$package"; then
+            exit 0
+          fi
+          gh release upload "$STUDIO_TAG" "$package" --repo "$GITHUB_REPOSITORY"
+          gh release upload "$STUDIO_TAG" "$checksum" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$STUDIO_TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
