@@ -20,13 +20,13 @@ Preview 10 brings Eclipse Layout Kernel to the native desktop graph. Explore pur
 
 A purchase order belongs in a decision alongside its supplier and destination. The ontology gives those concepts stable names and relationships over the underlying databases. Studio uses those same relationships to explore the business and explain Action eligibility. In the procurement example, putting a supplier on hold blocks approval of its linked purchase orders. The graph shows which orders were affected and why.
 
-## Watch the graph in action
+## Watch the Studio launch film
 
-The recording shows the packaged app running the procurement example against local PostgreSQL. Zoom into the graph, follow the approval dependency from a supplier to a purchase order, then add a business object type through a form.
+Follow a purchase order from a supplier hold to a completed approval. The film also shows how to build an object graph from a separate PostgreSQL database. It includes Mandarin narration, Chinese subtitles, and selectable English captions.
 
-[![Dy-Ontop Studio showing the live procurement ontology and Action effects](docs/dy-ontop/assets/dy-ontop-studio-demo.gif)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dy-ontop-studio-demo.mp4)
+[![Dy-Ontop Studio launch film about a supplier hold and a purchase order](docs/dy-ontop/assets/dy-ontop-studio-promo-zh.jpg)](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-promo-zh.mp4)
 
-[Watch the full demo (MP4)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dy-ontop-studio-demo.mp4)
+[Download the 1:45 launch film](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-promo-zh.mp4) · [Watch the 30-second desktop walkthrough](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dy-ontop-studio-demo.mp4)
 
 ## Connect and design with forms
 
