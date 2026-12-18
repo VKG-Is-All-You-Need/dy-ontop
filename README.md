@@ -24,11 +24,11 @@ A purchase order belongs in a decision alongside its supplier and destination. T
 
 ## Watch the Studio feature tour
 
-Explore the ontology graph, import relationships from a database, and review governed Actions and their receipts. The tour also shows form-based modeling, automation, and native workspace splitting. It is a silent desktop recording with on-screen Chinese explanations and selectable English captions.
+Explore the ontology graph, import relationships from a database, and review governed Actions and their receipts. The tour also shows form-based modeling, automation, and native workspace splitting. The Chinese desktop recording includes on-screen explanations, light interface sound effects, chapters, and selectable English captions.
 
-[![Dy-Ontop Studio feature tour showing the live ontology in the desktop app](docs/dy-ontop/assets/dy-ontop-studio-tour-zh.jpg)](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-tour-zh.mp4)
+[![Dy-Ontop Studio feature tour showing the live ontology in the desktop app](docs/dy-ontop/assets/dy-ontop-studio-guide-zh.jpg)](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-guide-zh.mp4)
 
-[Download the 1:38 feature tour](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-tour-zh.mp4) · [Download the 30-second procurement example](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-demo.mp4)
+[Download the 1:25 feature tour](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-guide-zh.mp4) · [Download the 30-second procurement example](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-demo.mp4)
 
 ## Connect and design with forms
 
