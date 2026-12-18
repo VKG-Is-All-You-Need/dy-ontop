@@ -107,7 +107,7 @@ jobs:
             package: zip
             options: '--installer'
           - target: macos-arm64
-            runner: macos-15
+            runner: macos-26
             package: zip
             options: ''
           - target: macos-x64
@@ -151,18 +151,26 @@ jobs:
         shell: pwsh
         run: |
           $installer = (Get-ChildItem out -Filter '*.msi').FullName
-          $products = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
-          $install = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i `"$installer`" /qn /norestart"
+          $launcher = Join-Path $env:LOCALAPPDATA 'Dy-Ontop Studio\Dy-Ontop Studio.exe'
+          $programs = [Environment]::GetFolderPath('Programs')
+          $log = Join-Path $env:RUNNER_TEMP 'dyontop-install.log'
+          $install = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i `"$installer`" /qn /norestart /l*v `"$log`""
           if ($install.ExitCode -ne 0) { throw "MSI installation failed with exit code $($install.ExitCode)." }
           try {
-            $entries = Get-ItemProperty $products -ErrorAction SilentlyContinue | Where-Object DisplayName -EQ 'Dy-Ontop Studio'
-            if (!$entries) { throw "Dy-Ontop Studio was not registered for this user." }
+            if (!(Test-Path -LiteralPath $launcher -PathType Leaf)) {
+              Select-String -Path $log -Pattern 'Property\([SC]\): INSTALLDIR' | ForEach-Object { $_.Line }
+              throw "MSI did not install the Studio launcher under the current user's application directory."
+            }
+            $shortcut = Get-ChildItem -LiteralPath $programs -Recurse -Filter 'Dy-Ontop Studio.lnk'
+            if (!$shortcut) { throw "MSI did not add the Studio Start menu shortcut." }
+            python build/distribution/src/test/dyontop_desktop_smoke.py $launcher
+            if ($LASTEXITCODE -ne 0) { throw "The installed launcher did not pass the desktop smoke test." }
           } finally {
             $remove = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/x `"$installer`" /qn /norestart"
             if ($remove.ExitCode -ne 0) { throw "MSI removal failed with exit code $($remove.ExitCode)." }
           }
-          if (Get-ItemProperty $products -ErrorAction SilentlyContinue | Where-Object DisplayName -EQ 'Dy-Ontop Studio') {
-            throw "Dy-Ontop Studio is still registered after removal."
+          if ((Test-Path -LiteralPath $launcher) -or (Test-Path -LiteralPath $shortcut.FullName)) {
+            throw "The launcher or its Start menu shortcut is still present after MSI removal."
           }
       - uses: actions/upload-artifact@v4
         with:

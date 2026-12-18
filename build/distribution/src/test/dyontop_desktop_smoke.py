@@ -95,10 +95,11 @@ jdbc.initScript=CREATE SCHEMA IF NOT EXISTS app; CREATE TABLE IF NOT EXISTS app.
         assert len(rows) == 1 and rows[0][1]["value"] == "42", rows
 
 
-def run(archive, test_drivers):
-    with TemporaryDirectory(prefix="dyontop-desktop-", dir=archive.parent) as temp:
+def run(package, test_drivers):
+    installed = platform.system() == "Windows" and package.suffix == ".exe"
+    with TemporaryDirectory(prefix="dyontop-desktop-", dir=None if installed else package.parent) as temp:
         folder = Path(temp)
-        launcher = unpack(archive, folder)
+        launcher = package if installed else unpack(package, folder)
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
