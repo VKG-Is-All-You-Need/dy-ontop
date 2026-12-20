@@ -35,7 +35,7 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 - Agent 屏幕提示绑定 Studio 注册的控件。提示文本不得触发控件动作。验收应覆盖实际锚点、步骤切换、关闭后继续操作，以及分屏或切换工作区后的提示范围。
 - Studio 默认在所选项目目录内保存版本。快照复用凭据清理逻辑，恢复生成带来源的新配置草稿并保留未保存配置。Git 镜像由用户启用，使用项目内独立仓库。原生审计通过现有 Action 服务读取事务回执，继续遵循租户与调用者授权。
 - Studio 预览版使用 `dyontop-studio-v<版本>-preview.<序号>` 标签发布。GitHub Actions 验证实际桌面启动、内置数据库示例、CLI 和 Action 后发布同次运行的文件及 SHA-256 校验。桌面示例使用独立本地数据库，托管驱动从固定目录下载并校验后加载。
-- 分平台发布时，通过 `.github/studio-preview-release.json` 指定发布标签和验收运行。Windows、Linux 和 Intel Mac 从同一个 Draft Release 下载验收后一起公开，Apple 芯片包通过相同版本的原生验收后补到同一 Release，并更新校验清单。
+- 分平台发布时，先用仓库发布凭据将版本标签指向通过验收的提交，再通过 `.github/studio-preview-release.json` 指定标签和运行编号。Windows、Linux 和 Intel Mac 从同一个 Draft Release 下载验收后一起公开，Apple 芯片包通过相同版本的原生验收后补到同一 Release，并更新校验清单。
 - Studio 从官方 GitHub Releases 检查平台更新，按发布记录核对文件大小和 SHA-256。安装前沿用正常的工作区退出检查。Windows 安装版复用 MSI 升级，便携包保留升级前的应用目录。
 
 ## 测试要求

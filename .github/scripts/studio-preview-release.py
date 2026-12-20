@@ -67,14 +67,10 @@ def verify(repository, tag, run_id):
     available = {artifact['name'] for artifact in artifacts if not artifact['expired'] and artifact['digest']}
     names = {'dyontop-cli', *(f'desktop-{platform}' for platform in PACKAGES)}
     require(names <= available, f'Missing unexpired verified artifacts: {names - available}')
-    matching = api(f'repos/{repository}/git/matching-refs/tags/{tag}')
-    existing = next((ref['object'] for ref in matching if ref['ref'] == f'refs/tags/{tag}'), None)
-    if existing:
-        if existing['type'] == 'tag':
-            existing = api(f'repos/{repository}/git/tags/{existing["sha"]}')['object']
-        require(existing['type'] == 'commit' and existing['sha'] == source, f'{tag} does not point to the tested commit')
-    else:
-        gh('api', f'repos/{repository}/git/refs', '-f', f'ref=refs/tags/{tag}', '-f', f'sha={source}')
+    existing = api(f'repos/{repository}/git/ref/tags/{tag}')['object']
+    if existing['type'] == 'tag':
+        existing = api(f'repos/{repository}/git/tags/{existing["sha"]}')['object']
+    require(existing['type'] == 'commit' and existing['sha'] == source, f'{tag} does not point to the tested commit')
     apple = any(job['name'].startswith('desktop (macos-arm64, ') and job['conclusion'] == 'success'
                 for job in jobs) and 'desktop-macos-arm64' in available
     output('source', source)
