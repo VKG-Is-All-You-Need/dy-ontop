@@ -68,6 +68,10 @@ if /i "%~n0" == "dyontop" (
   set "MAIN=it.unibz.inf.ontop.cli.DyOntop"
   if /i "%~1" == "studio" set "MAIN=it.unibz.inf.ontop.studio.StudioMain"
   if /i "%~1" == "help" if /i "%~2" == "studio" set "MAIN=it.unibz.inf.ontop.studio.StudioMain"
+  if /i "%~1" == "workspace" set "MAIN=it.unibz.inf.ontop.studio.StudioAgentCli"
+  if /i "%~1" == "agent" set "MAIN=it.unibz.inf.ontop.studio.StudioAgentCli"
+  if /i "%~1" == "help" if /i "%~2" == "workspace" set "MAIN=it.unibz.inf.ontop.studio.StudioAgentCli"
+  if /i "%~1" == "help" if /i "%~2" == "agent" set "MAIN=it.unibz.inf.ontop.studio.StudioAgentCli"
 )
 
 rem Run Ontop replacing the shell running this script so to proper handle signals

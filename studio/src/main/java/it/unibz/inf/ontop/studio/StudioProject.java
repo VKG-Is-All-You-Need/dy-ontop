@@ -65,6 +65,10 @@ final class StudioProject {
         return new StudioProject(draft, settings, token);
     }
 
+    StudioProject withTitleProperty(String iri) {
+        return new StudioProject(workspace, settings.deepCopy().put("titleProperty", iri), token);
+    }
+
     boolean needsJdbcPassword() {
         return settings.path("jdbcPasswordRequired").asBoolean()
                 && jdbc(workspace.path("documents").path("jdbc").asText()).getProperty("jdbc.password", "").isEmpty();

@@ -19,3 +19,4 @@ Dy-Ontop 保留 Ontop 的 OBDA 查询能力。参考 Palantir Foundry Ontology �
 | [Dy-Ontop Studio](11-studio.md) | 从编辑本体、映射与工作流到现场校验、SPARQL 和 Action 回执 |
 | [产品对比与实库验证](12-product-review.md) | Foundry 与开源工具对比、Studio 使用路径、PostgreSQL 测量和后续优先项 |
 | [AI CLI 辅助建模](13-ai-cli.md) | 原生助手、多提供者接入、VKG 创建和 Action 草稿 |
+| [项目 Skill、CLI 与 MCP](14-agent-workspace.md) | 项目内接入和解除、图谱探索、业务草稿、Action 预检与回执 |

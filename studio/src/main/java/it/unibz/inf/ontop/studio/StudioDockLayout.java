@@ -22,7 +22,7 @@ import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
  * See third-party/ORCA-LICENSE.txt.
  */
 final class StudioDockLayout {
-    static final Set<String> VIEWS = Set.of("ontology", "business", "design", "setup", "workbench", "orders", "inventory", "automation");
+    static final Set<String> VIEWS = Set.of("ontology", "business", "design", "setup", "workbench", "orders", "inventory", "automation", "agent");
 
     enum Zone {
         CENTER, LEFT, RIGHT, UP, DOWN;

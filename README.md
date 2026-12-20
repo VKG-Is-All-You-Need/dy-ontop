@@ -31,9 +31,11 @@ Explore the ontology graph, import relationships from a database, and review gov
 
 [Download the 1:25 feature tour](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-guide-zh.mp4) · [Download the 30-second procurement example](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-demo.mp4)
 
-In the development build, **View → Appearance** switches between light and dark without closing the current view. Use **Sidebar** in the workspace header to make more room for the graph or a split pane. [Desktop appearance](docs/dy-ontop/11-studio.md#外观和工作区侧栏)
+In the development build, click the theme in the workspace header to choose light, dark, or system appearance. Open graph views, selections, and drafts stay in place. Use **Sidebar** to make more room for the graph or a split pane. [Desktop appearance](docs/dy-ontop/11-studio.md#外观和工作区侧栏)
 
 The development build's AI assistant connects to Codex, Claude Code, Gemini CLI and custom JSON stdio adapters. Describe a business model to build a read-only virtual knowledge graph, or describe a state transition to prepare a governed Action draft. [AI CLI setup and walkthrough](docs/dy-ontop/13-ai-cli.md)
+
+The **Agent workspace** previews the skill files for your chosen project before attaching them. Use the bundled `dyontop workspace` CLI to explore live relationships, build a VKG, draft an Action, or review and submit a published Action. MCP clients can explore and preflight through the same workspace. [Project skills, CLI, and MCP](docs/dy-ontop/14-agent-workspace.md)
 
 ## Connect and design with forms
 

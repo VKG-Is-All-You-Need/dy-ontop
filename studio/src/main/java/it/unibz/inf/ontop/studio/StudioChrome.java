@@ -21,12 +21,14 @@ import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JScrollPane;
 import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.ScrollPaneConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingConstants;
 import javax.swing.text.DefaultEditorKit;
 import javax.swing.text.JTextComponent;
@@ -65,6 +67,7 @@ final class StudioChrome {
     private final JScrollPane projectScroll = scroll(projects);
     private final JLabel context = label("", 13f, Font.BOLD, TEXT);
     private final JLabel workspace = label("", 12f, Font.PLAIN, MUTED);
+    private final JButton appearanceButton = button("studio.appearance", "", false);
     private boolean updatingProjects;
 
     StudioChrome(StudioDesktopWindow owner) {
@@ -73,6 +76,7 @@ final class StudioChrome {
         navigation("business", "●", 0);
         navigation("setup", "＋", KeyEvent.VK_2);
         navigation("design", "≡", KeyEvent.VK_3);
+        navigation("agent", "›", KeyEvent.VK_4);
         command("nav.workbench", "nav.source", null, () -> owner.navigate("workbench"));
         navigation("orders", "▤", 0);
         navigation("inventory", "◇", 0);
@@ -125,13 +129,7 @@ final class StudioChrome {
         view.add(sidebar);
         var appearance = new JMenu(text("preferences.appearance"));
         appearance.setName("studio.menu.appearance");
-        var appearanceGroup = new ButtonGroup();
-        appearanceCommands.forEach((mode, command) -> {
-            var item = new JRadioButtonMenuItem(command);
-            item.setName("studio.menu.appearance." + mode.name().toLowerCase(Locale.ROOT));
-            appearanceGroup.add(item);
-            appearance.add(item);
-        });
+        addAppearanceOptions(appearance.getPopupMenu(), "studio.menu.appearance.");
         view.add(appearance);
         view.addSeparator();
         var search = new JMenuItem(text("menu.palette"));
@@ -141,7 +139,7 @@ final class StudioChrome {
         view.add(search);
         bar.add(view);
         bar.add(menu("samples", "nav.orders", "nav.inventory", "nav.automation"));
-        bar.add(menu("tools", "aiGraph", "aiAction", "nav.workbench", "drivers"));
+        bar.add(menu("tools", "nav.agent", "aiGraph", "aiAction", "nav.workbench", "drivers"));
         bar.add(menu("help", "guide", "about"));
         return bar;
     }
@@ -189,7 +187,7 @@ final class StudioChrome {
         });
         background(projectScroll.getViewport(), SIDEBAR);
         stacked(sections, projectScroll, 13);
-        addNavigation(sections, "ontology", "business", "design", "setup");
+        addNavigation(sections, "ontology", "business", "design", "setup", "agent");
         stacked(sections, label(text("menu.samples"), 12f, Font.BOLD, MUTED), 7);
         addNavigation(sections, "orders", "inventory", "automation");
         var navigationScroll = scroll(sections);
@@ -217,8 +215,28 @@ final class StudioChrome {
         group.add(toggle, BorderLayout.WEST);
         group.add(context, BorderLayout.CENTER);
         bar.add(group, BorderLayout.CENTER);
-        bar.add(workspace, BorderLayout.EAST);
+        var utilities = panel(new BorderLayout(12, 0), PANEL);
+        utilities.add(workspace, BorderLayout.CENTER);
+        var appearanceMenu = new JPopupMenu();
+        addAppearanceOptions(appearanceMenu, "studio.appearance.");
+        appearanceButton.addActionListener(event -> {
+            SwingUtilities.updateComponentTreeUI(appearanceMenu);
+            appearanceMenu.show(appearanceButton, Math.min(0, appearanceButton.getWidth() - appearanceMenu.getPreferredSize().width),
+                    appearanceButton.getHeight());
+        });
+        utilities.add(appearanceButton, BorderLayout.EAST);
+        bar.add(utilities, BorderLayout.EAST);
         return bar;
+    }
+
+    private void addAppearanceOptions(JPopupMenu menu, String prefix) {
+        var group = new ButtonGroup();
+        appearanceCommands.forEach((mode, command) -> {
+            var item = new JRadioButtonMenuItem(command);
+            item.setName(prefix + mode.name().toLowerCase(Locale.ROOT));
+            group.add(item);
+            menu.add(item);
+        });
     }
 
     void syncPreferences() {
@@ -226,6 +244,10 @@ final class StudioChrome {
         commands.get("sidebar").putValue(Action.SELECTED_KEY, preferences.sidebarVisible);
         appearanceCommands.forEach((mode, command) ->
                 command.putValue(Action.SELECTED_KEY, mode == preferences.appearance));
+        String title = appearanceCommands.get(preferences.appearance).title;
+        appearanceButton.setText(title + " ▾");
+        appearanceButton.setToolTipText(text("preferences.appearance"));
+        appearanceButton.getAccessibleContext().setAccessibleName(text("preferences.appearance") + " · " + title);
     }
 
     void active(String page, String projectName) {

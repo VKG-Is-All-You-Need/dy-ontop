@@ -123,6 +123,11 @@ final class StudioAiCli {
         return folders;
     }
 
+    static boolean installedOnPath(String command) {
+        return searchPath().stream().anyMatch(folder -> executable(folder.resolve(command + (WINDOWS ? ".exe" : "")))
+                || WINDOWS && Files.isRegularFile(folder.resolve(command + ".cmd")));
+    }
+
     private static boolean executable(Path path) {
         return Files.isRegularFile(path) && (WINDOWS
                 ? path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".exe")

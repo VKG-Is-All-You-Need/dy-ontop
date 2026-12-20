@@ -36,6 +36,7 @@ final class StudioWorkspaceSession {
     private final StudioProjectSetup setup;
     private final StudioOntologyPanel ontology;
     private final StudioDesigner designer;
+    private final StudioAgentCenter agents;
     private final Set<String> deferred = new LinkedHashSet<>();
     private StudioProject profile;
     private StudioProject project;
@@ -61,6 +62,7 @@ final class StudioWorkspaceSession {
         var graphData = new StudioOntologyData(runtime, query, client);
         ontology = new StudioOntologyPanel(this, graphData, client);
         designer = new StudioDesigner(this, client);
+        agents = new StudioAgentCenter(this);
         configured.showAll(window.preferences().showAllObjects);
     }
 
@@ -78,6 +80,7 @@ final class StudioWorkspaceSession {
             case "workbench": return workbench;
             case "ontology": return ontology;
             case "design": return designer;
+            case "agent": return agents;
             case "orders": return business.inbox();
             case "inventory": return business.inventory();
             case "automation": return business.automation();
@@ -86,7 +89,7 @@ final class StudioWorkspaceSession {
     }
 
     void repaintDetachedViews() {
-        for (JComponent view : List.of(configured, setup, workbench, ontology, designer,
+        for (JComponent view : List.of(configured, setup, workbench, ontology, designer, agents,
                 business.inbox(), business.inventory(), business.automation())) {
             if (!SwingUtilities.isDescendingFrom(view, window)) repaintWithTheme(view);
         }
@@ -110,6 +113,10 @@ final class StudioWorkspaceSession {
         if ("design".equals(view)) {
             adoptExampleDraft();
             designer.open();
+        }
+        if ("agent".equals(view)) {
+            adoptExampleDraft();
+            agents.shown();
         }
         business.open(view);
     }
@@ -344,6 +351,7 @@ final class StudioWorkspaceSession {
         workbench.updateControls();
         ontology.updateControls();
         designer.updateControls();
+        agents.updateControls();
         window.statusChanged(this);
     }
 }

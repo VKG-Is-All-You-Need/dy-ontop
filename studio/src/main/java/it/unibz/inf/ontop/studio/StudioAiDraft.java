@@ -225,7 +225,7 @@ final class StudioAiDraft {
         documents.put("workflows", YAML.writeValueAsString(workflows));
     }
 
-    private static ObjectNode model(ObjectNode draft, boolean fields) throws Exception {
+    static ObjectNode model(ObjectNode draft, boolean fields) throws Exception {
         var result = JSON.createObjectNode();
         var entries = result.putArray("entities");
         for (var entity : StudioModelDraft.describe(draft).path("entities")) {

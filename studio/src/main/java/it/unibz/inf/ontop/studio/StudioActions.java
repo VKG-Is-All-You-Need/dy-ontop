@@ -55,6 +55,37 @@ final class StudioActions {
     }
 
     boolean hasConfiguredToken() { return !configuredToken.isEmpty(); }
+    String origin() { return origin; }
+
+    ObjectNode inspect(String operation, JsonNode input) throws Exception {
+        String path;
+        switch (operation) {
+            case "action-types": path = "/v1/action-types"; break;
+            case "history": path = "/v1/action-executions?limit=" + input.path("limit").asInt(25)
+                    + "&offset=" + input.path("offset").asInt(0); break;
+            case "receipt": path = "/v1/action-executions/" + uuid(input); break;
+            case "automation-runs": path = "/v1/automation-runs?limit=" + input.path("limit").asInt(25); break;
+            default: throw new IllegalArgumentException("Unsupported Action inspection.");
+        }
+        return serviceResult(operation, send(request(path, input).GET().build()));
+    }
+
+    ObjectNode agentPlan(JsonNode input, boolean confirm) throws Exception {
+        String path = "/v1/agents/" + name(input, "agent") + "/plans";
+        if (confirm) {
+            var request = request(path + "/" + uuid(input) + "/apply", input);
+            return serviceResult("agent-confirm", send(request.POST(HttpRequest.BodyPublishers.noBody()).build()));
+        }
+        var body = StudioRuntime.JSON.createObjectNode();
+        body.set("parameters", parameters(input));
+        var request = request(path, input).header("Content-Type", "application/json");
+        return serviceResult("agent-plan", send(request.POST(HttpRequest.BodyPublishers.ofByteArray(
+                StudioRuntime.JSON.writeValueAsBytes(body))).build()));
+    }
+
+    private static String uuid(JsonNode input) {
+        return header(input, "id", "[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}");
+    }
 
     ObjectNode automationExample(StudioRun trace) throws Exception {
         var input = StudioRuntime.JSON.createObjectNode().put("ontology", "orders").put("action", "createOrder")
@@ -108,9 +139,9 @@ final class StudioActions {
     }
 
     private static ObjectNode serviceResult(String kind, HttpResponse<java.io.InputStream> response) throws IOException {
-        JsonNode body = read(response);
+        JsonNode body = readJson(response);
         var result = StudioRuntime.JSON.createObjectNode().put("kind", kind).put("status", response.statusCode())
-                .put("ok", response.statusCode() == 200);
+                .put("ok", response.statusCode() == 200 || response.statusCode() == 201);
         result.set("response", body);
         return result;
     }

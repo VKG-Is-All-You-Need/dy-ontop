@@ -29,7 +29,12 @@ import java.awt.Graphics;
 import java.awt.Insets;
 import java.awt.LayoutManager;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 
@@ -70,6 +75,48 @@ final class StudioLook {
     static final Font CODE = new Font(Font.MONOSPACED, Font.PLAIN, 14);
 
     private StudioLook() {}
+
+    static StudioPreferences.Appearance systemAppearance() {
+        var os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
+        if (os.startsWith("mac")) {
+            return platformSetting(List.of("/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle")).equals("dark")
+                    ? StudioPreferences.Appearance.DARK : StudioPreferences.Appearance.LIGHT;
+        }
+        if (os.startsWith("windows")) {
+            String system = System.getenv("SystemRoot");
+            if (system == null || system.isBlank()) return StudioPreferences.Appearance.LIGHT;
+            String value = platformSetting(List.of(Path.of(system, "System32", "reg.exe").toString(), "query",
+                    "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "AppsUseLightTheme"));
+            return value.contains("appsuselighttheme") && value.endsWith("0x0")
+                    ? StudioPreferences.Appearance.DARK : StudioPreferences.Appearance.LIGHT;
+        }
+        if (os.contains("linux")) {
+            String value = platformSetting(List.of("gsettings", "get", "org.gnome.desktop.interface", "color-scheme"));
+            if (value.contains("prefer-dark")) return StudioPreferences.Appearance.DARK;
+        }
+        return StudioPreferences.Appearance.LIGHT;
+    }
+
+    private static String platformSetting(List<String> command) {
+        Process process = null;
+        try {
+            process = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            if (process.waitFor(500, TimeUnit.MILLISECONDS) && process.exitValue() == 0) {
+                try (var output = process.getInputStream()) {
+                    return new String(output.readNBytes(4096), StandardCharsets.UTF_8).strip().toLowerCase(Locale.ROOT);
+                }
+            }
+        } catch (IOException ignored) {
+            // The platform or desktop may not expose an appearance setting.
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } finally {
+            if (process != null && process.isAlive()) process.destroyForcibly();
+        }
+        return "";
+    }
+
+    static boolean isDark() { return FlatLaf.isLafDark(); }
 
     static void install(StudioPreferences.Appearance appearance) {
         if (appearance == StudioPreferences.Appearance.DARK) FlatDarkLaf.setup();

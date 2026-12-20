@@ -13,11 +13,12 @@ import secrets
 import shutil
 import socket
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
-from dyontop_desktop_smoke import run
+from dyontop_desktop_smoke import run, unpack
 
 SOURCES = Path(__file__).with_name("dyontop_desktop")
 FIXTURE = SOURCES / "booking"
@@ -25,7 +26,7 @@ VOCABULARY = "https://example.org/bookings/"
 
 
 @contextmanager
-def booking_data(launcher, folder, equipment=False, assistant=False):
+def booking_data(launcher, folder, equipment=False, assistant=False, auditor_token=None):
     folder.mkdir(parents=True, exist_ok=True)
     fixture = FIXTURE
     vocabulary = VOCABULARY
@@ -87,7 +88,11 @@ def booking_data(launcher, folder, equipment=False, assistant=False):
         database_environment = {**os.environ, **action_environment}
         subprocess.run([*jdbc, fixture / "bookings.sql", sql, sql.with_name("workflow-schema.sql")], env=database_environment, check=True, timeout=30)
         digest = hashlib.sha256(token.encode()).hexdigest()
-        (folder / "booking-identities.properties").write_text(f"{digest}=north|studio-smoke|booking_editor\n")
+        identities = f"{digest}=north|studio-smoke|booking_editor\n"
+        if auditor_token:
+            audit_digest = hashlib.sha256(auditor_token.encode()).hexdigest()
+            identities += f"{audit_digest}=north|studio-auditor|action_auditor\n"
+        (folder / "booking-identities.properties").write_text(identities)
         settings = folder / "booking-service.properties"
         settings.write_text(properties + f"""listen.host=127.0.0.1
 listen.port=0
@@ -187,6 +192,137 @@ def assistant_workspace(launcher, folder):
         assert profiles["Rehearsal scheduling"][0]["action"] == "confirmBooking"
 
 
+def project_agent(package):
+    with TemporaryDirectory(prefix="dyontop-agent-", dir=package.parent) as temporary:
+        directory = Path(temporary)
+        launcher = unpack(package, directory)
+        executable = launcher.with_name("dyontop")
+        project = directory / "Rehearsal project"
+        auditor_token = secrets.token_urlsafe(32)
+        with booking_data(launcher, project, auditor_token=auditor_token) as (archive, port, token, password):
+            environment = {**os.environ, "JAVA_HOME": str(directory / "no-system-java"), "ONTOP_LOG_LEVEL": "WARN",
+                           "DYONTOP_JDBC_PASSWORD": password, "DYONTOP_ACTION_TOKEN": token}
+            endpoint = f"http://127.0.0.1:{port}"
+            target = VOCABULARY + "instance/north/75"
+
+            def cli(*args, ok=True, audit=False):
+                env = {**environment, "DYONTOP_ACTION_TOKEN": auditor_token} if audit else environment
+                result = subprocess.run([executable, *args], cwd=project, env=env, capture_output=True,
+                                        text=True, timeout=45)
+                assert (result.returncode == 0) == ok, (args, result.stdout, result.stderr)
+                payload = json.loads(result.stdout)
+                assert payload["ok"] == ok, (args, payload)
+                return payload
+
+            preview = cli("agent", "preview", "--provider", "both")
+            assert preview["scope"] == "project" and not preview["conflicts"]
+            assert not (project / ".dyontop").exists() and not (project / ".agents").exists()
+            installed = cli("agent", "install", "--provider", "both", "--workspace", archive.name)
+            assert installed["attached"] and installed["workspace"] == archive.name
+            assert Path(installed["launcher"]) == executable
+            assert len(installed["skills"]) == 2
+            assert token not in (project / ".dyontop/agent.json").read_text()
+            assert password not in (project / ".dyontop/agent.json").read_text()
+            assert cli("workspace", "info")["name"] == "Rehearsal scheduling"
+            assert any(entity["iri"] == VOCABULARY + "Booking" for entity in cli("workspace", "schema")["entities"])
+            assert any(row["title"] == "Panel rehearsal" for row in cli("workspace", "objects")["rows"])
+            assert cli("workspace", "object", "--iri", target)["title"] == "Panel rehearsal"
+            assert cli("workspace", "validate")["ok"]
+            assert "SELECT" in cli("workspace", "plan", "--query", f"SELECT ?s WHERE {{ ?s a <{VOCABULARY}Booking> }}")["plan"].upper()
+            assert cli("workspace", "query", "--query", f"ASK {{ <{target}> <{VOCABULARY}status> 'REQUESTED' }}")["value"]
+
+            jdbc_file = project / "database.properties"
+            with ZipFile(archive) as source:
+                connection = source.read("orders.properties").decode().splitlines()
+            jdbc_file.write_text("\n".join(line for line in connection if line.startswith(("jdbc.url=", "jdbc.driver=", "jdbc.user="))))
+            assert any(table["display"] == "app.bookings" for table in cli("workspace", "tables", "--jdbc-file", jdbc_file)["tables"])
+            cli("workspace", "table", "--jdbc-file", jdbc_file, "--table", "app.bookings")
+            graph_archive = project / "Linked graph.zip"
+            graph = cli("workspace", "build-vkg", "--jdbc-file", jdbc_file, "--tables", "app.bookings,app.rooms", "--out", graph_archive)
+            mapped = graph["classIri"]
+            with ZipFile(graph_archive) as exported:
+                assert password.encode() not in exported.read("orders.properties")
+                assert b"jdbc.initScript" not in exported.read("orders.properties")
+            graph_context = ["--workspace", graph_archive]
+            assert cli("workspace", "graph", *graph_context)["edges"]
+            mapped_object = cli("workspace", "objects", *graph_context)["rows"][0]["iri"]
+            assert cli("workspace", "neighbors", *graph_context, "--iri", mapped_object)["edges"]
+            cli("workspace", "edit-model", *graph_context, "--kind", "OBJECT", "--name", "Cancellation notice",
+                "--out", project / "Model draft.zip")
+            spec = {"schemaVersion": 1, "name": "confirmRehearsal", "label": "Confirm rehearsal",
+                    "role": "booking_editor", "fromStatus": "REQUESTED", "toStatus": "CONFIRMED"}
+            for field, column in (("tenant", "tenant_id"), ("key", "booking_id"), ("version", "revision"), ("status", "status")):
+                spec[field + "Column"] = column
+                spec[field + "Property"] = mapped + "/property/" + column
+            spec_file = project / "proposal.json"
+            spec_file.write_text(json.dumps(spec))
+            action_archive = project / "Action draft.zip"
+            cli("workspace", "draft-action", *graph_context, "--table", "app.bookings", "--spec", spec_file,
+                "--out", action_archive)
+            cli("workspace", "validate", "--workspace", action_archive)
+            verify_mcp(executable, project, endpoint, environment)
+
+            service = ["--endpoint", endpoint]
+            assert "confirmBooking" in json.dumps(cli("workspace", "catalog", *service)["response"])
+            assert "confirmBooking" in json.dumps(cli("workspace", "suggest", *service, "--iri", target)["response"])
+            params = project / "inputs.json"
+            params.write_text(json.dumps({"booking": 75, "duration": 45}))
+            review = project / "review.json"
+            proposal = cli("workspace", "preflight", *service, "--ontology", "bookings", "--action", "confirmBooking",
+                           "--inputs", params, "--out", review)
+            assert "actionRevision" in proposal["review"] and proposal["review"]["reviewedVersion"] in (0, "0")
+            second_review = project / "second-review.json"
+            cli("workspace", "preflight", *service, "--ontology", "bookings", "--action", "confirmBooking",
+                "--inputs", params, "--out", second_review)
+            assert token not in review.read_text()
+            assert cli("workspace", "query", "--query", f"ASK {{ <{target}> <{VOCABULARY}status> 'REQUESTED' }}")["value"]
+            cli("workspace", "apply", *service, "--review", review, ok=False)
+            committed = cli("workspace", "apply", *service, "--review", review, "--confirm")
+            repeated = cli("workspace", "apply", *service, "--review", review, "--confirm")
+            receipt = committed["executionId"]
+            assert receipt and repeated["executionId"] == receipt
+            cli("workspace", "apply", *service, "--review", second_review, "--confirm", ok=False)
+            assert cli("workspace", "receipt", *service, "--id", receipt, ok=False)["status"] == 403
+            assert receipt in json.dumps(cli("workspace", "receipt", *service, "--id", receipt, audit=True)["response"])
+            assert receipt in json.dumps(cli("workspace", "history", *service, audit=True)["response"])
+            assert isinstance(cli("workspace", "automation-runs", *service, audit=True)["response"], list)
+            assert cli("workspace", "query", "--query", f"ASK {{ <{target}> <{VOCABULARY}status> 'CONFIRMED' }}")["value"]
+            cli("agent", "detach")
+            assert not (project / ".dyontop/agent.json").exists() and archive.is_file()
+            assert not (project / ".agents/skills/dyontop-workspace/SKILL.md").exists()
+            assert not (project / ".claude/skills/dyontop-workspace/SKILL.md").exists()
+
+
+def verify_mcp(executable, project, endpoint, environment):
+    def request(identifier, method, **parameters):
+        return {"jsonrpc": "2.0", "id": identifier, "method": method, "params": parameters}
+
+    messages = [
+        request(1, "initialize", protocolVersion="2025-11-25"),
+        request(2, "tools/list"),
+        request(3, "tools/call", name="workspace_objects", arguments={"limit": 5}),
+        request(4, "tools/call", name="workspace_objects", arguments={"workspace": "other.zip"}),
+        request(5, "tools/call", name="workspace_query", arguments={"file": "another-project.rq"}),
+        request(6, "tools/call", name="workspace_apply", arguments={}),
+        request(7, "tools/call", name="workspace_query",
+                arguments={"query": "SELECT * WHERE { SERVICE <http://127.0.0.1:1/> { ?s ?p ?o } }"}),
+        request(8, "tools/call", name="workspace_preflight",
+                arguments={"ontology": "bookings", "action": "confirmBooking", "parameters": {"booking": 75, "duration": 45}}),
+    ]
+    result = subprocess.run([executable, "agent", "mcp", "--project", ".", "--endpoint", endpoint], cwd=project,
+                            env=environment, input="".join(json.dumps(message) + "\n" for message in messages),
+                            capture_output=True, text=True, timeout=60, check=True)
+    replies = {item["id"]: item for item in map(json.loads, result.stdout.splitlines())}
+    assert replies[1]["result"]["protocolVersion"] == "2025-11-25"
+    names = {tool["name"] for tool in replies[2]["result"]["tools"]}
+    assert {"workspace_objects", "workspace_graph", "workspace_preflight"} <= names
+    assert not {"workspace_apply", "workspace_agent_confirm", "workspace_edit_model"} & names
+    assert "Panel rehearsal" in replies[3]["result"]["content"][0]["text"] and not replies[3]["result"]["isError"]
+    assert all(replies[i]["error"]["code"] == -32602 for i in (4, 5, 6))
+    assert replies[7]["result"]["isError"]
+    assert not replies[8]["result"]["isError"]
+
+
 def verify_assistant_export(folder, java, server, properties, token, jdbc, environment):
     subprocess.run(jdbc, env={**environment, "STUDIO_BOOKING_MODE": "staged"}, check=True, timeout=30)
     exported = folder / "published-fixture"
@@ -256,12 +392,17 @@ if __name__ == "__main__":
     scenario = parser.add_mutually_exclusive_group()
     scenario.add_argument("--multi", action="store_true")
     scenario.add_argument("--assistant", action="store_true")
+    scenario.add_argument("--project-agent", action="store_true")
     args = parser.parse_args()
-    fixture = multiple_workspaces if args.multi else assistant_workspace if args.assistant else booking_workspace
-    run(args.package.resolve(), False, fixture, restart=args.multi)
-    if args.multi:
-        print("The native launcher restored dragged split tabs and verified separate PostgreSQL Action commits and audits.")
-    elif args.assistant:
-        print("The native assistant built a live VKG and exported a validated Action. A separate deployment verified the commit and audit.")
+    if args.project_agent:
+        project_agent(args.package.resolve())
+        print("The bundled CLI and MCP explored a PostgreSQL ontology and verified project attachment, review, commit and audit.")
     else:
-        print("The native launcher ran the booking Action and verified the committed booking and audit.")
+        fixture = multiple_workspaces if args.multi else assistant_workspace if args.assistant else booking_workspace
+        run(args.package.resolve(), False, fixture, restart=args.multi)
+        if args.multi:
+            print("The native launcher restored dragged split tabs and verified separate PostgreSQL Action commits and audits.")
+        elif args.assistant:
+            print("The native assistant built a live VKG and exported a validated Action. A separate deployment verified the commit and audit.")
+        else:
+            print("The native launcher ran the booking Action and verified the committed booking and audit.")

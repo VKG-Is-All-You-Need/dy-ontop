@@ -87,7 +87,7 @@ jobs:
       - name: Build the Dy-Ontop CLI archive
         run: >-
           ./mvnw -B -ntp -Pdy-ontop -pl build/distribution -am
-          -Dtest=StudioAiCliTest -Dsurefire.failIfNoSpecifiedTests=false package
+          -Dtest=StudioAiCliTest,StudioAgentProjectTest -Dsurefire.failIfNoSpecifiedTests=false package
       - name: Run packaged DuckDB and Studio checks
         run: python3 build/distribution/src/test/dyontop_cli_smoke.py build/distribution/target/dyontop-*.zip
       - uses: actions/upload-artifact@v4
@@ -157,6 +157,12 @@ jobs:
       - name: Generate a native VKG and deploy the reviewed AI Action fixture
         if: runner.os == 'Linux'
         run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_booking.py out/dyontop-studio-linux-x64.tar.gz --assistant
+      - name: Review project skill files and switch appearance from the desktop toolbar
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-linux-x64.tar.gz --agent
+      - name: Exercise the workspace CLI and MCP against real PostgreSQL
+        if: runner.os == 'Linux'
+        run: python build/distribution/src/test/dyontop_desktop_booking.py out/dyontop-studio-linux-x64.tar.gz --project-agent
       - name: Operate the native ontology graph and author a model through forms
         if: runner.os == 'Linux'
         run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-linux-x64.tar.gz --ontology

@@ -1,0 +1,210 @@
+package it.unibz.inf.ontop.studio;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
+
+import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
+import static it.unibz.inf.ontop.studio.StudioWorkspaceTools.required;
+
+/** Thin entry point for the command-line workspace client. Existing Ontop commands stay in their launcher. */
+public final class StudioAgentCli {
+    private static final Set<String> CONTEXT = Set.of("project", "workspace", "endpoint");
+
+    private StudioAgentCli() {}
+
+    public static void main(String[] args) {
+        var output = new PrintStream(System.out, true, StandardCharsets.UTF_8);
+        System.setOut(System.err);
+        try {
+            if (run(args, output) != 0) System.exit(1);
+        } catch (Exception e) {
+            String message = message(e);
+            output.println(JSON.createObjectNode().put("ok", false).put("message", message));
+            System.exit(e instanceof IllegalArgumentException ? 2 : 1);
+        }
+    }
+
+    static String message(Exception failure) {
+        if (failure instanceof IllegalArgumentException || failure instanceof IOException) {
+            String message = failure.getMessage();
+            if (message != null && !message.isBlank()) return message.substring(0, Math.min(300, message.length()));
+        }
+        return "The workspace operation failed (" + failure.getClass().getSimpleName() + ").";
+    }
+
+    private static int run(String[] args, PrintStream output) throws Exception {
+        if (args.length == 0 || args[0].equals("help") || args.length == 1 || args[1].equals("help")
+                || Set.of("--help", "-h").contains(args[1])) {
+            usage(args.length == 0 ? "" : args[0].equals("help") && args.length > 1 ? args[1] : args[0], output);
+            return 0;
+        }
+        String command = args[1];
+        if (args.length == 3 && Set.of("--help", "-h").contains(args[2])) {
+            if (args[0].equals("workspace") && !command.equals("capabilities")) {
+                var tool = StudioWorkspaceTools.Tool.command(command);
+                output.println(tool.description);
+                output.println("dyontop workspace " + command + " [--workspace file.zip | --project directory"
+                        + (tool.arguments.contains("jdbc-file") ? " | --jdbc-file database.properties" : "") + "]"
+                        + (StudioWorkspaceTools.actionService(tool) ? " --endpoint URL" : ""));
+                for (String name : tool.arguments) {
+                    if (!name.equals("jdbc-file")) output.println("  --" + name + (name.equals("confirm") ? "" : " VALUE"));
+                }
+            } else usage(args[0], output);
+            return 0;
+        }
+        if (args[0].equals("agent")) return agent(command, args, output);
+        if (!args[0].equals("workspace")) throw new IllegalArgumentException("Choose an agent or workspace command.");
+        if (command.equals("capabilities")) return print(output, StudioWorkspaceTools.capabilities());
+        var tool = StudioWorkspaceTools.Tool.command(command);
+        var allowed = new HashSet<>(CONTEXT);
+        allowed.addAll(tool.arguments);
+        var input = options(args, allowed);
+        try (var workspace = context(input, StudioWorkspaceTools.actionService(tool))) {
+            return print(output, workspace.run(tool, input));
+        }
+    }
+
+    private static int agent(String command, String[] args, PrintStream output) throws Exception {
+        if (command.equals("skill")) {
+            if (args.length != 2) throw new IllegalArgumentException("Use dyontop agent skill to print the skill.");
+            output.print(new String(StudioAgentProject.skill(), StandardCharsets.UTF_8));
+            return 0;
+        }
+        if (command.equals("mcp")) {
+            var input = options(args, CONTEXT);
+            try (var workspace = context(input, false)) {
+                new StudioAgentMcp(workspace).serve(System.in, output);
+            } catch (Exception failure) {
+                System.err.println(message(failure));
+                return 1;
+            }
+            return 0;
+        }
+        Set<String> allowed = command.equals("preview") ? Set.of("project", "provider")
+                : command.equals("install") ? Set.of("project", "workspace", "provider") : Set.of("project");
+        var input = options(args, allowed);
+        Path project = project(input);
+        var placement = StudioAgentProject.Placement.parse(input.path("provider").asText("shared"));
+        switch (command) {
+            case "preview":
+                return print(output, StudioAgentProject.preview(project, placement, false));
+            case "install":
+                Path archive = Path.of(required(input, "workspace"));
+                return print(output, StudioAgentProject.install(project, placement,
+                        archive.isAbsolute() ? archive : project.resolve(archive), null));
+            case "status":
+                return print(output, StudioAgentProject.status(project));
+            case "detach":
+                return print(output, StudioAgentProject.detach(project));
+            default:
+                throw new IllegalArgumentException("Unknown project Agent command. Use dyontop agent --help.");
+        }
+    }
+
+    private static StudioWorkspaceTools context(ObjectNode input, boolean optional) throws Exception {
+        if (input.has("workspace") && input.has("project")
+                || input.has("jdbc-file") && (input.has("project") || input.has("workspace"))) {
+            throw new IllegalArgumentException("Choose one data source: a workspace ZIP, a project or a JDBC properties file.");
+        }
+        Path archive = null;
+        if (input.has("workspace")) archive = Path.of(required(input, "workspace"));
+        else if (!input.has("jdbc-file") && (!optional || input.has("project"))) {
+            archive = StudioAgentProject.workspace(project(input));
+        }
+        String password = System.getenv("DYONTOP_JDBC_PASSWORD");
+        ObjectNode draft = input.has("jdbc-file") ? StudioWorkspaceTools.connectionDraft(input, password)
+                : archive == null ? null : StudioWorkspaceTools.withPassword(StudioWorkspace.openArchive(archive), password);
+        String endpoint = input.path("endpoint").asText("");
+        return new StudioWorkspaceTools(draft, endpoint, System.getenv("DYONTOP_ACTION_TOKEN"), bundle());
+    }
+
+    private static Path bundle() throws java.net.URISyntaxException {
+        String assigned = System.getProperty("dyontop.home");
+        if (assigned != null) return Path.of(assigned);
+        return Path.of(StudioAgentCli.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getParent().getParent();
+    }
+
+    static Path localLauncher() {
+        String system = System.getProperty("os.name");
+        boolean windows = system.startsWith("Windows");
+        String name = windows ? "dyontop.exe" : "dyontop";
+        String application = System.getProperty("jpackage.app-path", "");
+        String distribution = System.getProperty("dyontop.home", "");
+        Path executable;
+        if (!application.isBlank()) {
+            executable = Path.of(application).toAbsolutePath().getParent().resolve(name);
+        } else if (!distribution.isBlank()) {
+            executable = Path.of(distribution).toAbsolutePath().resolve(windows ? "dyontop.bat" : "dyontop");
+        } else {
+            try {
+                Path app = bundle();
+                if (!Files.isRegularFile(app.resolve("workspace-cli.jar"))) return null;
+                Path directory = app.getParent();
+                if (system.startsWith("Mac")) directory = directory.resolve("MacOS");
+                else if (!windows) directory = directory.getParent().resolve("bin");
+                executable = directory.resolve(name);
+            } catch (java.net.URISyntaxException invalid) {
+                return null;
+            }
+        }
+        return Files.isRegularFile(executable) ? executable : null;
+    }
+
+    private static Path project(ObjectNode input) {
+        return Path.of(input.path("project").asText("."));
+    }
+
+    private static ObjectNode options(String[] args, Set<String> allowed) throws IOException {
+        var result = JSON.createObjectNode();
+        for (int i = 2; i < args.length; i++) {
+            String option = args[i];
+            if (!option.startsWith("--") || !allowed.contains(option.substring(2)) || result.has(option.substring(2))) {
+                throw new IllegalArgumentException("An option is unknown or repeated. See command help.");
+            }
+            String name = option.substring(2);
+            if (name.equals("confirm")) {
+                result.put(name, true);
+                continue;
+            }
+            if (++i == args.length || args[i].startsWith("--")) throw new IllegalArgumentException("Supply a value for " + option + ".");
+            String value = args[i];
+            if (StudioWorkspaceTools.numeric(name)) {
+                try { result.put(name, Integer.parseInt(value)); }
+                catch (NumberFormatException e) { throw new IllegalArgumentException("Expected an integer for " + option + "."); }
+            } else if (name.equals("parameters")) {
+                var node = JSON.readTree(value);
+                if (node == null || !node.isObject()) throw new IllegalArgumentException("Supply a JSON parameter object.");
+                result.set(name, node);
+            } else result.put(name, value);
+        }
+        return result;
+    }
+
+    private static int print(PrintStream output, ObjectNode result) {
+        output.println(result);
+        return result.path("ok").asBoolean() ? 0 : 1;
+    }
+
+    private static void usage(String group, PrintStream output) {
+        if (group.isEmpty() || group.equals("--help") || group.equals("-h") || group.equals("help")) {
+            output.println("Dy-Ontop Workspace CLI");
+            output.println("  dyontop agent --help       Attach or inspect a project and start a stdio MCP server");
+            output.println("  dyontop workspace --help   Explore a live ontology and work with its Actions");
+        } else if (group.equals("agent")) {
+            output.println("dyontop agent preview|install|status|detach [--project DIR] [--provider shared|claude|both]"
+                    + "\n    install takes --workspace PROJECT_RELATIVE_ZIP"
+                    + "\n    skill prints the project skill"
+                    + "\n    mcp starts a local stdio tool server [--project DIR | --workspace ZIP] [--endpoint URL]");
+        } else {
+            output.println("dyontop workspace capabilities");
+            for (var tool : StudioWorkspaceTools.Tool.values()) output.printf("  %-18s %s%n", tool.command(), tool.description);
+        }
+    }
+}

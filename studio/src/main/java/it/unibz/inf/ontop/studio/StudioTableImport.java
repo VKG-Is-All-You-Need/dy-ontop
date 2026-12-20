@@ -168,6 +168,37 @@ final class StudioTableImport {
         }
     }
 
+    static ObjectNode describeTable(StudioRuntime runtime, Properties jdbc, JsonNode table) throws Exception {
+        var result = JSON.createObjectNode().put("ok", true).put("table", table.path("display").asText());
+        String catalog = table.path("catalog").asText(null);
+        String schema = table.path("schema").asText(null);
+        String name = table.path("name").asText();
+        try (var connection = connect(runtime, jdbc)) {
+            var metadata = connection.getMetaData();
+            var columns = result.putArray("columns");
+            try (var rows = metadata.getColumns(catalog, escaped(metadata, schema), escaped(metadata, name), "%")) {
+                while (rows.next()) {
+                    if (!name.equals(rows.getString("TABLE_NAME"))) continue;
+                    columns.addObject().put("name", rows.getString("COLUMN_NAME")).put("jdbcType", rows.getInt("DATA_TYPE"))
+                            .put("typeName", rows.getString("TYPE_NAME"));
+                }
+            }
+            var keys = new TreeMap<Integer, String>();
+            try (var rows = metadata.getPrimaryKeys(catalog, schema, name)) {
+                while (rows.next()) keys.put(rows.getInt("KEY_SEQ"), rows.getString("COLUMN_NAME"));
+            }
+            var primary = result.putArray("primaryKey");
+            keys.values().forEach(primary::add);
+            var links = result.putArray("foreignKeys");
+            try (var rows = metadata.getImportedKeys(catalog, schema, name)) {
+                while (rows.next()) links.addObject().put("name", rows.getString("FK_NAME"))
+                        .put("column", rows.getString("FKCOLUMN_NAME")).put("targetSchema", rows.getString("PKTABLE_SCHEM"))
+                        .put("targetTable", rows.getString("PKTABLE_NAME")).put("targetColumn", rows.getString("PKCOLUMN_NAME"));
+            }
+        }
+        return result;
+    }
+
     static ObjectNode graphMapping(StudioRuntime runtime, Properties jdbc, List<JsonNode> tables, JsonNode primary,
                                    String actionClass, String actionTemplate) throws Exception {
         if (tables.isEmpty() || tables.size() > 8 || !tables.contains(primary)) {

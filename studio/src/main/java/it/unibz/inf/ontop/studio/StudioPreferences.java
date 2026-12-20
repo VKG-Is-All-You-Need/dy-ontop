@@ -14,7 +14,7 @@ final class StudioPreferences {
     private static final String VERSION = "studio.preferences.version";
 
     enum Language { SYSTEM, EN, ZH }
-    enum Appearance { LIGHT, DARK }
+    enum Appearance { LIGHT, DARK, SYSTEM }
 
     final Language language;
     final Appearance appearance;
@@ -65,6 +65,7 @@ final class StudioPreferences {
     }
 
     private static Appearance readAppearance(String value) {
+        if (Appearance.SYSTEM.name().equals(value)) return Appearance.SYSTEM;
         return Appearance.DARK.name().equals(value) ? Appearance.DARK : Appearance.LIGHT;
     }
 

@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import nullcontext
+import json
 import os
 from pathlib import Path
 import platform
@@ -44,12 +45,27 @@ def compile_agent(folder):
     return jar
 
 
+def agent_workspace(_launcher, folder):
+    fixture = folder / "Configuration fixture.zip"
+    with ZipFile(fixture, "w") as archive:
+        archive.writestr("orders.ttl", "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        "<https://example.org/booking/Room> a owl:Class .\n")
+        archive.writestr("orders.properties", "jdbc.url=jdbc:duckdb:\njdbc.driver=org.duckdb.DuckDBDriver\n"
+                        "jdbc.password=fixture-password\n")
+    return nullcontext((["--workspace", fixture], {}, "project-agent"))
+
+
 def run(package, test_drivers, workspace=None, restart=False, scenario="sample"):
     installed = platform.system() == "Windows" and package.suffix == ".exe"
     temp_root = os.environ.get("RUNNER_TEMP", package.parent) if installed else package.parent
     with TemporaryDirectory(prefix="dyontop-desktop-", dir=temp_root) as temp:
         folder = Path(temp)
         launcher = package if installed else unpack(package, folder)
+        executable = launcher.with_name("dyontop.exe" if platform.system() == "Windows" else "dyontop")
+        cli = subprocess.run([executable, "workspace", "capabilities"], cwd=folder,
+                             env={**os.environ, "JAVA_HOME": str(folder / "no-system-java")},
+                             check=True, capture_output=True, text=True, timeout=25)
+        assert {"graph", "preflight", "apply"} <= {command["name"] for command in json.loads(cli.stdout)["commands"]}
         agent = compile_agent(folder)
         report = folder / "result.log"
         data = Path(os.environ["LOCALAPPDATA"]) / f"dyontop-studio-test-{uuid4().hex}" if installed else folder / "application-data"
@@ -107,10 +123,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
     parser.add_argument("--test-drivers", action="store_true")
-    parser.add_argument("--ontology", action="store_true")
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument("--ontology", action="store_true")
+    scenario.add_argument("--agent", action="store_true")
     args = parser.parse_args()
-    run(args.package.resolve(), args.test_drivers, scenario="ontology" if args.ontology else "sample")
+    selected = "ontology" if args.ontology else "project-agent" if args.agent else "sample"
+    run(args.package.resolve(), args.test_drivers, workspace=agent_workspace if args.agent else None, scenario=selected)
     if args.ontology:
         print("The native launcher verified ontology links, Action impact, and form-based modeling.")
+    elif args.agent:
+        print("The native launcher verified the appearance menu and the project skill preview, attachment and cleanup.")
     else:
         print("The native launcher passed the Swing approval, inventory and automation checks.")

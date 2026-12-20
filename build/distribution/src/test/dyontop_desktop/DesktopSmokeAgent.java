@@ -63,6 +63,7 @@ public final class DesktopSmokeAgent {
                 case "workspaces": verifyWorkspaces(); break;
                 case "workspaces-restart": verifyRestoredWorkspaces(); break;
                 case "ontology": verifyOntology(); break;
+                case "project-agent": verifyProjectAgent(); break;
                 default: verify();
             }
             Files.writeString(report, "OK\n");
@@ -191,6 +192,69 @@ public final class DesktopSmokeAgent {
                 || !saved.contains("appearance=DARK")) {
             throw new AssertionError("The selected preferences were not persisted");
         }
+    }
+
+    private static void verifyProjectAgent() throws Exception {
+        await("configuration fixture opened", () -> find("studio.config.editor") instanceof JTextComponent);
+        click("studio.appearance");
+        click("studio.appearance.dark");
+        await("the toolbar applied dark appearance", DesktopSmokeAgent::darkAppearance);
+        click("studio.appearance");
+        click("studio.appearance.system");
+        Path preferences = Path.of(System.getProperty("dyontop.data"), "desktop-preferences.properties");
+        await("follow-system mode saved from the toolbar", () -> Files.readString(preferences).contains("appearance=SYSTEM"));
+        click("studio.appearance");
+        click("studio.appearance.light");
+        await("the toolbar applied light appearance", () -> !darkAppearance()
+                && Files.readString(preferences).contains("appearance=LIGHT"));
+
+        Path project = Files.createDirectory(preferences.getParent().getParent().resolve("Ontology project"));
+        Path manifest = project.resolve(".dyontop/agent.json");
+        Path snapshot = project.resolve(".dyontop/workspace.zip");
+        Path shared = project.resolve(".agents/skills/dyontop-workspace/SKILL.md");
+        Path claude = project.resolve(".claude/skills/dyontop-workspace/SKILL.md");
+        click("studio.nav.agent");
+        click("studio.agent.folder");
+        await("project folder picker", () -> workspaceChooser() != null);
+        SwingUtilities.invokeLater(() -> {
+            var picker = workspaceChooser();
+            picker.setSelectedFile(project.toFile());
+            picker.approveSelection();
+        });
+        await("project skill paths are previewed", () -> text("studio.agent.preview").contains(".agents/skills/"));
+        onEdt(() -> {
+            ((JComboBox<?>) find("studio.agent.placement")).setSelectedIndex(2);
+            return null;
+        });
+        await("both requested skill paths are previewed", () -> text("studio.agent.preview").contains(".claude/skills/"));
+        onEdt(() -> {
+            var choose = find("studio.agent.folder");
+            if (choose.getHeight() > choose.getPreferredSize().height * 1.5) {
+                throw new AssertionError("The folder control stretched across the project card");
+            }
+            return null;
+        });
+        if (Files.exists(manifest) || Files.exists(shared)) throw new AssertionError("Preview wrote project files");
+        click("studio.agent.install");
+        click("studio.agent.install.confirm");
+        await("the project skill is attached", () -> Files.isRegularFile(manifest) && Files.isRegularFile(snapshot)
+                && Files.isRegularFile(shared) && Files.isRegularFile(claude)
+                && find("studio.agent.detach").isEnabled());
+        try (var content = new java.util.zip.ZipFile(snapshot.toFile())) {
+            var entry = content.getEntry("orders.properties");
+            if (entry == null) throw new AssertionError("The project lost the selected workspace's connection settings");
+            try (var properties = content.getInputStream(entry)) {
+                if (new String(properties.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).contains("jdbc.password")) {
+                    throw new AssertionError("The snapshot contains a JDBC password");
+                }
+            }
+        }
+        Files.writeString(claude, "Keep this user edit");
+        click("studio.agent.detach");
+        click("studio.agent.detach.confirm");
+        await("detach preserves the edited skill and workspace", () -> !Files.exists(manifest) && !Files.exists(shared)
+                && Files.isRegularFile(snapshot) && Files.readString(claude).equals("Keep this user edit")
+                && text("studio.agent.status").contains("Edited files"));
     }
 
     private static void openSource() throws Exception {

@@ -18,6 +18,7 @@ from zipfile import ZipFile
 
 NAME = "Dy-Ontop Studio"
 MAIN = "it.unibz.inf.ontop.studio.StudioDesktop"
+CLI = "it.unibz.inf.ontop.studio.StudioAgentCli"
 DESKTOP_SOURCES = Path(__file__).resolve().parent
 PG_VERSION = "14.25.0"
 CENTRAL = "https://repo.maven.apache.org/maven2/"
@@ -67,9 +68,10 @@ def manifest_line(key, value):
 
 def prepare_launcher(app):
     jars = " ".join(path.relative_to(app).as_posix() for path in sorted((app / "lib").glob("*.jar")))
-    manifest = manifest_line("Manifest-Version", "1.0") + manifest_line("Main-Class", MAIN) + manifest_line("Class-Path", jars)
-    with ZipFile(app / "desktop.jar", "w") as launcher:
-        launcher.writestr("META-INF/MANIFEST.MF", manifest + b"\r\n")
+    for name, main in [("desktop.jar", MAIN), ("workspace-cli.jar", CLI)]:
+        manifest = manifest_line("Manifest-Version", "1.0") + manifest_line("Main-Class", main) + manifest_line("Class-Path", jars)
+        with ZipFile(app / name, "w") as launcher:
+            launcher.writestr("META-INF/MANIFEST.MF", manifest + b"\r\n")
 
 
 def app_icon(directory, system):
@@ -147,6 +149,9 @@ def package(args):
         install_postgres(app / "postgres", postgres, expected, args.postgres_archive)
         shutil.copy2(Path(__file__).with_name("studio-icon.png"), app / "studio-icon.png")
         prepare_launcher(app)
+        console = work / "cli-launcher.properties"
+        console.write_text("main-jar=workspace-cli.jar\nmain-class=" + CLI + "\n"
+                           + ("win-console=true\n" if system == "Windows" else ""), encoding="ascii")
         runtime = work / "runtime"
         make_runtime(runtime, args.java_home, system)
         images = work / "images"
@@ -159,6 +164,7 @@ def package(args):
         options = [args.jpackage, "--name", NAME, "--app-version", version, "--vendor", "Dy-Ontop",
                    "--description", "Dynamic ontology workbench", "--icon", str(icon)]
         subprocess.run(options + ["--type", "app-image", "--input", str(app), "--main-jar", "desktop.jar",
+                                  "--add-launcher", "dyontop=" + str(console),
                                   "--runtime-image", str(runtime), "--dest", str(images),
                                   "--java-options", "-Xms64m", "--java-options", "-Xmx768m"], check=True)
         base = output / f"dyontop-studio-{target}"

@@ -57,6 +57,7 @@ final class StudioDesktopWindow extends JFrame {
     private boolean writable = true;
     private boolean starting;
     private boolean opening;
+    private boolean readingAppearance;
 
     StudioDesktopWindow(StudioRuntime runtime, StudioText text, Path icon, List<Path> initialFiles, StudioPreferences preferences) {
         super(text.get("app.title"));
@@ -92,6 +93,7 @@ final class StudioDesktopWindow extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override public void windowOpened(WindowEvent event) { start(initialFiles); }
             @Override public void windowClosing(WindowEvent event) { requestClose(); }
+            @Override public void windowActivated(WindowEvent event) { followSystemAppearance(); }
         });
     }
 
@@ -357,9 +359,8 @@ final class StudioDesktopWindow extends JFrame {
         }
         preferences = next;
         if (previous.appearance != next.appearance) {
-            StudioLook.install(next.appearance);
-            repaintWithTheme(this);
-            workspaces.values().forEach(StudioWorkspaceSession::repaintDetachedViews);
+            if (next.appearance == StudioPreferences.Appearance.SYSTEM) followSystemAppearance();
+            else applyAppearance(next.appearance);
         }
         if (previous.sidebarVisible != next.sidebarVisible) {
             sidebar.setVisible(next.sidebarVisible);
@@ -369,6 +370,32 @@ final class StudioDesktopWindow extends JFrame {
         if (previous.showAllObjects != next.showAllObjects) workspaces.values().forEach(workspace -> workspace.showAll(next.showAllObjects));
         chrome.syncPreferences();
         return true;
+    }
+
+    private void followSystemAppearance() {
+        if (preferences.appearance != StudioPreferences.Appearance.SYSTEM || readingAppearance) return;
+        readingAppearance = true;
+        new SwingWorker<StudioPreferences.Appearance, Void>() {
+            @Override protected StudioPreferences.Appearance doInBackground() { return StudioLook.systemAppearance(); }
+
+            @Override protected void done() {
+                readingAppearance = false;
+                if (preferences.appearance != StudioPreferences.Appearance.SYSTEM || !isDisplayable()) return;
+                try { applyAppearance(get()); }
+                catch (java.util.concurrent.ExecutionException ignored) {
+                    applyAppearance(StudioPreferences.Appearance.LIGHT);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }.execute();
+    }
+
+    private void applyAppearance(StudioPreferences.Appearance appearance) {
+        if (StudioLook.isDark() == (appearance == StudioPreferences.Appearance.DARK)) return;
+        StudioLook.install(appearance);
+        repaintWithTheme(this);
+        workspaces.values().forEach(StudioWorkspaceSession::repaintDetachedViews);
     }
 
     void statusChanged(StudioWorkspaceSession workspace) {

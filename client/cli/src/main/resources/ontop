@@ -76,6 +76,9 @@ if [ "${SOURCE##*/}" = dyontop ]; then
   if [[ ${1-} = studio || ( ${1-} = help && ${2-} = studio ) ]]; then
     main=it.unibz.inf.ontop.studio.StudioMain
   fi
+  if [[ ${1-} = agent || ${1-} = workspace || ( ${1-} = help && ( ${2-} = agent || ${2-} = workspace ) ) ]]; then
+    main=it.unibz.inf.ontop.studio.StudioAgentCli
+  fi
   launcher=("-Ddyontop.home=$ONTOP_HOME" -cp "$ONTOP_HOME/lib/*:$ONTOP_HOME/jdbc/*" "$main")
 fi
 

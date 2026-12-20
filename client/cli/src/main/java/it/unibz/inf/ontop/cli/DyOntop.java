@@ -19,6 +19,8 @@ public final class DyOntop {
         if (status != 0) System.exit(status);
         if (args.length == 0 || (args.length == 1 && args[0].equals("help"))) {
             System.out.println("\nApps\n    dyontop studio           Open the configuration and testing workspace"
+                    + "\n    dyontop workspace       Inspect, query, and draft against a Studio workspace"
+                    + "\n    dyontop agent           Attach a project skill or serve local stdio tools"
                     + "\n    dyontop action --help    Start the PostgreSQL Action server");
         }
     }
