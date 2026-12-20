@@ -148,6 +148,12 @@ final class StudioDesktopWindow extends JFrame {
 
     void newWorkspace() { navigate(create(UUID.randomUUID()), "setup"); }
 
+    void openGeneratedGraph(StudioProject project) {
+        var created = create(UUID.randomUUID());
+        navigate(created, "setup");
+        created.useProject(project, "ontology");
+    }
+
     void openWorkspace(UUID id) {
         var workspace = workspaces.get(id);
         if (workspace != null) navigate(workspace, workspace.profile() == null ? "setup" : "ontology");
@@ -309,6 +315,8 @@ final class StudioDesktopWindow extends JFrame {
 
     void exportWorkspace() { if (active() != null) active().exportWorkspace(); }
     void showDrivers() { if (active() != null) active().showDrivers(); }
+    void aiGraph() { if (active() != null) active().aiGraph(); }
+    void aiAction() { if (active() != null) active().aiAction(); }
 
     void refreshWorkQueue() {
         var workspace = active();
@@ -320,6 +328,12 @@ final class StudioDesktopWindow extends JFrame {
     }
 
     StudioPreferences preferences() { return preferences; }
+
+    void saveAssistant(StudioAiCli.Provider provider, String path) {
+        if (preferences.aiProvider != provider || !path.equals(preferences.aiPaths.getOrDefault(provider, ""))) {
+            updatePreferences(preferences.withAi(provider, path));
+        }
+    }
 
     void setAppearance(StudioPreferences.Appearance appearance) {
         if (preferences.appearance != appearance) updatePreferences(preferences.withAppearance(appearance));

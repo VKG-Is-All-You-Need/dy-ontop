@@ -100,7 +100,7 @@ final class StudioWorkspaceSession {
         }
         if ("business".equals(view)) {
             configured.requireConnection(profile != null && project == null);
-            configured.open(project);
+            configured.open(project != null && !project.readOnly() ? project : null);
         }
         if ("setup".equals(view) && !setupOpened) {
             setup.open(profile);
@@ -108,18 +108,36 @@ final class StudioWorkspaceSession {
         }
         if ("ontology".equals(view)) ontology.open(project, profile != null && project == null);
         if ("design".equals(view)) {
-            if (profile == null && !exampleDraftOpened && ontology.example() != null) {
-                workbench.adoptProject(ontology.example().workspace());
-                exampleDraftOpened = true;
-            }
+            adoptExampleDraft();
             designer.open();
         }
         business.open(view);
     }
 
     void navigate(String view) { window.navigate(this, view); }
+    void aiGraph() {
+        navigate("setup");
+        SwingUtilities.invokeLater(() -> {
+            var example = ontology.example();
+            if (profile == null && example != null) setup.useExampleForAi(example);
+            setup.aiGraph();
+        });
+    }
+
+    void aiAction() {
+        adoptExampleDraft();
+        designer.aiAction();
+    }
+
+    private void adoptExampleDraft() {
+        if (profile == null && !exampleDraftOpened && ontology.example() != null) {
+            workbench.adoptProject(ontology.example().workspace());
+            exampleDraftOpened = true;
+        }
+    }
     void openProject() { window.openProject(); }
     ObjectNode workspaceDraft() { return workbench.snapshot(); }
+    void stageActionDraft(ObjectNode draft) { workbench.stageActionDraft(draft); }
     boolean isManagedWorkspace(Path path) throws IOException { return window.isManagedWorkspace(path); }
     void exportWorkspace() { navigate("workbench"); workbench.exportProject(); }
     void showDrivers() { navigate("workbench"); workbench.showDrivers(); }
@@ -154,7 +172,7 @@ final class StudioWorkspaceSession {
     }
 
     private boolean needsCredentials(StudioProject saved) {
-        return saved.needsJdbcPassword() || saved.token().isBlank() && !runtime.hasTokenFor(saved.endpoint());
+        return saved.needsJdbcPassword() || !saved.readOnly() && saved.token().isBlank() && !runtime.hasTokenFor(saved.endpoint());
     }
 
     void connectOrConfigure() {
@@ -163,7 +181,7 @@ final class StudioWorkspaceSession {
 
     void connectOrConfigure(String view) {
         if (busy) return;
-        if (profile == null) {
+        if (profile == null || profile.readOnly() && project != null) {
             navigate("setup");
             return;
         }
@@ -177,7 +195,7 @@ final class StudioWorkspaceSession {
 
     private StudioProject requestCredentials(StudioProject loaded) throws Exception {
         boolean askDatabase = loaded.needsJdbcPassword();
-        boolean askToken = loaded.token().isBlank() && !runtime.hasTokenFor(loaded.endpoint());
+        boolean askToken = !loaded.readOnly() && loaded.token().isBlank() && !runtime.hasTokenFor(loaded.endpoint());
         var database = new JPasswordField(28);
         database.setName("studio.project.databasePassword");
         var token = new JPasswordField(28);
@@ -209,7 +227,7 @@ final class StudioWorkspaceSession {
         useProject(selection, "business");
     }
 
-    private void useProject(StudioProject selection, String view) {
+    void useProject(StudioProject selection, String view) {
         if (!configured.canClose() || !ontology.canClose() || !workbench.canChangeProject()) return;
         byte[][] archive = {null};
         work(text.get("project.checking"), trace -> {
@@ -260,7 +278,8 @@ final class StudioWorkspaceSession {
              Consumer<ObjectNode> finished) {
         var selected = profile;
         work(title, trace -> {
-            if (operation == StudioRuntime.Operation.ACTION && selected != null && !input.path("localExample").asBoolean()) {
+            if (operation == StudioRuntime.Operation.ACTION && selected != null && !selected.readOnly()
+                    && !input.path("localExample").asBoolean()) {
                 String token = input.path("token").asText();
                 return runtime.actionClient(selected.endpoint(), token.isBlank() ? selected.token() : token).run(input, trace);
             }

@@ -33,6 +33,8 @@ Explore the ontology graph, import relationships from a database, and review gov
 
 In the development build, **View → Appearance** switches between light and dark without closing the current view. Use **Sidebar** in the workspace header to make more room for the graph or a split pane. [Desktop appearance](docs/dy-ontop/11-studio.md#外观和工作区侧栏)
 
+The development build's AI assistant connects to Codex, Claude Code, Gemini CLI and custom JSON stdio adapters. Describe a business model to build a read-only virtual knowledge graph, or describe a state transition to prepare a governed Action draft. [AI CLI setup and walkthrough](docs/dy-ontop/13-ai-cli.md)
+
 ## Connect and design with forms
 
 Open **Business design** to name object types, describe properties and relationships, and inspect published Action inputs. **Set up workspace** can import existing mappings or generate read mappings from JDBC tables and their declared foreign keys. Use **Apply and view graph** to try the model on live data. Published Actions supply the executable forms. The **Source and diagnostics** command is under **Tools**. [Studio guide](docs/dy-ontop/11-studio.md)

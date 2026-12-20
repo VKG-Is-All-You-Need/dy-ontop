@@ -12,17 +12,21 @@ final class BookingDatabase {
                 }
                 return;
             }
+            String mode = System.getenv().getOrDefault("STUDIO_BOOKING_MODE", "booking");
+            boolean staged = "staged".equals(mode);
+            boolean durationChanged = "booking".equals(mode);
             int expected = Integer.parseInt(System.getenv().getOrDefault("STUDIO_BOOKING_MINUTES", "45"));
             try (var result = statement.executeQuery(
                     "SELECT status, duration, revision FROM app.bookings WHERE tenant_id = 'north' AND booking_id = 75")) {
-                if (!result.next() || !"CONFIRMED".equals(result.getString(1))
-                        || result.getInt(2) != expected || result.getInt(3) != 1) {
-                    throw new AssertionError("The reviewed duration was not committed to the booking");
+                if (!result.next() || !(staged ? "REQUESTED" : "CONFIRMED").equals(result.getString(1))
+                        || (durationChanged ? result.getInt(2) != expected : result.getObject(2) != null)
+                        || result.getInt(3) != (staged ? 0 : 1)) {
+                    throw new AssertionError("The booking state, duration or version did not match " + mode);
                 }
             }
             try (var result = statement.executeQuery("SELECT count(*) FROM dy_action.success_audit")) {
-                if (!result.next() || result.getInt(1) != 1) {
-                    throw new AssertionError("Expected one committed Action audit");
+                if (!result.next() || result.getInt(1) != (staged ? 0 : 1)) {
+                    throw new AssertionError("Unexpected number of Action audits");
                 }
             }
         }

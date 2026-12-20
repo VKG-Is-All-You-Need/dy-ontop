@@ -201,6 +201,16 @@ final class StudioWorkbench extends JPanel {
         if (this.workspace.equals(baseline)) setWorkspace(workspace, null);
     }
 
+    void stageActionDraft(ObjectNode draft) {
+        var current = workspace.withObjectProperty("documents");
+        var staged = draft.path("documents");
+        current.put("definitions", staged.path("definitions").asText());
+        current.put("writes", staged.path("writes").asText());
+        if (staged.has("workflows")) current.put("workflows", staged.path("workflows").asText());
+        showDocument();
+        updateControls();
+    }
+
     private void showDocument() {
         loading = true;
         setSyntax();

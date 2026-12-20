@@ -91,6 +91,8 @@ final class StudioChrome {
             appearanceCommands.put(appearance, command(key, key, null, () -> owner.setAppearance(appearance)));
         }
         command("drivers", "menu.drivers", null, owner::showDrivers);
+        command("aiGraph", "menu.aiGraph", null, owner::aiGraph);
+        command("aiAction", "menu.aiAction", null, owner::aiAction);
         command("preferences", "menu.preferences", shortcut(KeyEvent.VK_COMMA), this::showPreferences);
         command("guide", "menu.guide", null, this::openGuide);
         command("about", "menu.about", null, () -> JOptionPane.showMessageDialog(owner,
@@ -139,7 +141,7 @@ final class StudioChrome {
         view.add(search);
         bar.add(view);
         bar.add(menu("samples", "nav.orders", "nav.inventory", "nav.automation"));
-        bar.add(menu("tools", "nav.workbench", "drivers"));
+        bar.add(menu("tools", "aiGraph", "aiAction", "nav.workbench", "drivers"));
         bar.add(menu("help", "guide", "about"));
         return bar;
     }
@@ -352,8 +354,8 @@ final class StudioChrome {
         stacked(body, restore, 5);
         stacked(body, showAll, 0);
         if (owner.confirm(text("menu.preferences"), body, "studio.preferences.save", text("preferences.save"))) {
-            owner.savePreferences(new StudioPreferences(StudioPreferences.Language.values()[language.getSelectedIndex()],
-                    Appearance.values()[appearance.getSelectedIndex()], current.sidebarVisible, restore.isSelected(), showAll.isSelected()));
+            owner.savePreferences(current.withInterface(StudioPreferences.Language.values()[language.getSelectedIndex()],
+                    Appearance.values()[appearance.getSelectedIndex()], restore.isSelected(), showAll.isSelected()));
         }
     }
 

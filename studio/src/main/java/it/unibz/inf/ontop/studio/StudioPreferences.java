@@ -5,7 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
+import java.util.EnumMap;
 
 final class StudioPreferences {
     private static final String FILENAME = "desktop-preferences.properties";
@@ -19,14 +21,19 @@ final class StudioPreferences {
     final boolean sidebarVisible;
     final boolean reopenWorkspace;
     final boolean showAllObjects;
+    final StudioAiCli.Provider aiProvider;
+    final Map<StudioAiCli.Provider, String> aiPaths;
 
-    StudioPreferences(Language language, Appearance appearance, boolean sidebarVisible,
-                      boolean reopenWorkspace, boolean showAllObjects) {
+    private StudioPreferences(Language language, Appearance appearance, boolean sidebarVisible,
+                              boolean reopenWorkspace, boolean showAllObjects,
+                              StudioAiCli.Provider aiProvider, Map<StudioAiCli.Provider, String> aiPaths) {
         this.language = language;
         this.appearance = appearance;
         this.sidebarVisible = sidebarVisible;
         this.reopenWorkspace = reopenWorkspace;
         this.showAllObjects = showAllObjects;
+        this.aiProvider = aiProvider;
+        this.aiPaths = Map.copyOf(aiPaths);
     }
 
     static StudioPreferences load(Path directory) {
@@ -36,17 +43,25 @@ final class StudioPreferences {
                 var values = new Properties();
                 values.load(reader);
                 if ("1".equals(values.getProperty(VERSION))) {
+                    var paths = new EnumMap<StudioAiCli.Provider, String>(StudioAiCli.Provider.class);
+                    for (var provider : StudioAiCli.Provider.values()) {
+                        String path = values.getProperty("ai.path." + provider.name(), "");
+                        if (!path.isBlank()) paths.put(provider, path);
+                    }
                     return new StudioPreferences(Language.valueOf(values.getProperty("language", "SYSTEM")),
                             readAppearance(values.getProperty("appearance")),
                             Boolean.parseBoolean(values.getProperty("sidebarVisible", "true")),
                             Boolean.parseBoolean(values.getProperty("reopenWorkspace", "true")),
-                            Boolean.parseBoolean(values.getProperty("showAllObjects", "false")));
+                            Boolean.parseBoolean(values.getProperty("showAllObjects", "false")),
+                            java.util.Arrays.stream(StudioAiCli.Provider.values())
+                                    .filter(provider -> provider.name().equals(values.getProperty("ai.provider")))
+                                    .findFirst().orElse(StudioAiCli.Provider.CODEX), paths);
                 }
             } catch (IOException | IllegalArgumentException e) {
                 System.err.println("Studio could not read the desktop preferences");
             }
         }
-        return new StudioPreferences(Language.SYSTEM, Appearance.LIGHT, true, true, false);
+        return new StudioPreferences(Language.SYSTEM, Appearance.LIGHT, true, true, false, StudioAiCli.Provider.CODEX, Map.of());
     }
 
     private static Appearance readAppearance(String value) {
@@ -58,11 +73,22 @@ final class StudioPreferences {
     }
 
     StudioPreferences withAppearance(Appearance next) {
-        return new StudioPreferences(language, next, sidebarVisible, reopenWorkspace, showAllObjects);
+        return withInterface(language, next, reopenWorkspace, showAllObjects);
+    }
+
+    StudioPreferences withInterface(Language language, Appearance appearance, boolean reopenWorkspace, boolean showAllObjects) {
+        return new StudioPreferences(language, appearance, sidebarVisible, reopenWorkspace, showAllObjects, aiProvider, aiPaths);
     }
 
     StudioPreferences withSidebar(boolean visible) {
-        return new StudioPreferences(language, appearance, visible, reopenWorkspace, showAllObjects);
+        return new StudioPreferences(language, appearance, visible, reopenWorkspace, showAllObjects, aiProvider, aiPaths);
+    }
+
+    StudioPreferences withAi(StudioAiCli.Provider provider, String path) {
+        var paths = new EnumMap<StudioAiCli.Provider, String>(StudioAiCli.Provider.class);
+        paths.putAll(aiPaths);
+        if (path.isBlank()) paths.remove(provider); else paths.put(provider, path);
+        return new StudioPreferences(language, appearance, sidebarVisible, reopenWorkspace, showAllObjects, provider, paths);
     }
 
     void save(Path directory) throws IOException {
@@ -73,6 +99,8 @@ final class StudioPreferences {
         values.setProperty("sidebarVisible", Boolean.toString(sidebarVisible));
         values.setProperty("reopenWorkspace", Boolean.toString(reopenWorkspace));
         values.setProperty("showAllObjects", Boolean.toString(showAllObjects));
+        values.setProperty("ai.provider", aiProvider.name());
+        aiPaths.forEach((provider, path) -> values.setProperty("ai.path." + provider.name(), path));
         Files.createDirectories(directory);
         Path temporary = Files.createTempFile(directory, ".desktop-preferences-", ".properties");
         try {

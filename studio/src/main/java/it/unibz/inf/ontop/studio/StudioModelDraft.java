@@ -11,6 +11,7 @@ import org.semanticweb.owlapi.model.parameters.Imports;
 import java.io.ByteArrayOutputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
@@ -22,6 +23,18 @@ final class StudioModelDraft {
     private static final String XSD = "http://www.w3.org/2001/XMLSchema#";
 
     enum Kind { OBJECT, LINK, FIELD }
+
+    static final class LabelEdit {
+        final String iri;
+        final String name;
+        final String description;
+
+        LabelEdit(String iri, String name, String description) {
+            this.iri = iri;
+            this.name = name;
+            this.description = description;
+        }
+    }
 
     private StudioModelDraft() {}
 
@@ -99,10 +112,28 @@ final class StudioModelDraft {
         }
         annotate(owl, iri, factory.getRDFSLabel(), name, locale);
         annotate(owl, iri, factory.getRDFSComment(), description, locale);
+        return JSON.createObjectNode().put("ok", true).put("ontology", turtle(owl));
+    }
+
+    static String rename(ObjectNode workspace, List<LabelEdit> edits, Locale locale) throws Exception {
+        var owl = StudioObjectReader.ontology(workspace).orElseThrow();
+        var factory = owl.getOWLOntologyManager().getOWLDataFactory();
+        for (var edit : edits) {
+            var iri = IRI.create(edit.iri);
+            if (!owl.containsEntityInSignature(iri, Imports.INCLUDED)) {
+                throw new IllegalArgumentException("The entity is no longer in the current ontology");
+            }
+            annotate(owl, iri, factory.getRDFSLabel(), edit.name, locale);
+            annotate(owl, iri, factory.getRDFSComment(), edit.description, locale);
+        }
+        return turtle(owl);
+    }
+
+    private static String turtle(OWLOntology owl) throws Exception {
         var bytes = new ByteArrayOutputStream();
-        manager.saveOntology(owl, new TurtleDocumentFormat(), bytes);
+        owl.getOWLOntologyManager().saveOntology(owl, new TurtleDocumentFormat(), bytes);
         if (bytes.size() > StudioWorkspace.MAX_BYTES) throw new IllegalArgumentException("The ontology is larger than the workspace limit");
-        return JSON.createObjectNode().put("ok", true).put("ontology", bytes.toString(StandardCharsets.UTF_8));
+        return bytes.toString(StandardCharsets.UTF_8);
     }
 
     private static void annotate(OWLOntology owl, IRI iri, OWLAnnotationProperty type, String value, Locale locale) {

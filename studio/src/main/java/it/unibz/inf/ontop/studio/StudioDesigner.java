@@ -125,6 +125,7 @@ final class StudioDesigner extends JPanel {
         var bar = panel(new FlowLayout(FlowLayout.LEADING, 6, 0), PANEL);
         bar.setBorder(pad(4, 7));
         bar.add(tool("catalog", "refreshCatalog", false, this::loadCatalog));
+        bar.add(tool("aiAction", "aiAction", false, this::aiAction));
         bar.add(choose);
         var tryOnGraph = tool("testAction", "testAction", false, () -> owner.navigate("ontology"));
         bar.add(tryOnGraph);
@@ -250,7 +251,7 @@ final class StudioDesigner extends JPanel {
 
     private void loadCatalog() {
         var project = owner.designProject();
-        if (project == null) { status(t("needActionService"), true); return; }
+        if (project == null || project.readOnly()) { status(t("needActionService"), true); return; }
         owner.work(t("readingActions"), trace -> client.catalog(project.endpoint(), project.token(), trace), false, result -> {
             if (!result.path("ok").asBoolean()) { status(t("actionError"), true); return; }
             catalogProject = project;
@@ -327,6 +328,83 @@ final class StudioDesigner extends JPanel {
         owner.run(t("checkingDraft"), StudioRuntime.Operation.QUERY, draft, false, result -> {
             boolean ok = result.path("ok").asBoolean();
             status(t(ok ? "draftValid" : "draftInvalid"), !ok);
+        });
+    }
+
+    void aiAction() {
+        if (owner.busy()) return;
+        var base = owner.workspaceDraft();
+        var source = StudioWorkspace.read(base);
+        if (!source.has("ontology") || !source.has("mapping") || !source.has("jdbc")) {
+            status(t("aiNeedsGraph"), true);
+            return;
+        }
+        status(t("aiPreparing"), false);
+        owner.work(t("aiPreparing"), () -> {
+            var model = StudioModelDraft.describe(base);
+            var jdbc = source.properties("jdbc");
+            if (!jdbc.getProperty("jdbc.url", "").startsWith("jdbc:postgresql:")) {
+                return StudioRuntime.JSON.createObjectNode().put("ok", false).put("needsPostgres", true);
+            }
+            var tables = StudioTableImport.tables(owner.runtime, jdbc);
+            model.set("tables", tables.path("tables"));
+            return model;
+        }, false, result -> {
+            if (!result.path("ok").asBoolean()) {
+                status(t(result.path("needsPostgres").asBoolean() ? "aiNeedsTable" : "aiNeedsGraph"), true);
+                return;
+            }
+            var objects = new JComboBox<Choice>();
+            objects.setName("studio.design.ai.object");
+            var tables = new JComboBox<Choice>();
+            tables.setName("studio.design.ai.table");
+            var relation = new java.util.LinkedHashMap<String, JsonNode>();
+            for (var table : result.path("tables")) {
+                String id = table.path("display").asText();
+                if (!id.matches("[a-z_][a-z_0-9]{0,62}\\.[a-z_][a-z_0-9]{0,62}") || id.startsWith("dy_action.")) continue;
+                relation.put(id, table);
+                tables.addItem(new Choice(id, id));
+            }
+            for (var entity : result.path("entities")) {
+                if (!"OBJECT".equals(entity.path("kind").asText())) continue;
+                var option = new Choice(entity.path("iri").asText(), entity.path("name").asText());
+                objects.addItem(option);
+                var project = owner.designProject();
+                if (project != null && option.iri.equals(project.classIri())) objects.setSelectedItem(option);
+            }
+            if (objects.getItemCount() == 0 || tables.getItemCount() == 0) {
+                status(t("aiNeedsTable"), true);
+                return;
+            }
+            Runnable preferMappedTable = () -> {
+                var current = (Choice) objects.getSelectedItem();
+                for (int i = 0; i < tables.getItemCount(); i++) {
+                    String table = tables.getItemAt(i).iri;
+                    String tableName = table.substring(table.indexOf('.') + 1).replace("_", "");
+                    String objectName = current.name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+                    if (current.iri.equals("https://dyontop.org/studio/generated/" + table)
+                            || tableName.equals(objectName) || tableName.equals(objectName + "s")) {
+                        tables.setSelectedIndex(i);
+                        break;
+                    }
+                }
+            };
+            objects.addActionListener(event -> preferMappedTable.run());
+            preferMappedTable.run();
+            var body = vertical(PANEL);
+            stacked(body, paragraph(t("aiScope"), MUTED), 12);
+            input(body, t("aiObject"), objects);
+            input(body, t("aiTable"), tables);
+            if (!owner.confirm(t("aiAction"), body, "studio.design.ai.continue", t("aiContinue"))) return;
+            String target = choice(objects);
+            var selected = relation.get(choice(tables));
+            StudioAiDialog.show(owner, false, (command, provider, request) -> StudioAiDraft.action(command, provider, request,
+                    base, target, StudioTableImport.actionTable(owner.runtime, source.properties("jdbc"), selected), owner.text.locale()),
+                    proposal -> {
+                        if (!base.equals(owner.workspaceDraft())) { status(t("aiDraftChanged"), true); return; }
+                        owner.stageActionDraft(proposal.workspace);
+                        status(t("aiStaged", proposal.name), false);
+                    });
         });
     }
 

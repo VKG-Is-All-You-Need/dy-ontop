@@ -75,6 +75,7 @@ final class StudioProjectSetup extends JPanel {
         form(body, row++, "jdbcPassword", password);
         form(body, row++, "table", line(tables, command("browse", false, this::browseTables),
                 command("generate", false, this::generateMapping), command("generateGraph", false, this::generateGraph)));
+        wide(body, row++, line(command("aiGraph", false, this::aiGraph)));
         wide(body, row++, explanation("generateHint", 2, 55));
         wide(body, row++, label(t("actionHeading"), 18, Font.BOLD, TEXT));
         form(body, row++, "endpoint", endpoint);
@@ -105,7 +106,8 @@ final class StudioProjectSetup extends JPanel {
         catalogStatus.setText("");
         var settings = current == null ? JSON.createObjectNode() : current.settings();
         name.setText(settings.path("name").asText(""));
-        endpoint.setText(settings.path("endpoint").asText("http://127.0.0.1:" + owner.runtime.actionPort()));
+        String service = settings.path("endpoint").asText();
+        endpoint.setText(service.isBlank() ? "http://127.0.0.1:" + owner.runtime.actionPort() : service);
         token.setText(current == null ? "" : current.token());
         objectLabel.setText(settings.path("objectLabel").asText(""));
         actionLabel.setText(settings.path("actionLabel").asText(""));
@@ -124,6 +126,10 @@ final class StudioProjectSetup extends JPanel {
 
     void importedWorkspace(ObjectNode input, String description) {
         loadWorkspace(input, description);
+    }
+
+    void useExampleForAi(StudioProject example) {
+        if (url.getText().isBlank()) loadWorkspace(example.workspace(), example.name());
     }
 
     private void loadWorkspace(ObjectNode input, String description) {
@@ -361,6 +367,10 @@ final class StudioProjectSetup extends JPanel {
     }
 
     private void browseTables() {
+        browseTables(() -> {});
+    }
+
+    private void browseTables(Runnable ready) {
         if (!hasConnection()) return;
         Properties jdbc = jdbc();
         owner.work(t("browse"), () -> StudioTableImport.tables(owner.runtime, jdbc), false, result -> {
@@ -370,6 +380,7 @@ final class StudioProjectSetup extends JPanel {
             result.path("tables").forEach(item -> tables.addItem(new Choice(item.path("display").asText(),
                     item.path("display").asText(), item)));
             if (tables.getItemCount() == 0) owner.message(t("noTables"), true);
+            else ready.run();
         });
     }
 
@@ -442,17 +453,8 @@ final class StudioProjectSetup extends JPanel {
             owner.message(t("noTables"), true);
             return;
         }
-        var options = new DefaultListModel<Choice>();
-        for (int index = 0; index < tables.getItemCount(); index++) options.addElement(tables.getItemAt(index));
-        var list = new JList<>(options);
-        list.setName("studio.setup.graph.tables");
-        list.setSelectedValue(primary, true);
-        list.setVisibleRowCount(9);
-        var body = panel(new BorderLayout(0, 10), PANEL);
-        body.add(explanation("generateGraphHelp", 3, 44), BorderLayout.NORTH);
-        body.add(scroll(list), BorderLayout.CENTER);
-        if (!owner.confirm(t("generateGraph"), body, "studio.setup.graph.confirm", t("generateGraph"))) return;
-        var selected = list.getSelectedValuesList();
+        var selected = chooseGraphTables(primary, false);
+        if (selected == null) return;
         if (!selected.contains(primary) || selected.size() < 2 || selected.size() > 8) {
             owner.message(t("chooseGraphTables"), true);
             return;
@@ -471,6 +473,44 @@ final class StudioProjectSetup extends JPanel {
             source.setText(String.format(owner.text.locale(), t("graphBuilt"), selected.size(), result.path("links").asInt()));
             discoverClasses();
         });
+    }
+
+    void aiGraph() {
+        if (owner.busy() || !hasConnection()) return;
+        if (choice(tables) == null || !jdbc().equals(tableConnection)) browseTables(this::aiGraph);
+        else {
+            var primary = choice(tables);
+            var selected = chooseGraphTables(primary, true);
+            if (selected == null) return;
+            if (selected.isEmpty() || selected.size() > 8 || !selected.contains(primary)) {
+                owner.message(t("aiTables"), true);
+                return;
+            }
+            var jdbc = jdbc();
+            var connection = snapshot().path("documents").path("jdbc").asText();
+            var selectedTables = selected.stream().map(entry -> entry.value).collect(java.util.stream.Collectors.toList());
+            owner.work(t("aiPreparing"), () -> StudioTableImport.graphMapping(owner.runtime, jdbc, selectedTables, primary.value,
+                    "", ""), false, mapping -> {
+                if (succeeded(mapping)) StudioAiDialog.show(owner, true,
+                        (command, provider, request) -> StudioAiDraft.graph(command, provider, request, mapping, connection, owner.text.locale()),
+                        draft -> owner.window().openGeneratedGraph(StudioProject.readOnly(draft.workspace, draft.name, draft.primary)));
+            });
+        }
+    }
+
+    private List<Choice> chooseGraphTables(Choice primary, boolean assistant) {
+        var options = new DefaultListModel<Choice>();
+        for (int index = 0; index < tables.getItemCount(); index++) options.addElement(tables.getItemAt(index));
+        var list = new JList<>(options);
+        list.setName(assistant ? "studio.setup.ai.tables" : "studio.setup.graph.tables");
+        list.setSelectedValue(primary, true);
+        list.setVisibleRowCount(9);
+        var body = panel(new BorderLayout(0, 10), PANEL);
+        body.add(explanation(assistant ? "aiGraphHelp" : "generateGraphHelp", 3, 44), BorderLayout.NORTH);
+        body.add(scroll(list), BorderLayout.CENTER);
+        String title = t(assistant ? "aiGraph" : "generateGraph");
+        return owner.confirm(title, body, assistant ? "studio.setup.ai.confirm" : "studio.setup.graph.confirm", title)
+                ? list.getSelectedValuesList() : null;
     }
 
     private static Properties readProperties(String content) throws java.io.IOException {

@@ -59,6 +59,7 @@ public final class DesktopSmokeAgent {
         try {
             switch (System.getProperty("desktop.smoke.scenario", "sample")) {
                 case "booking": verifyBooking(); break;
+                case "assistant": verifyAssistant(); break;
                 case "workspaces": verifyWorkspaces(); break;
                 case "workspaces-restart": verifyRestoredWorkspaces(); break;
                 case "ontology": verifyOntology(); break;
@@ -600,6 +601,86 @@ public final class DesktopSmokeAgent {
         await("generated graph joins both PostgreSQL tables", () -> graphPoint("Studio A") != null
                 && graphPoint("Panel rehearsal") != null && text("studio.ontology.totals").contains("2 links in view"));
         await("generated graph Action inspection finished", () -> find("studio.ontology.connect").isEnabled());
+    }
+
+    private static void verifyAssistant() throws Exception {
+        await("existing PostgreSQL work queue", () -> row("studio.business.queue", "Panel rehearsal") >= 0);
+        invokeMenu("studio.menu.aiGraph");
+        await("AI table selection", () -> find("studio.setup.ai.tables") instanceof JList);
+        onEdt(() -> {
+            var choices = (JList<?>) find("studio.setup.ai.tables");
+            var selected = new ArrayList<Integer>();
+            for (int i = 0; i < choices.getModel().getSize(); i++) {
+                if (List.of("app.bookings", "app.rooms").contains(choices.getModel().getElementAt(i).toString())) selected.add(i);
+            }
+            choices.setSelectedIndices(selected.stream().mapToInt(Integer::intValue).toArray());
+            return null;
+        });
+        click("studio.setup.ai.confirm");
+        await("assistant CLI selection", () -> find("studio.ai.provider") instanceof JComboBox);
+        onEdt(() -> {
+            var providers = (JComboBox<?>) find("studio.ai.provider");
+            for (int i = 0; i < providers.getItemCount(); i++) {
+                if ("JSON stdio".equals(providers.getItemAt(i).toString())) providers.setSelectedIndex(i);
+            }
+            ((JTextComponent) find("studio.ai.executable")).setText(System.getenv("STUDIO_TEST_AI_CLI"));
+            ((JTextComponent) find("studio.ai.request")).setText("unknown ontology term");
+            return null;
+        });
+        click("studio.ai.generate");
+        await("invalid VKG suggestion rejected", () -> text("studio.ai.status").startsWith("Studio could not validate")
+                && !find("studio.ai.apply").isEnabled());
+        assistantRequest("Name the scheduling vocabulary for operators.");
+        click("studio.ai.apply");
+        await("read-only graph of live joined rows", () -> graphPoint("Panel rehearsal") != null
+                && graphPoint("Studio A") != null && text("studio.ontology.totals").contains("2 links in view")
+                && group("AI scheduling graph", "Business ontology") != null);
+        invokeMenu("studio.menu.aiAction");
+        await("select the generated object type and PostgreSQL table", () -> find("studio.design.ai.object") instanceof JComboBox);
+        onEdt(() -> {
+            var classes = (JComboBox<?>) find("studio.design.ai.object");
+            var tables = (JComboBox<?>) find("studio.design.ai.table");
+            if (!"Rehearsal booking".equals(classes.getSelectedItem().toString())
+                    || !"app.bookings".equals(tables.getSelectedItem().toString())) {
+                throw new AssertionError("AI Action did not infer the generated workspace's primary object and table");
+            }
+            return null;
+        });
+        click("studio.design.ai.continue");
+        await("Action prompt editor", () -> find("studio.ai.request") instanceof JTextComponent);
+        onEdt(() -> {
+            ((JTextComponent) find("studio.ai.request")).setText("mismatch the selected field");
+            return null;
+        });
+        click("studio.ai.generate");
+        await("mismatched Action mapping rejected", () -> text("studio.ai.status").contains("fields do not match")
+                && !find("studio.ai.apply").isEnabled());
+        assistantRequest("Let booking_editor confirm a rehearsal from REQUESTED to CONFIRMED.");
+        await("readable Action review with the chosen role and transition", () ->
+                text("studio.ai.summary").contains("REQUESTED  →  CONFIRMED")
+                        && text("studio.ai.summary").contains("booking_editor"));
+        click("studio.ai.apply");
+        await("Action staged for export", () -> text("studio.status").contains("Action draft"));
+        invokeMenu("studio.menu.export");
+        await("generated workspace export chooser", () -> workspaceChooser() != null);
+        Path exported = Path.of(System.getProperty("dyontop.data")).getParent().resolve("AI review.zip");
+        SwingUtilities.invokeLater(() -> {
+            var chooser = workspaceChooser();
+            chooser.setSelectedFile(exported.toFile());
+            chooser.approveSelection();
+        });
+        await("generated workspace export", () -> Files.isRegularFile(exported)
+                && text("studio.status").startsWith("Saved"));
+    }
+
+    private static void assistantRequest(String goal) throws Exception {
+        await("assistant prompt editor", () -> find("studio.ai.request") instanceof JTextComponent);
+        onEdt(() -> {
+            ((JTextComponent) find("studio.ai.request")).setText(goal);
+            return null;
+        });
+        click("studio.ai.generate");
+        await("validated assistant proposal", () -> find("studio.ai.apply") != null && find("studio.ai.apply").isEnabled());
     }
 
     private static final String REHEARSALS = "Rehearsal scheduling";

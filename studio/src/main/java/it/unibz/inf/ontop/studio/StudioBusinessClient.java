@@ -29,8 +29,10 @@ final class StudioBusinessClient {
     }
 
     ObjectNode validate(StudioProject project, StudioRun trace) throws Exception {
-        var service = runtime.actionClient(project.endpoint(), project.token());
-        requirePublishedAction(project, readCatalog(service, trace));
+        if (!project.readOnly()) {
+            var service = runtime.actionClient(project.endpoint(), project.token());
+            requirePublishedAction(project, readCatalog(service, trace));
+        }
         return objects.page(project.workspace(), project.classIri(), project.titleProperty(), 0, 1, trace);
     }
 
@@ -62,6 +64,7 @@ final class StudioBusinessClient {
     }
 
     JsonNode suggestions(StudioProject project, String iri, StudioRun trace) throws Exception {
+        if (project.readOnly()) return JSON.createArrayNode();
         return suggestions(project, iri, runtime.actionClient(project.endpoint(), project.token()), trace);
     }
 

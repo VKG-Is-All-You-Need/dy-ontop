@@ -47,6 +47,12 @@ final class StudioProject {
     String ontology() { return settings.path("ontology").asText(); }
     String endpoint() { return settings.path("endpoint").asText(); }
     String titleProperty() { return settings.path("titleProperty").asText(); }
+    boolean readOnly() { return settings.path("readOnly").asBoolean(); }
+
+    static StudioProject readOnly(ObjectNode workspace, String name, String objectType) {
+        var settings = JSON.createObjectNode().put("name", name).put("classIri", objectType).put("readOnly", true);
+        return new StudioProject(workspace, settings, "");
+    }
 
     StudioProject forObjectAction(String classIri, String objectLabel, String action, String actionLabel) {
         return new StudioProject(workspace, settings.deepCopy().put("classIri", classIri).put("objectLabel", objectLabel)
@@ -81,17 +87,20 @@ final class StudioProject {
             throw new IllegalArgumentException("Unsupported business workspace version");
         }
         String targetClass = iri(text(input, "classIri", 1024), false);
-        String action = apiName(input, "action");
-        String ontology = apiName(input, "ontology");
-        var endpoint = StudioActions.checkedEndpoint(text(input, "endpoint", 1024)).toString();
+        boolean readOnly = input.path("readOnly").asBoolean(false);
+        String action = readOnly ? "" : apiName(input, "action");
+        String ontology = readOnly ? "" : apiName(input, "ontology");
+        var endpoint = readOnly ? "" : StudioActions.checkedEndpoint(text(input, "endpoint", 1024)).toString();
         String property = iri(text(input, "titleProperty", 1024), true);
-        return JSON.createObjectNode().put("schemaVersion", 1)
-                .put("name", fallback(text(input, "name", 120), ontology))
+        var cleaned = JSON.createObjectNode().put("schemaVersion", 1)
+                .put("name", fallback(text(input, "name", 120), readOnly ? displayName(targetClass) : ontology))
                 .put("classIri", targetClass)
                 .put("objectLabel", fallback(text(input, "objectLabel", 120), displayName(targetClass)))
                 .put("action", action).put("actionLabel", fallback(text(input, "actionLabel", 120), displayName(action)))
                 .put("ontology", ontology).put("endpoint", endpoint).put("titleProperty", property)
                 .put("jdbcPasswordRequired", input.path("jdbcPasswordRequired").asBoolean(false));
+        if (readOnly) cleaned.put("readOnly", true);
+        return cleaned;
     }
 
     static String jdbcForArchive(String source, ObjectNode business) throws IOException {

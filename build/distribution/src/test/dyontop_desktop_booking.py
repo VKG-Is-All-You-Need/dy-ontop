@@ -10,9 +10,11 @@ import re
 import os
 from pathlib import Path
 import secrets
+import shutil
 import socket
 import subprocess
 import time
+from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 from dyontop_desktop_smoke import run
@@ -23,7 +25,7 @@ VOCABULARY = "https://example.org/bookings/"
 
 
 @contextmanager
-def booking_data(launcher, folder, equipment=False):
+def booking_data(launcher, folder, equipment=False, assistant=False):
     folder.mkdir(parents=True, exist_ok=True)
     fixture = FIXTURE
     vocabulary = VOCABULARY
@@ -113,7 +115,10 @@ identities.file=booking-identities.properties
                     "endpoint": endpoint, "titleProperty": vocabulary + "title",
                 }))
             yield archive, endpoint.rsplit(":", 1)[-1], token, password
-            subprocess.run(jdbc, env=database_environment, check=True, timeout=30)
+            if assistant:
+                verify_assistant_export(folder, java, bundle / "action/server.jar", properties, token, jdbc, database_environment)
+            else:
+                subprocess.run(jdbc, env=database_environment, check=True, timeout=30)
 
 
 def saved_catalogue(folder, secrets_to_check):
@@ -167,6 +172,60 @@ def multiple_workspaces(launcher, folder):
 
 
 @contextmanager
+def assistant_workspace(launcher, folder):
+    executable = folder / "fixture AI"
+    shutil.copyfile(SOURCES / "assistant_cli.py", executable)
+    executable.chmod(0o700)
+    with booking_data(launcher, folder, assistant=True) as (archive, port, token, password):
+        yield (["--workspace", archive, "--action-port", port], {
+            "DYONTOP_STUDIO_ACTION_TOKEN": token,
+            "STUDIO_TEST_AI_CLI": str(executable),
+            "STUDIO_TEST_REHEARSAL_PASSWORD": password,
+        }, "assistant")
+        _, profiles = saved_catalogue(folder, [token, password])
+        assert profiles["AI scheduling graph"][0]["readOnly"] is True
+        assert profiles["Rehearsal scheduling"][0]["action"] == "confirmBooking"
+
+
+def verify_assistant_export(folder, java, server, properties, token, jdbc, environment):
+    subprocess.run(jdbc, env={**environment, "STUDIO_BOOKING_MODE": "staged"}, check=True, timeout=30)
+    exported = folder / "published-fixture"
+    exported.mkdir()
+    with ZipFile(folder / "AI review.zip") as archive:
+        assert json.loads(archive.read("business.json"))["readOnly"] is True
+        assert "jdbc.password" not in archive.read("orders.properties").decode()
+        for filename in ("orders.ttl", "orders.obda", "order-actions.ttl", "order-actions.yaml", "workflows.yaml"):
+            (exported / filename).write_bytes(archive.read(filename))
+    settings = exported / "service.properties"
+    settings.write_text(properties + f"""listen.host=127.0.0.1
+listen.port=0
+jdbc.pool-size=3
+data-source=orders
+ontology.file=orders.ttl
+obda.file=orders.obda
+actions.file=order-actions.ttl
+action-mappings.file=order-actions.yaml
+workflows.file=workflows.yaml
+identities.file={folder / "booking-identities.properties"}
+""")
+    with action_service(java, server, settings, environment) as endpoint:
+        url = endpoint + "/api/v2/ontologies/orders/actions/confirmRehearsal/apply"
+        headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+        parameters = {"object": 75}
+        payload = {"parameters": parameters, "options": {"mode": "VALIDATE_ONLY"}}
+        with urlopen(Request(url, json.dumps(payload).encode(), headers), timeout=20) as response:
+            assert json.load(response)["validation"]["result"] == "VALID"
+            headers["X-Dy-Action-Revision"] = response.headers["X-Dy-Action-Revision"]
+            headers["X-Dy-Reviewed-Version"] = response.headers["X-Dy-Reviewed-Version"]
+        headers["Idempotency-Key"] = "assistant-reviewed-fixture"
+        payload["options"]["mode"] = "VALIDATE_AND_EXECUTE"
+        with urlopen(Request(url, json.dumps(payload).encode(), headers), timeout=20) as response:
+            assert json.load(response)["validation"]["result"] == "VALID"
+            assert response.headers["X-Dy-Execution-Id"]
+    subprocess.run(jdbc, env={**environment, "STUDIO_BOOKING_MODE": "assistant"}, check=True, timeout=30)
+
+
+@contextmanager
 def action_service(java, server, settings, environment):
     # The standalone server takes its settings path as its only argument.
     log = settings.with_suffix(".log")
@@ -194,10 +253,15 @@ def action_service(java, server, settings, environment):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
-    parser.add_argument("--multi", action="store_true")
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument("--multi", action="store_true")
+    scenario.add_argument("--assistant", action="store_true")
     args = parser.parse_args()
-    run(args.package.resolve(), False, multiple_workspaces if args.multi else booking_workspace, restart=args.multi)
+    fixture = multiple_workspaces if args.multi else assistant_workspace if args.assistant else booking_workspace
+    run(args.package.resolve(), False, fixture, restart=args.multi)
     if args.multi:
         print("The native launcher restored dragged split tabs and verified separate PostgreSQL Action commits and audits.")
+    elif args.assistant:
+        print("The native assistant built a live VKG and exported a validated Action. A separate deployment verified the commit and audit.")
     else:
         print("The native launcher ran the booking Action and verified the committed booking and audit.")

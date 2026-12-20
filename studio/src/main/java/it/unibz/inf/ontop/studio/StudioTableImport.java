@@ -83,12 +83,15 @@ final class StudioTableImport {
         if (primaryKey.isEmpty()) throw new IllegalArgumentException("Choose a table with a declared primary key.");
         Map<String, String> columns = new LinkedHashMap<>();
         Set<String> textColumns = new HashSet<>();
+        var columnTypes = JSON.createObjectNode();
         try (var rows = metadata.getColumns(catalog, escaped(metadata, schema), escaped(metadata, name), "%")) {
             while (rows.next()) {
                 if (!name.equals(rows.getString("TABLE_NAME"))) continue;
                 String column = rows.getString("COLUMN_NAME");
                 columns.put(column, "studio_c" + columns.size());
-                if (TEXT_TYPES.contains(rows.getInt("DATA_TYPE"))) textColumns.add(column);
+                int type = rows.getInt("DATA_TYPE");
+                columnTypes.put(column, type);
+                if (TEXT_TYPES.contains(type)) textColumns.add(column);
             }
         }
         if (!columns.keySet().containsAll(primaryKey.values())) {
@@ -138,13 +141,37 @@ final class StudioTableImport {
                 .put("source", "SELECT " + String.join(", ", projections) + " FROM " + relation);
         var keys = result.putObject("keys");
         primaryKey.values().forEach(key -> keys.put(key, columns.get(key)));
+        result.set("columnTypes", columnTypes);
         return result;
+    }
+
+    static ObjectNode actionTable(StudioRuntime runtime, Properties jdbc, JsonNode table) throws Exception {
+        try (var connection = connect(runtime, jdbc)) {
+            var metadata = connection.getMetaData();
+            if (!"PostgreSQL".equals(metadata.getDatabaseProductName())) {
+                throw new IllegalArgumentException("Action status transitions require a PostgreSQL table.");
+            }
+            String qualified = table.path("schema").asText() + "." + table.path("name").asText();
+            if (!qualified.matches("[a-z_][a-z_0-9]{0,62}\\.[a-z_][a-z_0-9]{0,62}")) {
+                throw new IllegalArgumentException("Choose a schema-qualified table with lowercase PostgreSQL identifiers.");
+            }
+            var description = readTable(metadata, table, "", "");
+            var keys = description.path("keys");
+            if (keys.size() != 2) throw new IllegalArgumentException("Choose a table with a tenant and an object key as its primary key.");
+            var result = JSON.createObjectNode().put("table", qualified)
+                    .put("classIri", description.path("classIri").asText())
+                    .put("template", description.path("template").asText());
+            result.set("columnTypes", description.get("columnTypes"));
+            var primary = result.putArray("primaryKey");
+            keys.fieldNames().forEachRemaining(primary::add);
+            return result;
+        }
     }
 
     static ObjectNode graphMapping(StudioRuntime runtime, Properties jdbc, List<JsonNode> tables, JsonNode primary,
                                    String actionClass, String actionTemplate) throws Exception {
-        if (tables.size() < 2 || tables.size() > 8 || !tables.contains(primary)) {
-            throw new IllegalArgumentException("Select two to eight tables, including the primary business table");
+        if (tables.isEmpty() || tables.size() > 8 || !tables.contains(primary)) {
+            throw new IllegalArgumentException("Select one to eight tables, including the primary business table");
         }
         var objects = new LinkedHashMap<List<String>, ObjectNode>();
         var ontology = new StringBuilder("@prefix owl: <http://www.w3.org/2002/07/owl#> .\n")

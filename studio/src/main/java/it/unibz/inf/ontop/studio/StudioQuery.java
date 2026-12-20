@@ -122,7 +122,7 @@ final class StudioQuery implements AutoCloseable {
         return builder.build();
     }
 
-    private static void validateActions(StudioWorkspace workspace, Properties jdbc) throws Exception {
+    static void validateActions(StudioWorkspace workspace, Properties jdbc) throws Exception {
         var deployment = workspace.properties("server");
         String dataSource = deployment.getProperty("data-source", "orders");
         var registry = ActionRegistry.load(dataSource, workspace.bytes("definitions"), workspace.bytes("writes"));
