@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 from tempfile import TemporaryDirectory
 
 
@@ -42,12 +43,9 @@ def require(condition, message):
 def verify(repository, tag, run_id):
     run = api(f'repos/{repository}/actions/runs/{run_id}')
     require(run['head_branch'] in ('dy-ontop/studio', tag) and run['event'] == 'push'
-            and run['path'] == '.github/workflows/dy-ontop.yml' and run['status'] == 'completed',
-            'Select a completed Studio test run from the development branch or the matching tag')
+            and run['path'] == '.github/workflows/dy-ontop.yml',
+            'Select a Studio test run from the development branch or the matching tag')
     source = run['head_sha']
-    ci = api(f'repos/{repository}/actions/workflows/main.yml/runs?head_sha={source}&event=push&per_page=20')
-    require(any(result['conclusion'] == 'success' for result in ci['workflow_runs']) or run['head_branch'] == tag,
-            'The selected commit needs a successful CI push run before publication')
     jobs = api(f'repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100')['jobs']
 
     def passed(name, *steps, prefix=False):
@@ -83,6 +81,28 @@ def verify(repository, tag, run_id):
     output('tested_run', run_id)
     output('tag', tag)
     output('apple_tested', str(apple).lower())
+
+
+def wait_for_ci(repository, tag, run_id):
+    tested = api(f'repos/{repository}/actions/runs/{run_id}')
+    if tested['head_branch'] == tag:
+        return
+    ref = api(f'repos/{repository}/git/ref/tags/{tag}')['object']
+    if ref['type'] == 'tag':
+        ref = api(f'repos/{repository}/git/tags/{ref["sha"]}')['object']
+    source = tested['head_sha']
+    require(ref['type'] == 'commit' and ref['sha'] == source, 'The release tag no longer points to the tested commit')
+    path = f'repos/{repository}/actions/workflows/main.yml/runs?head_sha={source}&event=push&per_page=20'
+    deadline = time.monotonic() + 20 * 60
+    print(f'Waiting for CI on {source} before publishing the draft', flush=True)
+    while time.monotonic() < deadline:
+        runs = api(path)['workflow_runs']
+        if any(run['conclusion'] == 'success' for run in runs):
+            return
+        if runs and all(run['status'] == 'completed' for run in runs):
+            require(False, f'CI did not pass for {source}: {runs[0]["html_url"]}')
+        time.sleep(25)
+    require(False, f'CI did not finish for {source} within 20 minutes. Retry publication after CI passes.')
 
 
 def digest(path):
@@ -176,6 +196,7 @@ def main():
         release = release_info(repository, tag)
         require(release['isPrerelease'], 'Expected a staged Studio preview')
         if release['isDraft']:
+            wait_for_ci(repository, tag, run_id)
             gh('release', 'edit', tag, '--repo', repository, '--draft=false', '--prerelease')
     else:
         stage(repository, tag, args.operation == 'append-apple')

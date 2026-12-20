@@ -115,6 +115,7 @@ jobs:
     needs: [stage-tested, verify-release-download]
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@v4
