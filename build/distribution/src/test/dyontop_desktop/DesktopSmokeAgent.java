@@ -280,12 +280,8 @@ public final class DesktopSmokeAgent {
         Path created = project.resolve("Agent rehearsal/.dyontop/project.json");
         await("the Agent created the project and recorded the first version", () -> Files.isRegularFile(created)
                 && text("studio.assistant.reply").contains("Created Agent rehearsal"));
-        onEdt(() -> {
-            ((JTextComponent) find("studio.assistant.goal")).setText("Import the files for the rehearsal ontology");
-            return null;
-        });
-        click("studio.assistant.send");
-        await("the goal requests the source location", () -> workspaceChooser() != null);
+        click("studio.assistant.next.import");
+        await("the next step opens the source picker directly", () -> workspaceChooser() != null);
         SwingUtilities.invokeLater(() -> {
             var picker = workspaceChooser();
             picker.setSelectedFile(sources.toFile());
@@ -293,6 +289,10 @@ public final class DesktopSmokeAgent {
         });
         await("the agent recognizes the ontology and JDBC source", () -> text("studio.assistant.reply").contains("room.ttl")
                 && text("studio.assistant.reply").contains("connection.properties"));
+        await("the Agent offers a graph build when the database has no read mapping", () -> {
+            var build = find("studio.assistant.next.build");
+            return build != null && build.isEnabled();
+        });
         await("the imported draft is versioned", () -> {
             try (var snapshots = Files.list(created.getParent().resolve("versions"))) {
                 return snapshots.filter(path -> Files.isRegularFile(path.resolve("workspace.zip"))).count() == 2L;
@@ -399,9 +399,25 @@ public final class DesktopSmokeAgent {
     }
 
     private static void verifyOntology() throws Exception {
-        click("studio.nav.ontology");
+        await("Agent home presents a sample and entry points for your data", () -> find("studio.assistant.start.sample") != null
+                && find("studio.assistant.start.project") != null && find("studio.assistant.start.import") != null);
+        click("studio.assistant.start.sample");
         await("live procurement graph with labeled links", () -> text("studio.ontology.totals").equals("9 objects · 8 links in view"));
         await("initial object review finished", () -> text("studio.status").equals("Live ontology is up to date"));
+        onEdt(() -> {
+            ((JTextField) find("studio.ontology.search")).setText("No matching object in this sample");
+            return null;
+        });
+        click("studio.ontology.find");
+        await("empty search explains how to clear the filter", () -> text("studio.ontology.totals").startsWith("0 objects")
+                && containsText(find("studio.ontology.details"), "No matching objects"));
+        onEdt(() -> {
+            var field = (JTextField) find("studio.ontology.search");
+            ((Runnable) field.getClientProperty("JTextField.clearCallback")).run();
+            return null;
+        });
+        await("clearing the text filter restores the graph and Actions", () -> text("studio.ontology.totals").startsWith("9 objects")
+                && text("studio.status").equals("Live ontology is up to date"));
         click("studio.ontology.model");
         await("schema graph contains only the three object types", () -> graphCells().length == 3);
         click("studio.ontology.live");
@@ -410,11 +426,18 @@ public final class DesktopSmokeAgent {
         onEdt(() -> verifyGraphLayout(8));
         verifyNarrowGraphFit();
         selectGraphNode("Northline Supply");
+        await("an available Action comes before the blocked Action for the same object", () -> {
+            var pause = find("studio.ontology.action.pauseSupplier");
+            var resume = find("studio.ontology.action.resumeSupplier");
+            return pause != null && resume != null && pause.isEnabled() && !resume.isEnabled()
+                    && pause.getLocationOnScreen().y < resume.getLocationOnScreen().y;
+        });
         var routes = onEdt(() -> verifyGraphLayout(8));
         submitGraphAction("pauseSupplier");
         await("supplier write and linked purchase approval change", () -> {
             Component receipt = find("studio.ontology.receipt");
-            return containsText(receipt, "Supplier status · Active → On hold")
+            return containsText(receipt, "Changes on this object") && containsText(receipt, "Effect on related Actions")
+                    && containsText(receipt, "Supplier status · Active → On hold")
                     && containsText(receipt, "Warehouse safety equipment · Approve purchase order · Ready to review → Blocked")
                     && containsText(receipt, "Receipt · ");
         });
@@ -453,6 +476,14 @@ public final class DesktopSmokeAgent {
         submitGraphAction("approveOrder");
         await("order receipt shows the actual change", () -> containsText(find("studio.ontology.receipt"),
                 "Order status · Pending → Approved"));
+        String orderReceipt = onEdt(() -> text("studio.ontology.receipt.id").substring("Receipt · ".length()));
+        click("studio.ontology.receipt.audit");
+        await("the graph opens the selected transaction in the audit timeline", () -> {
+            var timeline = (JList<?>) find("studio.history.timeline");
+            return timeline != null && timeline.getModel().getSize() >= 3 && timeline.getSelectedValue() != null
+                    && timeline.getSelectedValue().toString().contains(orderReceipt)
+                    && text("studio.history.detail").contains(orderReceipt);
+        });
 
         click("studio.nav.design");
         await("form-based design opens without the source editor", () -> find("studio.design") != null

@@ -72,7 +72,12 @@ final class StudioWorkspaceSession {
 
     StudioDesktopWindow window() { return window; }
     boolean busy() { return busy; }
-    String name() { return profile == null ? draftName == null ? text.get("project.untitled") : draftName : profile.name(); }
+    String name() {
+        if (profile != null) return profile.name();
+        if (draftName != null) return draftName;
+        if (ontology != null && ontology.example() != null) return ontology.exampleName();
+        return text.get("project.untitled");
+    }
     String status() { return status; }
     boolean error() { return error; }
     StudioProject profile() { return profile; }

@@ -2,6 +2,7 @@ package it.unibz.inf.ontop.studio;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.formdev.flatlaf.FlatClientProperties;
 
 import javax.swing.*;
 import java.awt.BorderLayout;
@@ -34,7 +35,7 @@ final class StudioOntologyPanel extends JPanel {
     private final StudioBusinessAction action;
     private final ResourceBundle words;
     private final StudioGraphCanvas canvas;
-    private final JPanel inspector = new Inspector();
+    private final JPanel inspector = new ScrollColumn(PANEL);
     private final JLabel workspace = label("", 14f, Font.PLAIN, MUTED);
     private final JLabel totals = label("", 12f, Font.PLAIN, MUTED);
     private final JLabel notice = label("", 12f, Font.PLAIN, MUTED);
@@ -44,6 +45,7 @@ final class StudioOntologyPanel extends JPanel {
     private final JButton model;
     private final JButton connect;
     private final JButton reload;
+    private final JButton find;
     private final List<AbstractButton> actionButtons = new ArrayList<>();
     private StudioProject project;
     private StudioProject example;
@@ -60,8 +62,7 @@ final class StudioOntologyPanel extends JPanel {
     private boolean configuringTypes;
     private boolean exampleAttempted;
     private boolean receiptExpanded = true;
-    private List<String> receipt = List.of();
-    private String receiptId = "";
+    private Receipt receipt;
     private final Set<String> changed = new LinkedHashSet<>();
 
     StudioOntologyPanel(StudioWorkspaceSession owner, StudioOntologyData data, StudioBusinessClient client) {
@@ -79,10 +80,12 @@ final class StudioOntologyPanel extends JPanel {
         model = button("studio.ontology.model", t("model"), false);
         connect = button("studio.ontology.connect", t("connect"), false);
         reload = button("studio.ontology.reload", t("refresh"), false);
+        find = button("studio.ontology.find", t("find"), false);
         live.addActionListener(e -> mode(false));
         model.addActionListener(e -> mode(true));
         connect.addActionListener(e -> owner.connectOrConfigure("ontology"));
         reload.addActionListener(e -> refresh());
+        find.addActionListener(e -> searchObjects());
 
         var top = vertical(BASE);
         var title = panel(new BorderLayout(12, 0), BASE);
@@ -137,32 +140,44 @@ final class StudioOntologyPanel extends JPanel {
 
     private JPanel toolbar() {
         var row = panel(new BorderLayout(8, 0), PANEL);
-        row.setBorder(pad(5, 7));
-        var find = panel(new FlowLayout(FlowLayout.LEADING, 6, 0), PANEL);
+        row.setBorder(outline(5, 7));
+        var filters = panel(new BorderLayout(6, 0), PANEL);
         types.setName("studio.ontology.types");
         types.getAccessibleContext().setAccessibleName(t("types"));
-        types.setPreferredSize(new Dimension(138, 26));
+        types.setPreferredSize(new Dimension(156, 26));
         types.addActionListener(e -> {
             if (!configuringTypes && types.getSelectedItem() instanceof TypeChoice) {
                 type = ((TypeChoice) types.getSelectedItem()).iri;
+                types.setToolTipText(types.getSelectedItem().toString());
                 keywords = search.getText().strip();
                 load(false);
             }
         });
         search.setName("studio.ontology.search");
-        search.putClientProperty("JTextField.placeholderText", t("search"));
+        search.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, t("search"));
+        search.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
+        search.putClientProperty(FlatClientProperties.TEXT_FIELD_CLEAR_CALLBACK, (Runnable) () -> {
+            search.setText("");
+            searchObjects();
+        });
         search.getAccessibleContext().setAccessibleName(t("search"));
-        search.addActionListener(e -> { keywords = search.getText().strip(); load(false); });
-        find.add(types);
-        find.add(search);
-        find.add(reload);
-        row.add(find, BorderLayout.CENTER);
+        search.addActionListener(e -> searchObjects());
+        filters.add(types, BorderLayout.WEST);
+        filters.add(search, BorderLayout.CENTER);
+        filters.add(find, BorderLayout.EAST);
+        row.add(filters, BorderLayout.CENTER);
         var zoom = panel(new FlowLayout(FlowLayout.TRAILING, 4, 0), PANEL);
+        zoom.add(reload);
         zoom.add(tool("out", "−", canvas::zoomOut));
         zoom.add(tool("fit", t("fit"), canvas::fit));
         zoom.add(tool("in", "+", canvas::zoomIn));
         row.add(zoom, BorderLayout.EAST);
         return row;
+    }
+
+    private void searchObjects() {
+        keywords = search.getText().strip();
+        load(false);
     }
 
     private JButton tool(String name, String caption, Runnable task) {
@@ -206,6 +221,7 @@ final class StudioOntologyPanel extends JPanel {
         }, false, result -> {
             if (result.path("ok").asBoolean()) {
                 example = ready[0];
+                owner.window().changed(owner);
                 activate(example);
             } else failure(t("sample.error"));
         });
@@ -228,8 +244,7 @@ final class StudioOntologyPanel extends JPanel {
         search.setText("");
         schema = null;
         scene = null;
-        receipt = List.of();
-        receiptId = "";
+        receipt = null;
         receiptExpanded = true;
         changed.clear();
         canvas.draw(JSON.createObjectNode(), false, "", Set.of());
@@ -244,6 +259,7 @@ final class StudioOntologyPanel extends JPanel {
     }
 
     StudioProject example() { return example; }
+    String exampleName() { return t("sample.workspace"); }
 
     void preview(StudioProject updated) {
         example = updated;
@@ -384,14 +400,15 @@ final class StudioOntologyPanel extends JPanel {
                           JsonNode baseline, ObjectNode result) {
         if (!result.path("ok").asBoolean()) {
             receiptExpanded = true;
-            receipt = List.of(t("execution.rejected"));
-            receiptId = "";
+            receipt = new Receipt("", t("execution.rejected"), target.path("label").asText(), List.of(), List.of());
             inspect(target);
             return;
         }
-        receiptId = result.path("executionId").asText();
+        String id = result.path("executionId").asText();
+        String heading = t("execution.success", verb);
+        String label = target.path("label").asText();
         receiptExpanded = true;
-        receipt = List.of(t("execution.success", verb), t("execution.reading"));
+        receipt = new Receipt(id, heading, label, List.of(t("execution.reading")), List.of());
         inspector();
         var priorScene = scene;
         var currentType = type;
@@ -411,7 +428,6 @@ final class StudioOntologyPanel extends JPanel {
             changed.clear();
             changed.add(target.path("iri").asText());
             var lines = new ArrayList<String>();
-            lines.add(t("execution.success", verb));
             var after = proof.path("after");
             if (after.path("ok").asBoolean()) {
                 compareFields(before, after, lines);
@@ -420,10 +436,11 @@ final class StudioOntologyPanel extends JPanel {
                 lines.add(t("execution.unverified"));
                 details = null;
             }
-            compareActions(priorScene, baseline, proof.path("neighbors"), lines);
+            var impacts = new ArrayList<String>();
+            compareActions(priorScene, baseline, proof.path("neighbors"), impacts);
             if (proof.path("scene").isObject()) scene = proof.path("scene");
             selected = find(scene, selection);
-            receipt = List.copyOf(lines);
+            receipt = new Receipt(id, heading, label, lines, impacts);
             draw();
             inspector();
             owner.message(t("ready"), false);
@@ -482,10 +499,11 @@ final class StudioOntologyPanel extends JPanel {
             if (!modelView) stacked(inspector, label(selected.path("typeLabel").asText(), 12f, Font.BOLD, ACCENT), 5);
             stacked(inspector, titleText(selected.path("label").asText()), 12);
         }
-        if (!receipt.isEmpty()) receiptCard();
+        if (receipt != null) receiptCard();
         if (selected == null) {
-            stacked(inspector, label(t("pick.title"), 20f, Font.BOLD, TEXT), 8);
-            stacked(inspector, copy(t("pick.guide"), MUTED), 0);
+            boolean noMatches = !modelView && scene != null && scene.path("nodes").isEmpty();
+            stacked(inspector, label(t(noMatches ? "search.empty" : "pick.title"), 20f, Font.BOLD, TEXT), 8);
+            stacked(inspector, copy(t(noMatches ? "search.empty.hint" : "pick.guide"), MUTED), 0);
         } else {
             if (modelView) modelInspector(); else objectInspector();
         }
@@ -519,36 +537,10 @@ final class StudioOntologyPanel extends JPanel {
     }
 
     private void objectInspector() {
+        actionCards();
         var expand = button("studio.ontology.expand", t("expand"), false);
         expand.addActionListener(e -> expand());
         stacked(inspector, expand, 14);
-        stacked(inspector, label(t("actions"), 15f, Font.BOLD, TEXT), 6);
-        if (details == null) {
-            stacked(inspector, copy(t("checking"), MUTED), 0);
-            return;
-        }
-        if (!details.path("ok").asBoolean()) {
-            stacked(inspector, copy(t("detail.error"), AMBER), 0);
-            return;
-        }
-        if (details.path("actionsUnavailable").asBoolean()) stacked(inspector, copy(t("actions.error"), AMBER), 8);
-        else if (details.path("actions").isEmpty()) stacked(inspector, copy(t("actions.empty"), MUTED), 8);
-        for (JsonNode item : details.path("actions")) {
-            String name = apiName(item);
-            String availability = item.path("status").asText();
-            var actionRow = vertical(INSET);
-            actionRow.setBorder(pad(8, 9));
-            var control = button("studio.ontology.action." + name, actionName(name), "READY".equals(availability));
-            boolean runnable = "READY".equals(availability) || "INPUT_REQUIRED".equals(availability);
-            control.putClientProperty("runnable", runnable);
-            control.addActionListener(e -> review(item));
-            actionButtons.add(control);
-            stacked(actionRow, control, 6);
-            boolean blocked = "BLOCKED".equals(availability);
-            stacked(actionRow, label(status(availability), 11f, Font.BOLD, blocked ? AMBER : ACCENT), blocked ? 4 : 0);
-            if (blocked) stacked(actionRow, copy(blockReason(item), MUTED), 0);
-            stacked(inspector, actionRow, 6);
-        }
         var links = related(selection);
         if (!links.isEmpty()) {
             stacked(inspector, label(t("links"), 14f, Font.BOLD, TEXT), 6);
@@ -560,8 +552,59 @@ final class StudioOntologyPanel extends JPanel {
                 stacked(inspector, button, 4);
             }
         }
-        stacked(inspector, label(t("properties"), 14f, Font.BOLD, TEXT), 6);
-        fields(details).forEach((key, value) -> stacked(inspector, copy(key + "  ·  " + value, MUTED), 5));
+        if (details != null && details.path("ok").asBoolean()) {
+            stacked(inspector, label(t("properties"), 14f, Font.BOLD, TEXT), 6);
+            fields(details).forEach((key, value) -> stacked(inspector, copy(key + "  ·  " + value, MUTED), 5));
+        }
+    }
+
+    private void actionCards() {
+        stacked(inspector, label(t("actions"), 15f, Font.BOLD, TEXT), 6);
+        if (details == null) {
+            stacked(inspector, copy(t("checking"), MUTED), 8);
+            return;
+        }
+        if (!details.path("ok").asBoolean()) {
+            stacked(inspector, copy(t("detail.error"), AMBER), 8);
+            return;
+        }
+        if (details.path("actionsUnavailable").asBoolean()) stacked(inspector, copy(t("actions.error"), AMBER), 8);
+        else if (details.path("actions").isEmpty()) stacked(inspector, copy(t("actions.empty"), MUTED), 8);
+        else {
+            var ready = new ArrayList<JsonNode>();
+            var input = new ArrayList<JsonNode>();
+            var blocked = new ArrayList<JsonNode>();
+            for (JsonNode item : details.path("actions")) {
+                switch (item.path("status").asText()) {
+                    case "READY": ready.add(item); break;
+                    case "INPUT_REQUIRED": input.add(item); break;
+                    default: blocked.add(item);
+                }
+            }
+            for (int i = 0; i < ready.size(); i++) actionCard(ready.get(i), true, i == 0);
+            input.forEach(item -> actionCard(item, true, false));
+            if (!blocked.isEmpty()) {
+                stacked(inspector, label(t("actions.blocked"), 13f, Font.BOLD, MUTED), 6);
+                blocked.forEach(item -> actionCard(item, false, false));
+            }
+        }
+    }
+
+    private void actionCard(JsonNode item, boolean runnable, boolean primary) {
+        String name = apiName(item);
+        String title = actionName(name);
+        String availability = item.path("status").asText();
+        var card = vertical(primary ? RECEIPT : INSET);
+        card.setBorder(outline(9, 10, primary ? ACTIVE : LINE));
+        if (runnable) stacked(card, label(status(availability), 12f, Font.BOLD, ACCENT), 6);
+        var control = button("studio.ontology.action." + name, title, primary);
+        control.setToolTipText(title);
+        control.putClientProperty("runnable", runnable);
+        control.addActionListener(e -> review(item));
+        actionButtons.add(control);
+        stacked(card, control, runnable ? 0 : 5);
+        if (!runnable) stacked(card, copy(blockReason(item), MUTED), 0);
+        stacked(inspector, card, 8);
     }
 
     private String blockReason(JsonNode item) {
@@ -577,44 +620,47 @@ final class StudioOntologyPanel extends JPanel {
     }
 
     private void receiptCard() {
-        var fill = receiptId.isBlank() ? INSET : RECEIPT;
+        var item = receipt;
+        var fill = item.id.isBlank() ? INSET : RECEIPT;
         var card = vertical(fill);
         card.setName("studio.ontology.receipt");
-        card.setBorder(pad(10, 10));
+        card.setBorder(outline(12, 12, item.id.isBlank() ? LINE : ACTIVE));
         var toggle = button("studio.ontology.receipt.toggle", t(receiptExpanded ? "execution.collapse" : "execution.expand"), false);
         toggle.addActionListener(e -> { receiptExpanded = !receiptExpanded; inspector(); });
+        var title = copy(item.title, item.id.isBlank() ? AMBER : ACCENT);
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 16f));
+        stacked(card, title, 3);
+        stacked(card, copy(item.target, MUTED), 8);
         if (receiptExpanded) {
-            var title = copy(receipt.get(0), receiptId.isBlank() ? AMBER : ACCENT);
-            title.setFont(title.getFont().deriveFont(Font.BOLD));
-            stacked(card, title, 6);
-            receipt.stream().skip(1).forEach(line -> stacked(card, copy(line, TEXT), 5));
-            if (!receiptId.isBlank()) {
-                var reference = new JTextField(t("execution.id", receiptId), 18);
+            receiptLines(card, "execution.changes", item.changes);
+            receiptLines(card, "execution.impacts", item.impacts);
+            if (!item.id.isBlank()) {
+                var reference = copy(t("execution.id", item.id), MUTED);
                 reference.setName("studio.ontology.receipt.id");
-                reference.setEditable(false);
-                reference.setCaretPosition(0);
-                reference.setToolTipText(reference.getText());
+                stacked(card, reference, 7);
                 var copyId = button("studio.ontology.receipt.copy", t("execution.copyId"), false);
                 copyId.addActionListener(e -> {
                     try {
-                        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(receiptId), null);
+                        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(item.id), null);
                         owner.message(t("execution.copied"), false);
                     } catch (IllegalStateException ex) {
                         owner.message(t("execution.copyUnavailable"), true);
                     }
                 });
-                var row = panel(new BorderLayout(6, 0), fill);
-                row.add(reference, BorderLayout.CENTER);
-                row.add(copyId, BorderLayout.EAST);
-                stacked(card, row, 7);
-                String id = receiptId;
                 var audit = button("studio.ontology.receipt.audit", t("execution.audit"), false);
-                audit.addActionListener(e -> owner.showHistory(true, id));
+                audit.addActionListener(e -> owner.showHistory(true, item.id));
+                stacked(card, copyId, 5);
                 stacked(card, audit, 7);
             }
         }
         stacked(card, toggle, 0);
         stacked(inspector, card, 13);
+    }
+
+    private void receiptLines(JPanel card, String key, List<String> lines) {
+        if (lines.isEmpty()) return;
+        stacked(card, label(t(key), 13f, Font.BOLD, TEXT), 3);
+        lines.forEach(line -> stacked(card, copy(line, TEXT), 6));
     }
 
     private List<String> related(String iri) {
@@ -643,6 +689,7 @@ final class StudioOntologyPanel extends JPanel {
         reload.setEnabled(idle);
         types.setEnabled(idle && !modelView && schema != null);
         search.setEnabled(idle && !modelView && schema != null);
+        find.setEnabled(search.isEnabled());
         actionButtons.forEach(button -> button.setEnabled(idle && Boolean.TRUE.equals(button.getClientProperty("runnable"))));
         if (idle && queuedSelection != null && !selectionScheduled) {
             selectionScheduled = true;
@@ -696,15 +743,19 @@ final class StudioOntologyPanel extends JPanel {
         @Override public String toString() { return title; }
     }
 
-    private static final class Inspector extends JPanel implements Scrollable {
-        Inspector() {
-            setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
-            background(this, PANEL);
+    private static final class Receipt {
+        final String id;
+        final String title;
+        final String target;
+        final List<String> changes;
+        final List<String> impacts;
+
+        Receipt(String id, String title, String target, List<String> changes, List<String> impacts) {
+            this.id = id;
+            this.title = title;
+            this.target = target;
+            this.changes = List.copyOf(changes);
+            this.impacts = List.copyOf(impacts);
         }
-        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
-        @Override public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) { return 20; }
-        @Override public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) { return visible.height - 20; }
-        @Override public boolean getScrollableTracksViewportWidth() { return true; }
-        @Override public boolean getScrollableTracksViewportHeight() { return false; }
     }
 }

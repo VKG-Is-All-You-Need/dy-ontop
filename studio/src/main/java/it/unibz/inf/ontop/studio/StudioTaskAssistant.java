@@ -3,6 +3,8 @@ package it.unibz.inf.ontop.studio;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
@@ -10,9 +12,12 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.text.DefaultEditorKit;
 import java.awt.BorderLayout;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridLayout;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,14 +40,16 @@ final class StudioTaskAssistant extends JPanel {
     private final StudioBusinessAction action;
     private final ResourceBundle words;
     private final JTextArea goal = new JTextArea(2, 30);
-    private final JPanel messages = vertical(BASE);
+    private final JPanel messages = new ScrollColumn(BASE);
     private final JScrollPane thread;
     private final JLabel source = label("", 12f, Font.PLAIN, MUTED);
     private final JComboBox<String> mode;
     private final JButton choose;
     private final JButton send;
     private final JButton open;
-    private final List<JButton> shortcuts = new ArrayList<>();
+    private final List<JButton> startButtons = new ArrayList<>();
+    private JPanel start;
+    private JButton followUp;
     private Path location;
     private ObjectNode draft;
     private StudioProject prepared;
@@ -51,13 +58,18 @@ final class StudioTaskAssistant extends JPanel {
     private JPanel latestReplyCard;
 
     StudioTaskAssistant(StudioWorkspaceSession owner, StudioBusinessClient client) {
-        super(new BorderLayout(0, 12));
         this.owner = owner;
         action = new StudioBusinessAction(owner, client);
         words = ResourceBundle.getBundle("dyontop.studio.task-assistant", owner.text.locale());
         setName("studio.assistant");
         background(this, BASE);
         setBorder(pad(16, 18));
+        setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
+        var main = panel(new BorderLayout(0, 12), BASE);
+        main.setMaximumSize(new Dimension(1000, Integer.MAX_VALUE));
+        add(Box.createHorizontalGlue());
+        add(main);
+        add(Box.createHorizontalGlue());
 
         var title = vertical(BASE);
         stacked(title, label(t("title"), 25, Font.BOLD, TEXT), 4);
@@ -70,15 +82,12 @@ final class StudioTaskAssistant extends JPanel {
         var headerTools = panel(new FlowLayout(FlowLayout.TRAILING, 6, 3), BASE);
         headerTools.add(mode);
         header.add(headerTools, BorderLayout.EAST);
-        add(header, BorderLayout.NORTH);
+        main.add(header, BorderLayout.NORTH);
 
-        var topAligned = panel(new BorderLayout(), BASE);
-        topAligned.add(messages, BorderLayout.NORTH);
-        thread = scroll(topAligned);
+        thread = scroll(messages);
         thread.setName("studio.assistant.thread");
         background(thread.getViewport(), BASE);
-        add(thread, BorderLayout.CENTER);
-        append(t("role.assistant"), t("welcome"), false);
+        main.add(thread, BorderLayout.CENTER);
 
         var composer = vertical(PANEL);
         composer.setBorder(outline(10, 12));
@@ -88,11 +97,6 @@ final class StudioTaskAssistant extends JPanel {
         choose.addActionListener(event -> chooseSource());
         open = button("studio.assistant.open", t("normal"), false);
         open.addActionListener(event -> openNormal());
-        var attachment = panel(new BorderLayout(8, 0), PANEL);
-        attachment.add(choose, BorderLayout.WEST);
-        attachment.add(source, BorderLayout.CENTER);
-        attachment.add(open, BorderLayout.EAST);
-        stacked(composer, attachment, 8);
         goal.setName("studio.assistant.goal");
         goal.setLineWrap(true);
         goal.setWrapStyleWord(true);
@@ -100,29 +104,31 @@ final class StudioTaskAssistant extends JPanel {
         foreground(goal, TEXT);
         goal.setBorder(pad(6, 8));
         goal.getAccessibleContext().setAccessibleName(t("goal"));
-        goal.putClientProperty("JTextArea.placeholderText", t("goal"));
-        stacked(composer, scroll(goal), 7);
+        goal.getAccessibleContext().setAccessibleDescription(t("keyboard"));
+        var prompt = label(t("goal"), 13f, Font.BOLD, TEXT);
+        prompt.setLabelFor(goal);
+        stacked(composer, prompt, 5);
+        var input = scroll(goal);
+        input.setBorder(outline(0, 0));
+        stacked(composer, input, 8);
         var footer = panel(new BorderLayout(8, 0), PANEL);
-        var examples = panel(new FlowLayout(FlowLayout.LEADING, 4, 0), PANEL);
-        for (String key : List.of("example.project", "example.import", "example.graph", "example.review")) {
-            var shortcut = button("studio.assistant." + key, t(key), false);
-            shortcut.addActionListener(event -> {
-                goal.setText(t(key));
-                send();
-            });
-            shortcuts.add(shortcut);
-            examples.add(shortcut);
-        }
-        footer.add(examples, BorderLayout.CENTER);
+        footer.add(choose, BorderLayout.WEST);
+        footer.add(source, BorderLayout.CENTER);
         send = button("studio.assistant.send", t("send"), true);
+        send.setToolTipText(t("keyboard"));
         send.addActionListener(event -> send());
-        footer.add(send, BorderLayout.EAST);
+        var controls = panel(new FlowLayout(FlowLayout.TRAILING, 6, 0), PANEL);
+        controls.add(open);
+        controls.add(send);
+        footer.add(controls, BorderLayout.EAST);
         stacked(composer, footer, 0);
-        add(composer, BorderLayout.SOUTH);
+        main.add(composer, BorderLayout.SOUTH);
         goal.getInputMap().put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "studio.send");
+        goal.getInputMap().put(javax.swing.KeyStroke.getKeyStroke("shift ENTER"), DefaultEditorKit.insertBreakAction);
         goal.getActionMap().put("studio.send", new javax.swing.AbstractAction() {
             @Override public void actionPerformed(java.awt.event.ActionEvent event) { send(); }
         });
+        showStart();
     }
 
     void updateControls() {
@@ -131,10 +137,65 @@ final class StudioTaskAssistant extends JPanel {
         open.setEnabled(ready);
         send.setEnabled(ready);
         mode.setEnabled(ready);
-        shortcuts.forEach(button -> button.setEnabled(ready));
+        startButtons.forEach(button -> button.setEnabled(ready));
+        if (followUp != null) followUp.setEnabled(ready);
     }
 
     boolean canClose() { return action.canClose(); }
+
+    private void showStart() {
+        if (start != null) messages.remove(start);
+        startButtons.clear();
+        start = vertical(BASE);
+        if (projectHistory == null) {
+            if (owner.runtime.hasLocalOrders()) {
+                var sample = vertical(RECEIPT);
+                sample.setBorder(outline(16, 18, ACTIVE));
+                stacked(sample, label(t("start.sample.title"), 19f, Font.BOLD, ACCENT), 5);
+                stacked(sample, paragraph(t("start.sample.body"), TEXT), 8);
+                startButton(sample, "sample", true, owner.window()::openOntologyExample);
+                stacked(start, sample, 14);
+            }
+            var cards = panel(new GridLayout(1, 2, 10, 0), BASE);
+            cards.add(startCard("project", () -> createProject("", null)));
+            cards.add(startCard("import", this::chooseSource));
+            stacked(start, cards, 10);
+            startButton(start, "open", false, this::openProject);
+        } else {
+            var project = vertical(PANEL);
+            project.setBorder(outline(16, 18));
+            var title = paragraph(projectHistory.name(), TEXT);
+            title.setFont(title.getFont().deriveFont(Font.BOLD, 19f));
+            stacked(project, title, 8);
+            String key = nextStep(draft);
+            stacked(project, paragraph(t("start." + key + ".body"), MUTED), 10);
+            startButton(project, key, true, () -> runStep(key));
+            stacked(start, project, 10);
+            startButton(start, "versions", false, this::versions);
+        }
+        stacked(messages, start, 8);
+        updateControls();
+        messages.revalidate();
+        messages.repaint();
+    }
+
+    private JPanel startCard(String key, Runnable task) {
+        var card = vertical(PANEL);
+        card.setBorder(outline(12, 14));
+        startButton(card, key, false, task);
+        var body = paragraph(t("start." + key + ".body"), MUTED);
+        body.setMinimumSize(new Dimension());
+        body.setBorder(javax.swing.BorderFactory.createEmptyBorder(5, 0, 0, 0));
+        stacked(card, body, 0);
+        return card;
+    }
+
+    private void startButton(JPanel parent, String key, boolean primary, Runnable task) {
+        var control = button("studio.assistant.start." + key, t("start." + key), primary);
+        control.addActionListener(event -> task.run());
+        startButtons.add(control);
+        stacked(parent, control, 0);
+    }
 
     private void send() {
         if (owner.busy()) return;
@@ -236,6 +297,8 @@ final class StudioTaskAssistant extends JPanel {
             if (!succeeded(result)) return;
             adoptProject(history[0], initial[0]);
             reply(t(name == null ? "projectOpened" : "projectCreated", projectHistory.name()), false);
+            if (name != null && seed == null) offer("import", this::chooseSource);
+            else offerNext(draft);
         });
     }
 
@@ -247,6 +310,7 @@ final class StudioTaskAssistant extends JPanel {
         owner.adoptAgentDraft(draft, history.name());
         source.setText(history.name());
         source.setToolTipText(history.project().toString());
+        if (start != null) showStart();
     }
 
     StudioAgentHistory historyProject() { return projectHistory; }
@@ -349,10 +413,9 @@ final class StudioTaskAssistant extends JPanel {
             var summary = new StringBuilder(t("imported"));
             result.path("selected").fields().forEachRemaining(item -> summary.append("\n")
                     .append(t("file." + item.getKey())).append(" · ").append(item.getValue().asText()));
-            if (!result.path("next").isEmpty()) {
-                for (var step : result.path("next")) summary.append("\n").append(t("next." + step.asText()));
-            } else summary.append("\n").append(t("next.graph"));
+            summary.append("\n\n").append(t("start." + nextStep(draft) + ".body"));
             reply(summary.toString(), false);
+            offerNext(draft);
             recordVersion(draft, "imported");
         });
     }
@@ -430,6 +493,7 @@ final class StudioTaskAssistant extends JPanel {
                 draft = prepared.workspace();
                 if (projectHistory != null) owner.adoptAgentDraft(draft, projectHistory.name());
                 reply(t("built", result.path("tables").asText()), false);
+                offerNext(draft);
                 recordVersion(draft, "generated");
             }
         });
@@ -649,13 +713,55 @@ final class StudioTaskAssistant extends JPanel {
         owner.message(error ? t("failure") : t("ready"), error);
     }
 
+    private void offerNext(ObjectNode configuration) {
+        String key = nextStep(configuration);
+        offer(key, () -> runStep(key));
+    }
+
+    private static String nextStep(ObjectNode configuration) {
+        var workspace = StudioWorkspace.read(configuration);
+        if (workspace.has("jdbc")) return workspace.has("mapping") ? "graph" : "build";
+        if (workspace.has("mapping") || workspace.has("ontology")) return "connect";
+        return "import";
+    }
+
+    private void runStep(String key) {
+        switch (key) {
+            case "graph": graph(""); break;
+            case "build": build(""); break;
+            case "connect": openNormal(); break;
+            default: chooseSource();
+        }
+    }
+
+    private void offer(String key, Runnable task) {
+        followUp = button("studio.assistant.next." + key, t("start." + key), true);
+        followUp.setEnabled(!owner.busy());
+        followUp.addActionListener(event -> task.run());
+        var next = panel(new FlowLayout(FlowLayout.LEADING, 0, 0), PANEL);
+        next.setBorder(javax.swing.BorderFactory.createEmptyBorder(8, 0, 0, 0));
+        next.add(followUp);
+        stacked(latestReplyCard, next, 0);
+        messages.revalidate();
+    }
+
     private void append(String speaker, String content, boolean error) {
-        var card = vertical(PANEL);
-        card.setBorder(outline(10, 12));
-        stacked(card, label(speaker, 13, Font.BOLD, error ? AMBER : ACCENT), 3);
+        if (start != null) {
+            messages.remove(start);
+            start = null;
+            startButtons.clear();
+        }
+        if (followUp != null) {
+            latestReplyCard.remove(followUp.getParent());
+            followUp = null;
+        }
+        boolean assistant = speaker.equals(t("role.assistant"));
+        var card = vertical(assistant ? PANEL : INSET);
+        card.setBorder(outline(11, 13));
+        stacked(card, label(speaker, 13, Font.BOLD, error ? AMBER : assistant ? ACCENT : MUTED), 4);
         var message = paragraph(content, TEXT);
         message.setFocusable(true);
-        if (speaker.equals(t("role.assistant"))) {
+        if (assistant) {
             if (latestReply != null) latestReply.setName(null);
             latestReply = message;
             latestReplyCard = card;

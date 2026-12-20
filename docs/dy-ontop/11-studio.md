@@ -21,11 +21,13 @@ Preview 11 首次启动会打开 **问 Agent**。你可以从一句业务目标�
 
 ## 从业务图谱处理采购
 
-1. 启动 Studio，等待本地采购图谱加载。用 **对象模型** 看采购单、供应商和仓库的类型关系，再切回 **业务对象** 看实际记录。点选节点查看业务属性和服务端检查过的动作。可搜索、按类型筛选、缩放和展开邻居。
+1. 启动 Studio，从侧栏打开 **业务本体**。开发版也可以从 **问 Agent** 直接点 **试用采购示例**，在独立工作区打开采购图谱。用 **对象模型** 看采购单、供应商和仓库的类型关系，再切回 **业务对象** 看实际记录。点选节点查看业务属性和服务端检查过的动作。
 2. 选择 **Northline Supply**，核对并提交 **暂停供货**。回执显示供应状态和记录版本的变化，并复核最多四个已显示的相邻对象所受的影响。
 3. 点选关联的 **Warehouse safety equipment** 采购单。审批按钮会显示阻止原因。回到供应商执行 **恢复供货**，再尝试审批。图上的业务关系与动作前置条件使用相同的本体和映射。
 
 图谱按类型取有限的对象并分页式展开关系。实时计数表示正在画布上查看的对象及连线。卡片名称按显示宽度换行，将鼠标悬停在卡片上或选中后可查看完整名称。窄分屏下可点击 **适应画布** 查看全图。执行回执登记已提交的动作，属性和邻居状态来自提交后的读取和复核。 [桌面实录](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-demo.mp4)
+
+开发版把可进入审阅的动作排在前面，并在 **暂不可用** 下列出已知的业务阻止原因。执行回执分开显示当前对象的变更和关联动作的状态变化。点 **查看审计回执** 会在时间线选中同一笔执行。
 
 ## 用表单配置本体和动作
 
@@ -77,11 +79,13 @@ Windows 安装版使用 MSI 完成原位升级。便携包会把升级前的应�
 
 从侧栏的 **问 Agent** 可以直接描述目标，例如「导入当前文件夹的资料」「生成预约图谱」或者「审阅 75 号预约，时长 45 分钟」。你可以用内置助手处理常见任务，也可以让已配置的 AI CLI 理解请求。Agent 生成的导入草稿可以直接打开常规工作区，继续使用表单接入或维护。 [两个桌面入口](14-agent-workspace.md#两个桌面入口)
 
+开发版在 **问 Agent** 首页提供采购示例、新建项目、导入资料和打开已有项目。创建或导入完成后，跟随回复里的按钮继续导入、设置连接、生成图谱或浏览对象。首页借鉴了 VS Code 的启动任务和 Orca 的工作区入口。图谱和审计采用类似 DBeaver 的内容区与详情并排布局。 [VS Code 启动页源码](https://github.com/microsoft/vscode/blob/281d13b6dbb0010824c5a15b782d9f71639e9008/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts) · [Orca 工作区入口源码](https://github.com/stablyai/orca/blob/75757bfa7eca24d147e346d69639554a62cc68a2/src/renderer/src/components/sidebar/worktree-list/listing/EmptyState.tsx) · [DBeaver 结果与详情布局源码](https://github.com/dbeaver/dbeaver/blob/38bf9de7af777cd4959c6a92be4c983d4163e52b/plugins/org.jkiss.dbeaver.ui.editors.data/src/org/jkiss/dbeaver/ui/controls/resultset/ResultSetViewer.java)
+
 从侧栏打开 **版本与审计**，或按 **Ctrl+6**（macOS 用 **⌘6**）。**项目版本** 显示已保存的配置和变化，可以选取旧版恢复为新版本。**Action 审计** 通过当前身份查询发布服务的操作记录。也可以在 **问 Agent** 中说「查看项目版本」或「查看操作审计」。 [项目回溯](14-agent-workspace.md#新建项目与回溯)
 
 想知道操作位置时，可以问「指给我看怎么导入」或「回执在哪里」。气泡会指向当前工作区的控件或信息，支持逐条浏览和关闭。在常规工作区也可用 **帮助 → 显示界面引导** 查看当前页面的提示。 [界面引导](14-agent-workspace.md#让-agent-指给你看)
 
-首次启动会进入 **业务本体图谱**。点击 **接入自己的数据** 或侧栏的 **接入工作区** 开始。业务待办使用一个默认对象类型和已发布动作，图谱可以浏览其余已映射对象，并按当前角色检查各对象可执行的动作。
+在 **业务本体** 点 **接入自己的数据**，也可以从侧栏直接打开 **接入工作区**。业务待办使用一个默认对象类型和已发布动作，图谱可以浏览其余已映射对象，并按当前角色检查各对象可执行的动作。
 
 1. 填写读库的 JDBC URL、驱动、用户名和密码。DuckDB 和 PostgreSQL 驱动随桌面包提供。其他支持的 JDBC 读源可通过界面安装驱动。
 2. 输入操作服务 URL 和会话令牌，点击 **加载已发布的操作**。远程服务使用 HTTPS，同机开发服务可以使用回环地址上的 HTTP。现场写入由服务端已发布的 PostgreSQL 参数化 SQL 写映射和调用者权限决定。 [PostgreSQL 与工作流部署](09-configured-workflows.md)

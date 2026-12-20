@@ -4,17 +4,18 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import javax.swing.ButtonGroup;
-import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
-import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.JTextPane;
 import javax.swing.JToggleButton;
 import javax.swing.ListSelectionModel;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -25,6 +26,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ResourceBundle;
 import java.util.regex.Pattern;
 
+import static it.unibz.inf.ontop.studio.StudioDesktopWindow.stacked;
+import static it.unibz.inf.ontop.studio.StudioDesktopWindow.vertical;
 import static it.unibz.inf.ontop.studio.StudioLook.*;
 import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
@@ -37,7 +40,7 @@ final class StudioHistoryPanel extends JPanel {
     private final ResourceBundle words;
     private final DefaultListModel<JsonNode> rows = new DefaultListModel<>();
     private final JList<JsonNode> timeline = new JList<>(rows);
-    private final JTextArea detail = paragraph("", TEXT);
+    private final JTextPane detail = new JTextPane();
     private final JTextField lookup = new JTextField(19);
     private final JToggleButton versions;
     private final JToggleButton audit;
@@ -81,17 +84,23 @@ final class StudioHistoryPanel extends JPanel {
         timeline.setName("studio.history.timeline");
         timeline.getAccessibleContext().setAccessibleName(t("timeline"));
         timeline.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        timeline.setFixedCellHeight(36);
-        timeline.setCellRenderer(new DefaultListCellRenderer() {
-            @Override public java.awt.Component getListCellRendererComponent(JList<?> list, Object value,
-                                                                              int index, boolean selected, boolean focus) {
-                var row = (JsonNode) value;
-                String name = showingAudit ? shortName(row.path("actionIri").asText()) : eventName(row);
-                var rendered = super.getListCellRendererComponent(list,
-                        when(row.path("recordedAt").asText()) + "  ·  " + name, index, selected, focus);
-                setToolTipText(name);
-                return rendered;
-            }
+        timeline.setFixedCellHeight(54);
+        timeline.setToolTipText("");
+        var rowView = vertical(PANEL);
+        var rowTitle = label("", 14f, Font.BOLD, TEXT);
+        var rowSubtitle = label("", 12f, Font.PLAIN, MUTED);
+        stacked(rowView, rowTitle, 2);
+        stacked(rowView, rowSubtitle, 0);
+        timeline.setCellRenderer((list, row, index, selected, focused) -> {
+            rowTitle.setText(showingAudit ? auditTitle(row) : eventName(row));
+            String time = when(row.path("recordedAt").asText());
+            rowSubtitle.setText(showingAudit ? time + "  ·  " + auditStatus(row) : time);
+            rowView.setToolTipText(rowTitle.getText() + "  ·  " + rowSubtitle.getText());
+            background(rowView, selected ? ACTIVE : PANEL);
+            foreground(rowTitle, TEXT);
+            foreground(rowSubtitle, MUTED);
+            rowView.setBorder(outline(6, 11, focused ? BLUE : selected ? ACTIVE : PANEL));
+            return rowView;
         });
         timeline.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting() && timeline.getSelectedValue() != null) inspectSelection();
@@ -99,7 +108,10 @@ final class StudioHistoryPanel extends JPanel {
         });
         detail.setName("studio.history.detail");
         detail.getAccessibleContext().setAccessibleName(t("detail"));
+        detail.setEditable(false);
         detail.setFocusable(true);
+        background(detail, PANEL);
+        foreground(detail, TEXT);
         detail.setBorder(pad(15, 16));
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, scroll(timeline), scroll(detail));
         split.setBorder(outline(0, 0));
@@ -208,32 +220,46 @@ final class StudioHistoryPanel extends JPanel {
         if (service == null) return;
         String id = requestedId;
         requestedId = "";
-        if (!id.isBlank()) { readReceipt(service, id); return; }
         owner.work(t("loading"), () -> service.inspect("history", JSON.createObjectNode().put("limit", PAGE_SIZE)
                 .put("offset", start)), false, result -> {
-            if (!received(result)) return;
-            var entries = result.path("response");
-            fill(entries, entries.size() == PAGE_SIZE);
+            if (result.path("ok").asBoolean()) {
+                received(result);
+                var entries = result.path("response");
+                fill(entries, entries.size() == PAGE_SIZE, id);
+            } else if (id.isBlank()) received(result);
+            if (!id.isBlank() && receiptIndex(id) < 0) readReceipt(service, id);
         });
     }
 
     private void fill(JsonNode entries, boolean more) {
+        fill(entries, more, "");
+    }
+
+    private void fill(JsonNode entries, boolean more, String id) {
         hasMore = more;
         entries.forEach(rows::addElement);
-        if (rows.isEmpty()) showDetail(t("empty"));
-        else timeline.setSelectedIndex(0);
+        if (id.isBlank()) {
+            if (rows.isEmpty()) showDetail(t("empty"));
+            else timeline.setSelectedIndex(0);
+        } else {
+            int index = receiptIndex(id);
+            if (index >= 0) {
+                timeline.setSelectedIndex(index);
+                timeline.ensureIndexIsVisible(index);
+            }
+        }
         updateControls();
     }
 
     private void inspectSelection() {
         var item = timeline.getSelectedValue();
         if (showingAudit) {
-            showDetail(auditText(item));
+            showRecord(auditText(item));
         } else {
             var project = owner.historyProject();
             if (project == null) return;
             owner.work(t("loading"), () -> project.version(item.path("revision").asText()), false, result -> {
-                if (received(result)) showDetail(versionText(result));
+                if (received(result)) showRecord(versionText(result));
             });
         }
     }
@@ -267,8 +293,24 @@ final class StudioHistoryPanel extends JPanel {
 
     private void readReceipt(StudioActions service, String id) {
         owner.work(t("loading"), () -> service.inspect("receipt", JSON.createObjectNode().put("id", id)), false, result -> {
-            if (received(result)) showDetail(auditText(result.path("response")));
+            if (!received(result)) return;
+            var receipt = result.path("response");
+            int index = receiptIndex(id);
+            if (index < 0) {
+                index = 0;
+                rows.add(0, receipt);
+            } else rows.set(index, receipt);
+            timeline.setSelectedIndex(index);
+            timeline.ensureIndexIsVisible(index);
+            showRecord(auditText(receipt));
         });
+    }
+
+    private int receiptIndex(String id) {
+        for (int index = 0; index < rows.size(); index++) {
+            if (id.equalsIgnoreCase(rows.get(index).path("executionId").asText())) return index;
+        }
+        return -1;
     }
 
     private boolean received(ObjectNode result) {
@@ -296,12 +338,12 @@ final class StudioHistoryPanel extends JPanel {
     }
 
     private String auditText(JsonNode receipt) {
-        var display = new StringBuilder(shortName(receipt.path("actionIri").asText())).append("\n\n");
-        String status = receipt.path("status").asText();
-        field(display, "status", words.containsKey("status." + status) ? t("status." + status) : status);
+        var display = new StringBuilder(auditTitle(receipt)).append("\n\n");
+        field(display, "status", auditStatus(receipt));
         field(display, "time", when(receipt.path("recordedAt").asText()));
         field(display, "actor", receipt.path("actorId").asText());
         field(display, "target", receipt.path("targetIri").asText());
+        field(display, "actionType", shortName(receipt.path("actionIri").asText()));
         field(display, "actionVersion", receipt.path("actionVersion").asText());
         field(display, "errorCode", receipt.path("errorCode").asText());
         var result = receipt.path("result");
@@ -313,6 +355,18 @@ final class StudioHistoryPanel extends JPanel {
         display.append('\n');
         field(display, "execution", receipt.path("executionId").asText());
         return display.toString();
+    }
+
+    private String auditStatus(JsonNode receipt) {
+        String status = receipt.path("status").asText();
+        return words.containsKey("status." + status) ? t("status." + status) : status;
+    }
+
+    private String auditTitle(JsonNode receipt) {
+        String actionIri = receipt.path("actionIri").asText();
+        String name = shortName(actionIri);
+        return authorizedSource != null && authorizedSource.action().equals(name)
+                ? authorizedSource.actionLabel() : StudioObjectReader.humanize(actionIri);
     }
 
     private String eventName(JsonNode version) {
@@ -339,6 +393,14 @@ final class StudioHistoryPanel extends JPanel {
         detail.setText(value);
         detail.setCaretPosition(0);
         updateControls();
+    }
+
+    private void showRecord(String value) {
+        showDetail(value);
+        var heading = new SimpleAttributeSet();
+        StyleConstants.setBold(heading, true);
+        StyleConstants.setFontSize(heading, 20);
+        detail.getStyledDocument().setCharacterAttributes(0, value.indexOf('\n'), heading, false);
     }
 
     private String t(String key) { return words.getString(key); }

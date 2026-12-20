@@ -173,6 +173,7 @@ final class StudioDesktopWindow extends JFrame {
 
     void newWorkspace() { navigate(create(UUID.randomUUID()), "setup"); }
     void newAgentWorkspace() { navigate(create(UUID.randomUUID()), "assistant"); }
+    void openOntologyExample() { navigate(create(UUID.randomUUID()), "ontology"); }
 
     void openGeneratedGraph(StudioProject project) {
         var created = create(UUID.randomUUID());

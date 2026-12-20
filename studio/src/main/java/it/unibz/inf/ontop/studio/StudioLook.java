@@ -8,11 +8,13 @@ import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.Theme;
 
 import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.Scrollable;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -28,6 +30,7 @@ import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Insets;
 import java.awt.LayoutManager;
+import java.awt.Rectangle;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -259,12 +262,30 @@ final class StudioLook {
         return pane;
     }
 
+    static final class ScrollColumn extends JPanel implements Scrollable {
+        ScrollColumn(Tone tone) {
+            setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+            background(this, tone);
+        }
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) { return 20; }
+        @Override public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+            return Math.max(20, visible.height - 20);
+        }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
+    }
+
     static Border pad(int vertical, int horizontal) {
         return BorderFactory.createEmptyBorder(vertical, horizontal, vertical, horizontal);
     }
 
     static Border outline(int vertical, int horizontal) {
-        return BorderFactory.createCompoundBorder(themedBorder(new Insets(1, 1, 1, 1), LINE, true),
+        return outline(vertical, horizontal, LINE);
+    }
+
+    static Border outline(int vertical, int horizontal, Tone color) {
+        return BorderFactory.createCompoundBorder(themedBorder(new Insets(1, 1, 1, 1), color, true),
                 pad(vertical, horizontal));
     }
 
