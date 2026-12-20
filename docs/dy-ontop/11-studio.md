@@ -13,7 +13,7 @@ Preview 11 首次启动会打开 **问 Agent**。你可以从一句业务目标�
 | 平台 | 打开方式 |
 | --- | --- |
 | Windows x64 | 安装后从开始菜单启动 **Dy-Ontop Studio**。便携 ZIP 解压后可直接打开 `Dy-Ontop Studio.exe`。 [安装包](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.11/dyontop-studio-v0.1.0-preview.11-windows-x64.msi) · [便携 ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.11/dyontop-studio-v0.1.0-preview.11-windows-x64.zip) |
-| Apple 芯片 Mac | Preview 11 正在进行原生验收。 [上一版 Apple 芯片 ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-macos-arm64.zip) |
+| Apple 芯片 Mac | 解压并打开 `Dy-Ontop Studio.app`。 [Apple 芯片版 ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.11/dyontop-studio-v0.1.0-preview.11-macos-arm64.zip) |
 | Intel Mac | 解压并打开 `Dy-Ontop Studio.app`。 [Intel Mac ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.11/dyontop-studio-v0.1.0-preview.11-macos-x64.zip) |
 | Linux x64 | 解压后打开包内 `bin/Dy-Ontop Studio`。 [Linux 下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.11/dyontop-studio-v0.1.0-preview.11-linux-x64.tar.gz) |
 
