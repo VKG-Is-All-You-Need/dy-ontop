@@ -24,6 +24,21 @@ Studio 默认使用随项目保存的内置版本记录。已安装 Git 时，�
 
 问「指给我看怎么导入」「图谱搜索在哪里」或「回执在哪里」，Agent 会在对应控件旁显示带箭头的提示。如果有几条说明，可以点 **下一条** 逐处查看，按 **Esc** 关闭。也可以说「给导入入口加个提示『先选择本体导出的文件夹』」，让第一条气泡带上这段说明。使用已配置的 AI CLI 时，提示内容会根据你描述的目标生成，并绑定到 Studio 注册的控件。
 
+## Codex 项目 Bot
+
+打开自己的业务工作区或采购示例，然后从 **Agent 工作区** 点 **打开 Codex 项目 Bot**。也可以在 **问 Agent** 的助手模式里选择 **Codex 项目 Bot**。Studio 自动识别本机的 Codex CLI，显示版本和登录状态。首次使用时通过官方 `codex login` 登录。 [Codex CLI](https://github.com/openai/codex)
+
+可以问「哪些采购单受暂停供货的影响」或「检查这条预约能否确认」。Bot 通过当前工作区的 stdio 工具探索对象和关系、查询已授权的审计、预检发布的 Action。需要处理业务时，回复会给出可点击的 **在 Studio 审阅动作**。正式提交继续使用对象、参数和业务规则的确认表单。
+
+```sh
+dyontop agent codex-status
+dyontop agent bot --project . --goal '找出不能审批的采购单，并说明原因'
+```
+
+命令行 Bot 使用已关联项目或 `--workspace` 选定的 ZIP。数据库需要密码时，继续使用 `DYONTOP_JDBC_PASSWORD`。Action 服务使用业务工作区中保存的地址或 `--endpoint`，授权来自 `DYONTOP_ACTION_TOKEN`。
+
+Studio 让 Codex 自然发现临时会话目录中的 `.agents/skills/dyontop-bot/SKILL.md`，由单次 `-c` 参数登记本地 stdio 工具。全局 `config.toml`、个人 Skill 和其他项目保留原有设置。桌面会话沿用当前数据库连接与 Action 授权，本地工具进程读取会话上下文，Codex 收到任务和工具结果。请求完成后清理会话目录。此接入移植了 Orca 的只读能力设置和启动时项目隔离写法，并沿用它的「需要你确认」交接方式。 [Orca 只读配置](https://github.com/stablyai/orca/blob/a7598f09b34db8dd3cad55acf69f08fe23e69cb0/src/main/codex/structured/prompts/codex-read-only-thread-config.ts) · [Orca 项目配置隔离](https://github.com/stablyai/orca/blob/a7598f09b34db8dd3cad55acf69f08fe23e69cb0/src/main/codex/structured/catalog/codex-project-config-isolation.ts) · [Orca Bots](https://github.com/stablyai/orca/blob/a7598f09b34db8dd3cad55acf69f08fe23e69cb0/docs/site/content/docs/bots/index.mdx)
+
 ## 连接自己的 Agent
 
 在 Studio 侧栏打开 **Agent 工作区**，或按 **Ctrl+4**（macOS 用 **⌘4**）。选择你打开 AI CLI 时所在的项目目录，选择 Skill 安装位置，预览文件，再点 **接入项目 Skill**。可以从同一页复制可运行的终端命令、草拟 Action，或从数据库生成 VKG。工作区顶部的外观菜单可以即时切换浅色、深色和跟随系统。
@@ -119,3 +134,5 @@ dyontop workspace receipt --endpoint http://127.0.0.1:8090 --id EXECUTION_ID
 ## 验收覆盖
 
 原生界面验收覆盖主题切换、项目目录选择、资料导入、版本对比与回溯、技能预览与解除。Linux 原生界面、CLI 与 MCP 用独立的 PostgreSQL 预约库验证实际关系、VKG 与 Action 草稿、预检、幂等重试、执行回执和数据库审计。 [桌面验收源码](../../build/distribution/src/test/dyontop_desktop/DesktopSmokeAgent.java) · [实库验收源码](../../build/distribution/src/test/dyontop_desktop_booking.py)
+
+`dyontop_desktop_booking.py --codex-bot` 使用 CLI 协议夹具启动真实的原生 stdio 工具，检查 PostgreSQL 读取、Action 预检、拒绝跨工作区参数以及人工审阅交接。测试同时检查全局配置和业务记录。 [Codex 夹具](../../build/distribution/src/test/dyontop_desktop/codex_cli.py)

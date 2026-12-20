@@ -63,7 +63,11 @@ final class StudioRuntime implements AutoCloseable {
     }
 
     StudioActions actionClient(String endpoint, String token) {
-        return new StudioActions(endpoint, token.isBlank() && hasTokenFor(endpoint) ? configuredToken : token);
+        return new StudioActions(endpoint, actionTokenFor(endpoint, token));
+    }
+
+    String actionTokenFor(String endpoint, String token) {
+        return token.isBlank() && !endpoint.isBlank() && hasTokenFor(endpoint) ? configuredToken : token;
     }
 
     ObjectNode workspace() {

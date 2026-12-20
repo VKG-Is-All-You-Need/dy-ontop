@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -32,9 +33,13 @@ final class StudioAiCli {
             "PATH", "HOME", "USER", "LOGNAME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "WINDIR",
             "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
             "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
-            "CODEX_HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY",
-            "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "GEMINI_CLI_HOME", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+            "CODEX_HOME", "OPENAI_API_KEY", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY",
+            "ANTHROPIC_AUTH_TOKEN", "GEMINI_CLI_HOME", "GEMINI_API_KEY", "GOOGLE_API_KEY",
             "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION", "GOOGLE_APPLICATION_CREDENTIALS");
+    private static final Set<String> CODEX_ENVIRONMENT = Set.of(
+            "PATH", "HOME", "USER", "LOGNAME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "WINDIR",
+            "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+            "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "CODEX_HOME", "OPENAI_API_KEY", "SSL_CERT_FILE", "SSL_CERT_DIR");
 
     enum Provider {
         CODEX("Codex", "codex", "@openai/codex"),
@@ -55,10 +60,7 @@ final class StudioAiCli {
         List<String> arguments() {
             switch (this) {
                 case CODEX:
-                    return List.of("-a", "never", "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "hooks",
-                            "-c", "web_search=\"disabled\"",
-                            "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config", "--ephemeral",
-                            "--color", "never", "--json", "-");
+                    return StudioCodexCli.execArguments();
                 case CLAUDE:
                     return List.of("--print", "--output-format", "json", "--tools", "", "--strict-mcp-config",
                             "--mcp-config", "{\"mcpServers\":{}}", "--setting-sources", "", "--no-session-persistence");
@@ -74,13 +76,17 @@ final class StudioAiCli {
 
     static final class Failure extends IOException {
         final String reason;
-        Failure(String reason) { super(reason); this.reason = reason; }
+        Failure(String reason) {
+            super("provider".equals(reason) ? "The local AI CLI did not complete the request. Check its sign-in and version."
+                    : reason);
+            this.reason = reason;
+        }
     }
 
     private StudioAiCli() {}
 
     static List<String> find(Provider provider, String override) {
-        var folders = searchPath();
+        var folders = searchPath(provider);
         if (!override.isBlank()) {
             try {
                 var path = Path.of(override);
@@ -107,7 +113,7 @@ final class StudioAiCli {
         return List.of();
     }
 
-    private static List<Path> searchPath() {
+    private static List<Path> searchPath(Provider provider) {
         var folders = new ArrayList<Path>();
         for (String part : System.getenv().getOrDefault("PATH", "").split(Pattern.quote(java.io.File.pathSeparator))) {
             try {
@@ -120,11 +126,47 @@ final class StudioAiCli {
         var home = Path.of(System.getProperty("user.home"));
         if (!WINDOWS) folders.addAll(List.of(home.resolve(".local/bin"), home.resolve(".claude/local"),
                 Path.of("/opt/homebrew/bin"), Path.of("/usr/local/bin")));
+        if (provider == Provider.CODEX) {
+            if (WINDOWS) {
+                addDirectory(folders, System.getenv("APPDATA"), "npm");
+                addDirectory(folders, System.getenv("LOCALAPPDATA"), "Microsoft/WinGet/Links");
+                addDirectory(folders, System.getenv("LOCALAPPDATA"), "Volta/bin");
+                addDirectory(folders, System.getenv("ProgramFiles"), "nodejs");
+            } else {
+                folders.addAll(List.of(home.resolve(".volta/bin"), home.resolve(".cargo/bin"), home.resolve(".nvm/current/bin")));
+                var nvm = home.resolve(".nvm/versions/node");
+                if (Files.isDirectory(nvm)) {
+                    try (var versions = Files.list(nvm)) {
+                        versions.filter(Files::isDirectory).filter(path -> path.getFileName().toString().matches("v\\d{1,7}\\.\\d{1,7}\\.\\d{1,7}"))
+                                .sorted(Comparator.comparing(StudioAiCli::nodeVersion).reversed())
+                                .map(path -> path.resolve("bin")).forEach(folders::add);
+                    } catch (IOException ignored) {
+                        // A version manager may be updating its installations.
+                    }
+                }
+            }
+        }
         return folders;
     }
 
+    private static String nodeVersion(Path path) {
+        var version = path.getFileName().toString().substring(1).split("\\.");
+        return String.format(Locale.ROOT, "%08d%08d%08d", Integer.parseInt(version[0]),
+                Integer.parseInt(version[1]), Integer.parseInt(version[2]));
+    }
+
+    private static void addDirectory(List<Path> folders, String base, String name) {
+        if (base == null || base.isBlank()) return;
+        try {
+            var path = Path.of(base);
+            if (path.isAbsolute()) folders.add(path.resolve(name));
+        } catch (InvalidPathException ignored) {
+            // Ignore malformed installation directories.
+        }
+    }
+
     static boolean installedOnPath(String command) {
-        return searchPath().stream().anyMatch(folder -> executable(folder.resolve(command + (WINDOWS ? ".exe" : "")))
+        return searchPath(Provider.CUSTOM).stream().anyMatch(folder -> executable(folder.resolve(command + (WINDOWS ? ".exe" : "")))
                 || WINDOWS && Files.isRegularFile(folder.resolve(command + ".cmd")));
     }
 
@@ -153,34 +195,71 @@ final class StudioAiCli {
     }
 
     static ObjectNode generate(Provider provider, List<String> executable, String prompt) throws Exception {
+        var directory = Files.createTempDirectory("dyontop-ai-");
+        try {
+            return generate(provider, executable, prompt, directory, List.of(), MAX_RESPONSE);
+        } finally {
+            clean(directory);
+        }
+    }
+
+    static ObjectNode generate(Provider provider, List<String> executable, String prompt, Path directory,
+                               List<String> options, int limit) throws Exception {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         var command = new ArrayList<>(executable);
         command.addAll(provider.arguments());
-        var directory = Files.createTempDirectory("dyontop-ai-");
+        command.addAll(options);
+        if (provider == Provider.CODEX) command.add("-");
+        var input = Files.writeString(directory.resolve("request.txt"), prompt, StandardCharsets.UTF_8);
+        var builder = process(provider, command, directory).redirectInput(input.toFile());
+        var result = execute(builder.redirectError(ProcessBuilder.Redirect.DISCARD), TIMEOUT_SECONDS, limit);
+        if (result.exit != 0) throw new Failure("provider");
+        return decode(provider, result.output);
+    }
+
+    static ProcessBuilder process(Provider provider, List<String> command, Path directory) {
+        var builder = new ProcessBuilder(command).directory(directory.toFile());
+        var inherited = provider == Provider.CODEX ? CODEX_ENVIRONMENT : ENVIRONMENT;
+        Map<String, String> environment = builder.environment();
+        environment.keySet().removeIf(key -> !inherited.contains(key.toUpperCase(Locale.ROOT)));
+        var path = new ArrayList<Path>();
+        path.add(Path.of(command.get(0)).getParent());
+        path.addAll(searchPath(provider));
+        environment.put("PATH", path.stream().map(Path::toString).distinct()
+                .collect(Collectors.joining(java.io.File.pathSeparator)));
+        return builder;
+    }
+
+    static final class ProcessOutput {
+        final int exit;
+        final String output;
+
+        ProcessOutput(int exit, String output) {
+            this.exit = exit;
+            this.output = output;
+        }
+    }
+
+    static ProcessOutput execute(ProcessBuilder builder, int timeoutSeconds, int limit) throws Exception {
         Process process = null;
         try {
-            var input = Files.writeString(directory.resolve("request.txt"), prompt, StandardCharsets.UTF_8);
-            var builder = new ProcessBuilder(command).directory(directory.toFile())
-                    .redirectInput(input.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
-            builder.environment().keySet().removeIf(key -> !ENVIRONMENT.contains(key.toUpperCase(Locale.ROOT)));
-            builder.environment().put("PATH", searchPath().stream().map(Path::toString).distinct()
-                    .collect(Collectors.joining(java.io.File.pathSeparator)));
             try {
                 process = builder.start();
             } catch (IOException e) {
                 throw new Failure("launch");
             }
             var child = process;
+            child.getOutputStream().close();
             var output = new FutureTask<>(() -> {
-                try (var stream = child.getInputStream()) { return stream.readNBytes(MAX_RESPONSE + 1); }
+                try (var stream = child.getInputStream()) { return stream.readNBytes(limit + 1); }
             });
             var reader = new Thread(output, "studio-ai-output");
             reader.setDaemon(true);
             reader.start();
 
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
             while (!child.waitFor(150, TimeUnit.MILLISECONDS)) {
-                if (output.isDone() && output.get().length > MAX_RESPONSE) throw new Failure("output");
+                if (output.isDone() && output.get().length > limit) throw new Failure("output");
                 if (System.nanoTime() >= deadline) throw new Failure("timeout");
             }
             byte[] bytes;
@@ -189,9 +268,8 @@ final class StudioAiCli {
             } catch (TimeoutException e) {
                 throw new Failure("output");
             }
-            if (bytes.length > MAX_RESPONSE) throw new Failure("output");
-            if (child.exitValue() != 0) throw new Failure("provider");
-            return decode(provider, new String(bytes, StandardCharsets.UTF_8));
+            if (bytes.length > limit) throw new Failure("output");
+            return new ProcessOutput(child.exitValue(), new String(bytes, StandardCharsets.UTF_8));
         } finally {
             if (process != null && process.isAlive()) {
                 var descendants = process.descendants().collect(Collectors.toList());
@@ -200,11 +278,14 @@ final class StudioAiCli {
                 try { process.waitFor(1, TimeUnit.SECONDS); }
                 catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             }
-            try (var paths = Files.walk(directory)) {
-                for (var path : paths.sorted(Comparator.reverseOrder()).collect(Collectors.toList())) Files.deleteIfExists(path);
-            } catch (IOException ignored) {
-                // A provider can keep its temporary directory open until its subprocess exits.
-            }
+        }
+    }
+
+    static void clean(Path directory) {
+        try (var paths = Files.walk(directory)) {
+            for (var path : paths.sorted(Comparator.reverseOrder()).collect(Collectors.toList())) Files.deleteIfExists(path);
+        } catch (IOException ignored) {
+            // A provider can keep its temporary directory open until its subprocess exits.
         }
     }
 

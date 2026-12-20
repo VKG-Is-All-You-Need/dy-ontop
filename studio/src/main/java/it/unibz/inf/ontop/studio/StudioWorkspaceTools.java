@@ -130,8 +130,13 @@ final class StudioWorkspaceTools implements AutoCloseable {
 
     StudioWorkspaceTools(ObjectNode workspace, String endpoint, String actionToken, Path bundle, Path importDirectory,
                          String databasePassword) {
+        this(workspace, endpoint, actionToken, bundle, importDirectory, databasePassword, StudioMain.dataDirectory());
+    }
+
+    StudioWorkspaceTools(ObjectNode workspace, String endpoint, String actionToken, Path bundle, Path importDirectory,
+                         String databasePassword, Path applicationData) {
         this(workspace, endpoint, actionToken, new StudioRuntime(8090, workspace == null ? emptyWorkspace() : workspace,
-                "", bundle, StudioMain.dataDirectory()), true, importDirectory, databasePassword);
+                "", bundle, applicationData), true, importDirectory, databasePassword);
     }
 
     StudioWorkspaceTools(ObjectNode workspace, String endpoint, String actionToken, StudioRuntime runtime, Path importDirectory) {

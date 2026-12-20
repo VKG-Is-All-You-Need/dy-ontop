@@ -43,6 +43,7 @@ final class StudioTaskAssistant extends JPanel {
     private final JPanel messages = new ScrollColumn(BASE);
     private final JScrollPane thread;
     private final JLabel source = label("", 12f, Font.PLAIN, MUTED);
+    private final JLabel codexStatus = label("", 12f, Font.PLAIN, MUTED);
     private final JComboBox<String> mode;
     private final JButton choose;
     private final JButton send;
@@ -76,12 +77,22 @@ final class StudioTaskAssistant extends JPanel {
         stacked(title, paragraph(t("lead"), MUTED), 0);
         var header = panel(new BorderLayout(12, 0), BASE);
         header.add(title, BorderLayout.CENTER);
-        mode = new JComboBox<>(new String[]{t("local"), t("ai")});
+        mode = new JComboBox<>(new String[]{t("local"), t("ai"), t("bot.mode")});
         mode.setName("studio.assistant.mode");
         mode.getAccessibleContext().setAccessibleName(t("mode"));
+        mode.addActionListener(event -> {
+            codexStatus.setVisible(mode.getSelectedIndex() == 2);
+            if (codexStatus.isVisible()) checkCodex();
+        });
         var headerTools = panel(new FlowLayout(FlowLayout.TRAILING, 6, 3), BASE);
         headerTools.add(mode);
-        header.add(headerTools, BorderLayout.EAST);
+        var modePanel = vertical(BASE);
+        stacked(modePanel, headerTools, 0);
+        codexStatus.setName("studio.assistant.codexStatus");
+        codexStatus.setToolTipText(t("bot.scope"));
+        codexStatus.setVisible(false);
+        stacked(modePanel, codexStatus, 0);
+        header.add(modePanel, BorderLayout.EAST);
         main.add(header, BorderLayout.NORTH);
 
         thread = scroll(messages);
@@ -142,6 +153,25 @@ final class StudioTaskAssistant extends JPanel {
     }
 
     boolean canClose() { return action.canClose(); }
+
+    void selectCodexBot() {
+        if (mode.getSelectedIndex() == 2) checkCodex();
+        else mode.setSelectedIndex(2);
+    }
+
+    private String codexExecutable() {
+        return owner.window().preferences().aiPaths.getOrDefault(StudioAiCli.Provider.CODEX, "");
+    }
+
+    private void checkCodex() {
+        var executable = codexExecutable();
+        codexStatus.setText(t("bot.checking"));
+        owner.work(t("bot.checking"), () -> StudioCodexCli.inspect(executable), false, result -> {
+            String state = result.path("state").asText("unknown");
+            codexStatus.setText(t("bot.status." + state, result.path("version").asText()));
+            owner.message(codexStatus.getText(), !state.equals("ready"));
+        });
+    }
 
     private void showStart() {
         if (start != null) messages.remove(start);
@@ -212,6 +242,10 @@ final class StudioTaskAssistant extends JPanel {
             advance(local, request);
             return;
         }
+        if (mode.getSelectedIndex() == 2) {
+            runBot(local, request);
+            return;
+        }
         var preferences = owner.window().preferences();
         var provider = preferences.aiProvider;
         var executable = preferences.aiPaths.getOrDefault(provider, "");
@@ -219,6 +253,55 @@ final class StudioTaskAssistant extends JPanel {
                 .put("intent", StudioAgentGoal.classify(request, provider, executable).name()), false, result -> {
             if (succeeded(result)) advance(StudioAgentGoal.valueOf(result.path("intent").asText()), request);
         });
+    }
+
+    private void runBot(StudioAgentGoal local, String request) {
+        if (List.of(StudioAgentGoal.CREATE_PROJECT, StudioAgentGoal.OPEN_PROJECT, StudioAgentGoal.IMPORT).contains(local)) {
+            advance(local, request);
+            return;
+        }
+        StudioProject selected;
+        try {
+            selected = project();
+            if (selected != null) {
+                selected = owner.agentCredentials(selected);
+                if (selected == null) return;
+                prepared = selected;
+            }
+        } catch (Exception failure) {
+            reply(StudioAgentCli.message(failure), true);
+            return;
+        }
+        var configuration = selected == null ? currentDraft() : selected.workspace();
+        if (configuration == null) {
+            reply(t("bot.needWorkspace"), false);
+            offer("import", this::chooseSource);
+            return;
+        }
+        String endpoint = selected == null ? "" : selected.endpoint();
+        String token = selected == null ? "" : owner.runtime.actionTokenFor(endpoint, selected.token());
+        String executable = codexExecutable();
+        owner.work(t("bot.running"), () -> StudioCodexBot.run(executable, request, configuration, endpoint, token,
+                        owner.runtime.applicationData()), false,
+                result -> showBotResult(request, result));
+    }
+
+    private void showBotResult(String request, ObjectNode result) {
+        if (!result.path("ok").asBoolean()) {
+            String key = "bot.error." + result.path("code").asText("provider");
+            reply(words.containsKey(key) ? t(key) : result.path("message").asText(t("bot.error.provider")), true);
+            return;
+        }
+        boolean needsYou = result.path("state").asText().equals("NEEDS_YOU");
+        reply((needsYou ? t("bot.needsYou") + "\n\n" : "") + result.path("summary").asText(), false);
+        switch (result.path("next").asText()) {
+            case "REVIEW": offer("review", () -> review(request)); break;
+            case "GRAPH": offer("graph", () -> graph(request)); break;
+            case "IMPORT": offer("import", this::chooseSource); break;
+            case "BUILD": offer("build", () -> build(request)); break;
+            case "DRAFT": offer("draft", () -> advance(StudioAgentGoal.DRAFT, request)); break;
+            default: break;
+        }
     }
 
     private void advance(StudioAgentGoal intent, String request) {

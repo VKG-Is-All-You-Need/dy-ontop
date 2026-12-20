@@ -60,6 +60,7 @@ public final class DesktopSmokeAgent {
             switch (System.getProperty("desktop.smoke.scenario", "sample")) {
                 case "booking": verifyBooking(); break;
                 case "assistant": verifyAssistant(); break;
+                case "codex-bot": verifyCodexBot(); break;
                 case "workspaces": verifyWorkspaces(); break;
                 case "workspaces-restart": verifyRestoredWorkspaces(); break;
                 case "ontology": verifyOntology(); break;
@@ -796,6 +797,28 @@ public final class DesktopSmokeAgent {
         click("studio.history.find");
         await("the native execution ID lookup resolves the same authorized receipt", () -> text("studio.history.detail").contains(receipt)
                 && text("studio.status").equals("History is up to date."));
+    }
+
+    private static void verifyCodexBot() throws Exception {
+        await("existing PostgreSQL work queue", () -> row("studio.business.queue", "Panel rehearsal") >= 0);
+        click("studio.nav.agent");
+        click("studio.agent.codexBot");
+        await("Codex installation and sign-in are recognized automatically", () -> text("studio.assistant.codexStatus")
+                .equals("Codex CLI 0.170.0 is ready"));
+        onEdt(() -> {
+            ((JTextComponent) find("studio.assistant.goal")).setText("Can Panel rehearsal be confirmed for 45 minutes?");
+            return null;
+        });
+        click("studio.assistant.send");
+        await("Bot returns a decision after actual PostgreSQL tools", () -> text("studio.assistant.reply")
+                .contains("Panel rehearsal passed its current booking rules."));
+        if (!onEdt(() -> text("studio.assistant.reply").startsWith("Needs your decision"))) {
+            throw new AssertionError("The preflight was not presented as a decision for the user");
+        }
+        click("studio.assistant.next.review");
+        await("the Bot hands off to the existing Action form", () -> containsText(find("studio.business.action.form"), "Panel rehearsal"));
+        click("studio.business.action.cancel");
+        await("the operator can decline the review", () -> find("studio.business.action.form") == null);
     }
 
     private static void verifyAssistant() throws Exception {

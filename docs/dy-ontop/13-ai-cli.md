@@ -1,6 +1,6 @@
 # 用 AI CLI 辅助建模
 
-在桌面 Studio 的 **工具** 菜单里，可以用自然语言创建虚拟知识图谱或草拟 Action。Studio 会自动发现 PATH 上的 Codex、Claude Code 和 Gemini CLI。也可以为每种 CLI 浏览选择本机的可执行文件。Studio 记住所选提供者和路径，认证沿用用户在对应 CLI 中配置的会话或凭据。
+在桌面 Studio 的 **工具** 菜单里，可以用自然语言创建虚拟知识图谱或草拟 Action。Studio 会从 PATH 和常见的本机安装位置发现 Codex、Claude Code 和 Gemini CLI，也可以为每种 CLI 浏览选择可执行文件。Studio 记住所选提供者和路径，认证沿用对应 CLI 的账号登录。
 
 ## 从数据库创建 VKG
 
@@ -31,7 +31,9 @@ Studio 根据已校验的表与本体字段生成 SELECT 绑定、ASK、参数�
 
 VKG 响应使用 `schemaVersion: 1`、`name` 和 `labels`。每项标签包含已有实体的 `iri`、`name` 和可选 `description`。Action 响应提供业务名、API 名、角色、起止状态及租户键、对象键、版本、状态的列与本体属性对照。适配器以程序退出码表示进程结果。额外的输出应走 stderr。 [应用中的参数和响应契约](../../studio/src/main/java/it/unibz/inf/ontop/studio/StudioAiDraft.java)
 
-每次生成在临时目录中调用 CLI，页面可取消，也能在生成失败后改写需求并重试。传给提供者的是输入需求、选中的本体词汇，以及 Action 所需的表结构。数据库读取、权限与写入由 Studio 和已部署的服务处理。提供者的认证、网络和会话设置沿用对应 CLI 的规则。 [Codex CLI](https://github.com/openai/codex/tree/main/docs) · [Claude Code CLI](https://code.claude.com/docs/en/cli-reference) · [Gemini CLI 非交互模式](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/headless.md)
+每次生成在临时目录中调用 CLI，页面可取消，也能在生成失败后改写需求并重试。传给提供者的是输入需求、选中的本体词汇，以及 Action 所需的表结构。数据库读取、权限与写入由 Studio 和已部署的服务处理。 [Codex CLI](https://github.com/openai/codex/tree/main/docs) · [Claude Code CLI](https://code.claude.com/docs/en/cli-reference) · [Gemini CLI 非交互模式](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/headless.md)
+
+Codex 由本机 `codex exec` 使用内置 OpenAI 提供者直接发起模型请求。Studio 调用时过滤 `OPENAI_BASE_URL` 和代理环境变量，通过 `--ignore-user-config` 隔离模型和工具配置，认证仍由 CLI 使用已有的 `codex login`。`dyontop agent codex-status` 检查版本、隔离会话选项和登录状态，只输出状态与版本。 [项目 Bot 与会话 Skill](14-agent-workspace.md#codex-项目-bot)
 
 ## 与 Orca 接口的对应
 

@@ -134,6 +134,11 @@ final class StudioWorkspaceSession {
     }
 
     void navigate(String view) { window.navigate(this, view); }
+    void openCodexBot() {
+        navigate("assistant");
+        assistant.selectCodexBot();
+    }
+
     void aiGraph() {
         navigate("setup");
         SwingUtilities.invokeLater(() -> {

@@ -26,7 +26,7 @@ VOCABULARY = "https://example.org/bookings/"
 
 
 @contextmanager
-def booking_data(launcher, folder, equipment=False, assistant=False, auditor_token=None, history_access=False):
+def booking_data(launcher, folder, equipment=False, assistant=False, auditor_token=None, history_access=False, staged=False):
     folder.mkdir(parents=True, exist_ok=True)
     fixture = FIXTURE
     vocabulary = VOCABULARY
@@ -124,7 +124,8 @@ identities.file=booking-identities.properties
             if assistant:
                 verify_assistant_export(folder, java, bundle / "action/server.jar", properties, token, jdbc, database_environment)
             else:
-                subprocess.run(jdbc, env=database_environment, check=True, timeout=30)
+                verification = {**database_environment, "STUDIO_BOOKING_MODE": "staged"} if staged else database_environment
+                subprocess.run(jdbc, env=verification, check=True, timeout=30)
 
 
 def saved_catalogue(folder, secrets_to_check):
@@ -191,6 +192,36 @@ def assistant_workspace(launcher, folder):
         _, profiles = saved_catalogue(folder, [token, password])
         assert profiles["AI scheduling graph"][0]["readOnly"] is True
         assert profiles["Rehearsal scheduling"][0]["action"] == "confirmBooking"
+
+
+@contextmanager
+def codex_bot_workspace(launcher, folder):
+    installation = folder / "Codex installation"
+    installation.mkdir()
+    executable = installation / "codex"
+    shutil.copyfile(SOURCES / "codex_cli.py", executable)
+    executable.chmod(0o700)
+    auth = folder / "existing Codex home"
+    auth.mkdir()
+    config = 'model_provider = "other-provider"\n[model_providers.other-provider]\nbase_url = "https://example.invalid/v1"\n'
+    (auth / "config.toml").write_text(config)
+    with booking_data(launcher, folder, history_access=True, staged=True) as (archive, port, token, password):
+        environment = {"PATH": str(installation) + os.pathsep + os.environ["PATH"], "CODEX_HOME": str(auth),
+                       "OPENAI_BASE_URL": "https://example.invalid/v1", "HTTPS_PROXY": "http://127.0.0.1:1",
+                       "DYONTOP_STUDIO_ACTION_TOKEN": token, "DYONTOP_ACTION_TOKEN": token, "DYONTOP_JDBC_PASSWORD": password}
+        yield (["--workspace", archive, "--action-port", port], environment, "codex-bot")
+        cli = launcher.with_name("dyontop")
+        env = {**os.environ, **environment, "JAVA_TOOL_OPTIONS": os.environ.get("JAVA_TOOL_OPTIONS", "")
+               + f' "-Djava.io.tmpdir={folder}" "-Ddyontop.data={folder / "application-data"}"'}
+        detection = subprocess.run([cli, "agent", "codex-status"], cwd=folder, env=env,
+                                   capture_output=True, text=True, check=True, timeout=20)
+        assert json.loads(detection.stdout)["state"] == "ready"
+        result = subprocess.run([cli, "agent", "bot", "--workspace", archive, "--goal", "Can Panel rehearsal be confirmed?"],
+                                cwd=folder, env=env, capture_output=True, text=True, check=True, timeout=55)
+        assert json.loads(result.stdout)["next"] == "REVIEW"
+        assert (auth / "config.toml").read_text() == config and list(auth.iterdir()) == [auth / "config.toml"]
+        assert not (folder / ".agents").exists() and not (folder / ".codex").exists()
+        assert not list(folder.glob("dyontop-codex-bot-*"))
 
 
 def project_agent(package):
@@ -440,17 +471,21 @@ if __name__ == "__main__":
     scenario = parser.add_mutually_exclusive_group()
     scenario.add_argument("--multi", action="store_true")
     scenario.add_argument("--assistant", action="store_true")
+    scenario.add_argument("--codex-bot", action="store_true")
     scenario.add_argument("--project-agent", action="store_true")
     args = parser.parse_args()
     if args.project_agent:
         project_agent(args.package.resolve())
         print("The bundled CLI and MCP explored a PostgreSQL ontology and verified project attachment, review, commit and audit.")
     else:
-        fixture = multiple_workspaces if args.multi else assistant_workspace if args.assistant else booking_workspace
+        fixture = (multiple_workspaces if args.multi else assistant_workspace if args.assistant else codex_bot_workspace
+                   if args.codex_bot else booking_workspace)
         run(args.package.resolve(), False, fixture, restart=args.multi)
         if args.multi:
             print("The native launcher restored dragged split tabs and verified separate PostgreSQL Action commits and audits.")
         elif args.assistant:
             print("The native assistant built a live VKG and exported a validated Action. A separate deployment verified the commit and audit.")
+        elif args.codex_bot:
+            print("The native Codex Bot discovered the CLI, read PostgreSQL over scoped stdio, and handed off review without a database write.")
         else:
             print("The native launcher ran the booking Action and verified the committed booking and audit.")

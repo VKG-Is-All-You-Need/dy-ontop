@@ -158,6 +158,9 @@ jobs:
       - name: Generate a native VKG and deploy the reviewed AI Action fixture
         if: runner.os == 'Linux'
         run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_booking.py out/dyontop-studio-linux-x64.tar.gz --assistant
+      - name: Check direct Codex Bot discovery, scoped tools and review handoff
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_booking.py out/dyontop-studio-linux-x64.tar.gz --codex-bot
       - name: Review project skill files and switch appearance from the desktop toolbar
         if: runner.os == 'Linux'
         run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-linux-x64.tar.gz --agent

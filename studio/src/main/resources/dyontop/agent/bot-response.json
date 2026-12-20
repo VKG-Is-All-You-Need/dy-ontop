@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "state": { "type": "string", "enum": ["ANSWERED", "NEEDS_YOU"] },
+    "summary": { "type": "string" },
+    "next": { "type": "string", "enum": ["NONE", "REVIEW", "GRAPH", "IMPORT", "BUILD", "DRAFT"] }
+  },
+  "required": ["state", "summary", "next"],
+  "additionalProperties": false
+}

@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
+import static it.unibz.inf.ontop.studio.StudioWorkspaceTools.Tool.*;
 
 /** Local JSON-RPC stdio for one workspace. Tool arguments cannot select a different workspace or endpoint. */
 final class StudioAgentMcp {
@@ -19,9 +20,21 @@ final class StudioAgentMcp {
     private static final int MAX_RESULT = 512 * 1024;
     private static final String PROTOCOL = "2025-06-18";
     private static final Set<String> VERSIONS = Set.of("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25");
+    private static final Set<StudioWorkspaceTools.Tool> BOT_TOOLS = Set.of(INFO, SCHEMA, GRAPH, OBJECTS, OBJECT, NEIGHBORS,
+            TABLES, TABLE, ACTION_TYPES, CATALOG, SUGGEST, PREFLIGHT, HISTORY, RECEIPT, AUTOMATION_RUNS);
     private final StudioWorkspaceTools workspace;
+    private final boolean bot;
 
-    StudioAgentMcp(StudioWorkspaceTools workspace) { this.workspace = workspace; }
+    StudioAgentMcp(StudioWorkspaceTools workspace) { this(workspace, false); }
+
+    StudioAgentMcp(StudioWorkspaceTools workspace, boolean bot) {
+        this.workspace = workspace;
+        this.bot = bot;
+    }
+
+    private boolean available(StudioWorkspaceTools.Tool tool) {
+        return bot ? BOT_TOOLS.contains(tool) : tool.availableInMcp(workspace.hasImportScope());
+    }
 
     void serve(InputStream input, PrintStream output) throws IOException {
         var stream = new BufferedInputStream(input);
@@ -70,7 +83,7 @@ final class StudioAgentMcp {
         var result = JSON.createObjectNode();
         var tools = result.putArray("tools");
         for (var tool : StudioWorkspaceTools.Tool.values()) {
-            if (!tool.availableInMcp(workspace.hasImportScope())) continue;
+            if (!available(tool)) continue;
             var item = tools.addObject().put("name", tool.mcpName()).put("description", tool.description);
             item.set("inputSchema", tool.schema());
             item.putObject("annotations").put("readOnlyHint", tool.readOnlyInMcp()).put("destructiveHint", false);
@@ -82,7 +95,7 @@ final class StudioAgentMcp {
         String name = params.path("name").asText();
         StudioWorkspaceTools.Tool selected = null;
         for (var tool : StudioWorkspaceTools.Tool.values()) {
-            if (tool.availableInMcp(workspace.hasImportScope()) && tool.mcpName().equals(name)) selected = tool;
+            if (available(tool) && tool.mcpName().equals(name)) selected = tool;
         }
         if (selected == null) throw new IllegalArgumentException("Unknown workspace tool.");
         var given = params.path("arguments");
@@ -99,7 +112,9 @@ final class StudioAgentMcp {
         try {
             data = workspace.run(selected, arguments);
         } catch (Exception failure) {
-            data = JSON.createObjectNode().put("ok", false).put("message", StudioAgentCli.message(failure));
+            data = JSON.createObjectNode().put("ok", false).put("message", bot
+                    ? "The workspace tool could not read the requested data. Check the connection or selection in Studio."
+                    : StudioAgentCli.message(failure));
         }
         String serialized = data.toString();
         if (serialized.getBytes(StandardCharsets.UTF_8).length > MAX_RESULT) {

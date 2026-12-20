@@ -42,6 +42,7 @@ final class StudioAgentCenter extends JPanel {
     private final JButton openFolder;
     private final JButton graph;
     private final JButton action;
+    private final JButton codexBot;
     private Path project;
     private boolean attached;
     private boolean installable;
@@ -127,6 +128,9 @@ final class StudioAgentCenter extends JPanel {
         graph.addActionListener(event -> owner.aiGraph());
         action = button("studio.agent.aiAction", t("aiAction"), false);
         action.addActionListener(event -> owner.aiAction());
+        codexBot = button("studio.agent.codexBot", t("codexBot"), false);
+        codexBot.addActionListener(event -> owner.openCodexBot());
+        stacked(access, row(codexBot), 9);
         stacked(access, row(copy), 9);
         stacked(access, row(graph, action), 0);
 
@@ -254,6 +258,7 @@ final class StudioAgentCenter extends JPanel {
         copy.setEnabled(project != null);
         graph.setEnabled(idle);
         action.setEnabled(idle);
+        codexBot.setEnabled(idle);
     }
 
     private void openFolder() {

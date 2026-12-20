@@ -78,7 +78,31 @@ public final class StudioAgentCli {
             output.print(new String(StudioAgentProject.skill(), StandardCharsets.UTF_8));
             return 0;
         }
+        if (command.equals("codex-status")) {
+            var input = options(args, Set.of("codex"));
+            return print(output, StudioCodexCli.inspect(input.path("codex").asText("")));
+        }
+        if (command.equals("bot")) {
+            var input = options(args, Set.of("project", "workspace", "endpoint", "codex", "goal"));
+            try (var workspace = context(input, false)) {
+                var draft = workspace.activeDraft();
+                var endpoint = input.path("endpoint").asText(draft == null ? "" : draft.path("business").path("endpoint").asText());
+                return print(output, StudioCodexBot.run(input.path("codex").asText(""), required(input, "goal"), draft,
+                        endpoint, System.getenv("DYONTOP_ACTION_TOKEN"), StudioMain.dataDirectory()));
+            }
+        }
         if (command.equals("mcp")) {
+            if (args.length > 2 && args[2].equals("--codex-context")) {
+                var input = options(args, Set.of("codex-context"));
+                var context = StudioCodexBot.readContext(Path.of(required(input, "codex-context")));
+                var draft = (ObjectNode) context.get("workspace");
+                try (var workspace = new StudioWorkspaceTools(draft, context.path("endpoint").asText(),
+                        context.path("actionToken").asText(), bundle(), null, null,
+                        Path.of(context.path("applicationData").asText()))) {
+                    new StudioAgentMcp(workspace, true).serve(System.in, output);
+                }
+                return 0;
+            }
             var input = options(args, CONTEXT);
             try (var workspace = context(input, false)) {
                 new StudioAgentMcp(workspace).serve(System.in, output);
@@ -256,6 +280,8 @@ public final class StudioAgentCli {
                     + "\n    install takes --workspace PROJECT_RELATIVE_ZIP"
                     + "\n    skill prints the project skill"
                     + "\n    mcp starts a local stdio tool server [--project DIR | --workspace ZIP] [--import-dir DIR] [--endpoint URL]"
+                    + "\n    codex-status [--codex EXECUTABLE]"
+                    + "\n    bot [--project DIR | --workspace ZIP] [--endpoint URL] [--codex EXECUTABLE] --goal TEXT"
                     + "\n    create --project NEW_DIR [--name LABEL]"
                     + "\n    versions --project DIR [--limit N] [--offset N]"
                     + "\n    version --project DIR [--revision ID]"
