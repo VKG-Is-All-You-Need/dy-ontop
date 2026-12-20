@@ -484,7 +484,7 @@ final class StudioDesktopWindow extends JFrame {
 
     void restartForUpdate(StudioUpdate.Prepared update) {
         if (!canExit() || !saveLayout()) return;
-        try { update.launch(runtime.applicationData()); }
+        try { update.launch(runtime.applicationData(), runtime.actionPort()); }
         catch (IOException e) { message(text.get("update.installFailed"), true); return; }
         exit();
     }

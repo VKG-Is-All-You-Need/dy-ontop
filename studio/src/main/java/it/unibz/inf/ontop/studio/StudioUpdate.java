@@ -291,11 +291,12 @@ final class StudioUpdate {
             this.helper = helper;
         }
 
-        void launch(Path data) throws IOException {
+        void launch(Path data, int actionPort) throws IOException {
             Files.createDirectories(data);
             var child = new ProcessBuilder(java.toString(), "-cp", helper.toString(), StudioUpdateInstall.class.getName(),
                     Long.toString(ProcessHandle.current().pid()), kind, payload.toString(), root.toString(),
-                    launcher.toString(), data.resolve(StudioUpdateInstall.RESULT).toString());
+                    launcher.toString(), data.resolve(StudioUpdateInstall.RESULT).toString(),
+                    Path.of("").toAbsolutePath().toString(), Integer.toString(actionPort));
             child.directory(work.toFile()).redirectErrorStream(true)
                     .redirectOutput(data.resolve("studio-update.log").toFile()).start();
         }

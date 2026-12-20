@@ -14,7 +14,7 @@ public final class StudioUpdateInstall {
     private StudioUpdateInstall() {}
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 6) throw new IllegalArgumentException("Expected a prepared Studio update.");
+        if (args.length != 8) throw new IllegalArgumentException("Expected a prepared Studio update.");
         long parent = Long.parseLong(args[0]);
         var studio = ProcessHandle.of(parent);
         if (studio.isPresent()) studio.get().onExit().get(2, TimeUnit.MINUTES);
@@ -22,6 +22,7 @@ public final class StudioUpdateInstall {
         Path root = Path.of(args[3]);
         Path launcher = Path.of(args[4]);
         Path result = Path.of(args[5]);
+        Path directory = Path.of(args[6]);
         Path previous = null;
         try {
             switch (args[1]) {
@@ -30,7 +31,7 @@ public final class StudioUpdateInstall {
                 default: throw new IOException("Unsupported Studio package type.");
             }
             Files.writeString(result, "updated");
-            launch(launcher);
+            launch(launcher, directory, args[7]);
         } catch (Exception failure) {
             failure.printStackTrace();
             if (previous != null) {
@@ -38,7 +39,7 @@ public final class StudioUpdateInstall {
                 Files.move(previous, root);
             }
             Files.writeString(result, "failed");
-            launch(launcher);
+            launch(launcher, directory, args[7]);
             throw failure;
         } finally {
             if (args[1].equals("portable")) {
@@ -71,8 +72,9 @@ public final class StudioUpdateInstall {
         if (status != 0 && status != 3010) throw new IOException("Windows Installer returned " + status + ".");
     }
 
-    private static void launch(Path launcher) throws IOException {
-        new ProcessBuilder(List.of(launcher.toString())).directory(launcher.getParent().toFile())
+    private static void launch(Path launcher, Path directory, String actionPort) throws IOException {
+        var cwd = Files.isDirectory(directory) ? directory : launcher.getParent();
+        new ProcessBuilder(List.of(launcher.toString(), "--action-port", actionPort)).directory(cwd.toFile())
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
     }
 }
