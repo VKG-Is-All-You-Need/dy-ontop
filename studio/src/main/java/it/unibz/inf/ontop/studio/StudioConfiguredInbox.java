@@ -28,6 +28,7 @@ import java.util.ResourceBundle;
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.stacked;
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.vertical;
 import static it.unibz.inf.ontop.studio.StudioLook.*;
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 
 final class StudioConfiguredInbox extends JPanel {
     private final StudioWorkspaceSession owner;
@@ -36,10 +37,10 @@ final class StudioConfiguredInbox extends JPanel {
     private final ResourceBundle words;
     private final JLabel heading = label("", 27f, Font.BOLD, TEXT);
     private final JLabel subtitle = label("", 14f, Font.PLAIN, MUTED);
-    private final JLabel count = label("", 12f, Font.BOLD, MINT);
+    private final JLabel count = label("", 12f, Font.BOLD, ACCENT);
     private final JLabel selectedTitle = label("", 20f, Font.BOLD, TEXT);
     private final JTextArea selectionStatus = paragraph("", MUTED);
-    private final JTextArea receipt = paragraph("", MINT);
+    private final JTextArea receipt = paragraph("", ACCENT);
     private final JTextArea queueStatus = paragraph("", MUTED);
     private final JPanel fields = new DetailFields();
     private final CardLayout contentLayout = new CardLayout();
@@ -100,7 +101,7 @@ final class StudioConfiguredInbox extends JPanel {
         receipt.setName("studio.business.receipt");
         receipt.setFocusable(true);
 
-        setBackground(BASE);
+        background(this, BASE);
         setBorder(pad(16, 18));
         var header = panel(new BorderLayout(12, 0), BASE);
         var titles = vertical(BASE);
@@ -428,7 +429,7 @@ final class StudioConfiguredInbox extends JPanel {
 
     private static final class DetailFields extends JPanel implements Scrollable {
         private DetailFields() {
-            setBackground(INSET);
+            background(this, INSET);
             setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
         }
 

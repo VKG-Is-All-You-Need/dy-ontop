@@ -25,6 +25,7 @@ import java.util.function.Consumer;
 
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.*;
 import static it.unibz.inf.ontop.studio.StudioLook.*;
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 import static it.unibz.inf.ontop.studio.StudioRuntime.Operation.*;
 
@@ -43,18 +44,18 @@ final class StudioBusiness {
     private final JTable stock = table("studio.inventory.table", "stock.product", "stock.warehouse",
             "stock.units", "stock.threshold", "stock.shortfall");
     private final JComboBox<String> filter = new JComboBox<>(new String[]{t("filter.all"), t("status.PENDING"), t("status.APPROVED"), t("status.CANCELLED")});
-    private final JLabel counts = label("", 15f, Font.BOLD, MINT);
+    private final JLabel counts = label("", 15f, Font.BOLD, ACCENT);
     private final JLabel selection = label("", 18f, Font.BOLD, TEXT);
     private final JTextArea context = paragraph("", TEXT);
     private final JTextArea review = paragraph("", MUTED);
-    private final JTextArea receipt = paragraph("", MINT);
-    private final JTextArea automationReceipt = paragraph("", MINT);
+    private final JTextArea receipt = paragraph("", ACCENT);
+    private final JTextArea automationReceipt = paragraph("", ACCENT);
     private final JTextField note = new JTextField();
     private final JButton refresh = button("studio.orders.refresh", t("refresh"), false);
     private final JButton approve = button("studio.orders.approve", t("approve"), true);
     private final JButton stockRefresh = button("studio.inventory.refresh", t("refresh"), false);
     private final JButton trigger = button("studio.automation.run", t("automation.run"), true);
-    private final JLabel stockSummary = label("", 15f, Font.BOLD, MINT);
+    private final JLabel stockSummary = label("", 15f, Font.BOLD, ACCENT);
     private final List<Order> all = new ArrayList<>();
     private final List<Order> visible = new ArrayList<>();
     private ObjectNode orderWorkspace;

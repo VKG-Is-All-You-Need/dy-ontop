@@ -3,7 +3,9 @@ import java.awt.Container;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Robot;
+import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.datatransfer.DataFlavor;
 import java.awt.event.InputEvent;
 import java.awt.event.WindowEvent;
 import java.io.PrintWriter;
@@ -23,13 +25,16 @@ import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JMenu;
 import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.text.JTextComponent;
 
 public final class DesktopSmokeAgent {
@@ -147,6 +152,7 @@ public final class DesktopSmokeAgent {
         });
         click("studio.config.plan");
         await("workbench SQL plan", () -> text("studio.config.output").toUpperCase(java.util.Locale.ROOT).contains("SELECT"));
+        verifyEditorAppearance();
         if (Boolean.getBoolean("desktop.smoke.drivers")) {
             verifyDrivers();
         }
@@ -173,30 +179,74 @@ public final class DesktopSmokeAgent {
         onEdt(() -> {
             ((JCheckBox) find("studio.preferences.restore")).setSelected(false);
             ((JCheckBox) find("studio.preferences.all")).setSelected(true);
+            ((JComboBox<?>) find("studio.preferences.appearance")).setSelectedItem("Dark");
             return null;
         });
         click("studio.preferences.save");
-        await("saved preferences", () -> text("studio.status").equals("Preferences saved."));
+        await("saved preferences and applied dark theme", () -> darkAppearance()
+                && text("studio.status").equals("Preferences saved."));
         var saved = Files.readString(Path.of(System.getProperty("dyontop.data"), "desktop-preferences.properties"));
-        if (!saved.contains("reopenWorkspace=false") || !saved.contains("showAllObjects=true")) {
+        if (!saved.contains("reopenWorkspace=false") || !saved.contains("showAllObjects=true")
+                || !saved.contains("appearance=DARK")) {
             throw new AssertionError("The selected preferences were not persisted");
         }
     }
 
     private static void openSource() throws Exception {
-        await("source diagnostics command", () -> sourceItem() != null && sourceItem().isEnabled());
-        SwingUtilities.invokeLater(() -> sourceItem().doClick(0));
+        invokeMenu("studio.menu.nav.workbench");
     }
 
-    private static javax.swing.JMenuItem sourceItem() {
-        var menu = (JMenuBar) find("studio.menu");
-        if (menu == null) return null;
-        for (int i = 0; i < menu.getMenuCount(); i++) {
-            for (var child : menu.getMenu(i).getMenuComponents()) {
-                if ("studio.menu.nav.workbench".equals(child.getName())) return (javax.swing.JMenuItem) child;
+    private static void invokeMenu(String name) throws Exception {
+        await(name, () -> menuItem(name) != null && menuItem(name).isEnabled());
+        SwingUtilities.invokeLater(() -> menuItem(name).doClick(0));
+    }
+
+    private static JMenuItem menuItem(String name) {
+        var bar = (JMenuBar) find("studio.menu");
+        if (bar == null) return null;
+        for (int i = 0; i < bar.getMenuCount(); i++) {
+            var match = menuItem(bar.getMenu(i), name);
+            if (match != null) return match;
+        }
+        return null;
+    }
+
+    private static JMenuItem menuItem(JMenu menu, String name) {
+        for (Component child : menu.getMenuComponents()) {
+            if (child instanceof JMenuItem && name.equals(child.getName())) return (JMenuItem) child;
+            if (child instanceof JMenu) {
+                var match = menuItem((JMenu) child, name);
+                if (match != null) return match;
             }
         }
         return null;
+    }
+
+    private static boolean darkAppearance() {
+        return UIManager.getLookAndFeel().getClass().getSimpleName().equals("FlatDarkLaf");
+    }
+
+    private static void verifyEditorAppearance() throws Exception {
+        var editor = onEdt(() -> (JTextComponent) find("studio.config.editor"));
+        var dark = onEdt(editor::getBackground);
+        String original = onEdt(editor::getText);
+        onEdt(() -> {
+            editor.getDocument().insertString(0, "# Unsaved edit\n", null);
+            editor.select(2, 13);
+            return null;
+        });
+        invokeMenu("studio.menu.appearance.light");
+        await("light theme repaints the current editor", () -> !darkAppearance() && editor.getBackground().getRed() > 200);
+        onEdt(() -> {
+            if (editor != find("studio.config.editor") || dark.getRed() >= 90
+                    || !editor.getText().equals("# Unsaved edit\n" + original)
+                    || editor.getSelectionStart() != 2 || editor.getSelectionEnd() != 13) {
+                throw new AssertionError("Switching appearance lost the open editor, its draft or its selection");
+            }
+            editor.getDocument().remove(0, "# Unsaved edit\n".length());
+            editor.setCaretPosition(0);
+            return null;
+        });
     }
 
     private static void verifyOntology() throws Exception {
@@ -218,6 +268,19 @@ public final class DesktopSmokeAgent {
                     && containsText(receipt, "Warehouse safety equipment · Approve purchase order · Ready to review → Blocked")
                     && containsText(receipt, "Receipt · ");
         });
+        var id = onEdt(() -> text("studio.ontology.receipt.id").substring("Receipt · ".length()));
+        java.util.UUID.fromString(id);
+        click("studio.ontology.receipt.copy");
+        await("copy the full execution ID", () -> id.equals(
+                Toolkit.getDefaultToolkit().getSystemClipboard().getData(DataFlavor.stringFlavor)));
+        invokeMenu("studio.menu.appearance.dark");
+        await("updated graph canvas and retained Action receipt", () -> darkAppearance()
+                && find("studio.ontology.graphControl").getBackground().getRed() < 90
+                && containsText(find("studio.ontology.receipt"), "Supplier status · Active → On hold"));
+        invokeMenu("studio.menu.appearance.light");
+        await("light graph and current Action selection", () -> !darkAppearance()
+                && find("studio.ontology.graphControl").getBackground().getRed() > 200
+                && find("studio.ontology.action.resumeSupplier") instanceof AbstractButton);
         if (!routes.equals(onEdt(() -> verifyGraphLayout(8)))) {
             throw new AssertionError("Refreshing supplier status changed the layout of the same eight relationships");
         }
@@ -565,12 +628,31 @@ public final class DesktopSmokeAgent {
         submit(REHEARSALS, "Panel rehearsal", "45");
         await("first approval did not modify the second database", () -> row(table(EQUIPMENT), "Camera kit") >= 0);
         submit(EQUIPMENT, "Camera kit", "30");
+        var horizontal = onEdt(() -> (JSplitPane) find("studio.dock.split.horizontal"));
+        var vertical = onEdt(() -> (JSplitPane) find("studio.dock.split.vertical"));
+        int horizontalLocation = onEdt(horizontal::getDividerLocation);
+        int verticalLocation = onEdt(vertical::getDividerLocation);
+        invokeMenu("studio.menu.appearance.dark");
+        await("dark theme retains the nested split", () -> darkAppearance()
+                && find("studio.dock.split.horizontal") == horizontal && find("studio.dock.split.vertical") == vertical
+                && horizontal.getDividerLocation() == horizontalLocation && vertical.getDividerLocation() == verticalLocation);
+        click("studio.sidebar.toggle");
+        await("sidebar hidden without closing the workspaces", () -> find("studio.sidebar") == null
+                && group(REHEARSALS, QUEUE) != null && group(EQUIPMENT, QUEUE) != null);
     }
 
     private static void verifyRestoredWorkspaces() throws Exception {
         await("restored two workspaces and three groups after native restart", () -> group(REHEARSALS, QUEUE) != null
                 && group(EQUIPMENT, QUEUE) != null && group(REHEARSALS, CONFIGURATION) != null
                 && find("studio.dock.split.horizontal") != null && find("studio.dock.split.vertical") != null);
+        onEdt(() -> {
+            if (!darkAppearance() || find("studio.sidebar") != null) {
+                throw new AssertionError("The saved theme or sidebar visibility was not restored");
+            }
+            return null;
+        });
+        click("studio.sidebar.toggle");
+        await("sidebar can be restored after launch", () -> find("studio.sidebar") != null);
         connectWorkspace(REHEARSALS, true, false);
         await("first workspace reconnected", () -> enabledIn(REHEARSALS, "studio.business.filter"));
         connectWorkspace(EQUIPMENT, true, true);

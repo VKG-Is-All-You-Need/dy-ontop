@@ -1,10 +1,16 @@
 package it.unibz.inf.ontop.studio;
 
+import com.formdev.flatlaf.FlatClientProperties;
+import it.unibz.inf.ontop.studio.StudioPreferences.Appearance;
+
 import javax.swing.AbstractAction;
+import javax.swing.Action;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
+import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JComboBox;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
@@ -15,8 +21,12 @@ import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JRadioButtonMenuItem;
+import javax.swing.JScrollPane;
+import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
+import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingConstants;
 import javax.swing.text.DefaultEditorKit;
 import javax.swing.text.JTextComponent;
@@ -31,14 +41,17 @@ import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.net.URI;
-import java.util.LinkedHashMap;
 import java.util.Collection;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.stacked;
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.vertical;
 import static it.unibz.inf.ontop.studio.StudioLook.*;
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 
 final class StudioChrome {
     private static final int SHORTCUT = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
@@ -46,8 +59,10 @@ final class StudioChrome {
     private final StudioDesktopWindow owner;
     private final Map<String, Command> commands = new LinkedHashMap<>();
     private final Map<String, JButton> navigation = new LinkedHashMap<>();
+    private final Map<Appearance, Command> appearanceCommands = new EnumMap<>(Appearance.class);
     private final DefaultListModel<StudioWorkspaceSession> workspaceRows = new DefaultListModel<>();
     private final JList<StudioWorkspaceSession> projects = new JList<>(workspaceRows);
+    private final JScrollPane projectScroll = scroll(projects);
     private final JLabel context = label("", 13f, Font.BOLD, TEXT);
     private final JLabel workspace = label("", 12f, Font.PLAIN, MUTED);
     private boolean updatingProjects;
@@ -70,6 +85,11 @@ final class StudioChrome {
         command("export", "menu.export", KeyStroke.getKeyStroke(KeyEvent.VK_S, SHORTCUT | InputEvent.SHIFT_DOWN_MASK),
                 owner::exportWorkspace);
         command("refresh", "menu.refresh", shortcut(KeyEvent.VK_R), owner::refreshWorkQueue);
+        command("sidebar", "menu.sidebar", shortcut(KeyEvent.VK_BACK_SLASH), owner::toggleSidebar);
+        for (var appearance : Appearance.values()) {
+            String key = "appearance." + appearance.name().toLowerCase(Locale.ROOT);
+            appearanceCommands.put(appearance, command(key, key, null, () -> owner.setAppearance(appearance)));
+        }
         command("drivers", "menu.drivers", null, owner::showDrivers);
         command("preferences", "menu.preferences", shortcut(KeyEvent.VK_COMMA), this::showPreferences);
         command("guide", "menu.guide", null, this::openGuide);
@@ -80,7 +100,7 @@ final class StudioChrome {
     JMenuBar menuBar() {
         var bar = new JMenuBar();
         bar.setName("studio.menu");
-        bar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, LINE));
+        bar.setBorder(divider(0, 0, 1, 0, LINE));
         var file = menu("file", "new", "open", "export", "closeTab", "preferences");
         file.addSeparator();
         var exit = new JMenuItem(text("menu.exit"));
@@ -98,6 +118,20 @@ final class StudioChrome {
 
         var view = menu("view", "nav.ontology", "nav.business", "nav.setup", "nav.design", "refresh", "splitRight", "splitDown");
         view.addSeparator();
+        var sidebar = new JCheckBoxMenuItem(commands.get("sidebar"));
+        sidebar.setName("studio.menu.sidebar");
+        view.add(sidebar);
+        var appearance = new JMenu(text("preferences.appearance"));
+        appearance.setName("studio.menu.appearance");
+        var appearanceGroup = new ButtonGroup();
+        appearanceCommands.forEach((mode, command) -> {
+            var item = new JRadioButtonMenuItem(command);
+            item.setName("studio.menu.appearance." + mode.name().toLowerCase(Locale.ROOT));
+            appearanceGroup.add(item);
+            appearance.add(item);
+        });
+        view.add(appearance);
+        view.addSeparator();
         var search = new JMenuItem(text("menu.palette"));
         search.setName("studio.menu.palette");
         search.setAccelerator(shortcut(KeyEvent.VK_K));
@@ -114,7 +148,7 @@ final class StudioChrome {
         var sidebar = panel(new BorderLayout(0, 12), SIDEBAR);
         sidebar.setName("studio.sidebar");
         sidebar.setPreferredSize(new Dimension(225, 0));
-        sidebar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, LINE), pad(14, 12)));
+        sidebar.setBorder(BorderFactory.createCompoundBorder(divider(0, 0, 0, 1, LINE), pad(14, 12)));
 
         var head = vertical(SIDEBAR);
         stacked(head, label(text("app.title"), 16f, Font.BOLD, TEXT), 14);
@@ -135,7 +169,7 @@ final class StudioChrome {
         projects.setName("studio.sidebar.workspaces");
         projects.getAccessibleContext().setAccessibleName(text("sidebar.workspaces"));
         projects.setFixedCellHeight(34);
-        projects.setBackground(SIDEBAR);
+        background(projects, SIDEBAR);
         projects.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         projects.setCellRenderer(new DefaultListCellRenderer() {
             @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
@@ -151,14 +185,15 @@ final class StudioChrome {
             var selected = projects.getSelectedValue();
             if (!updatingProjects && !event.getValueIsAdjusting() && selected != null) owner.openWorkspace(selected.id);
         });
-        var projectScroll = scroll(projects);
-        projectScroll.setPreferredSize(new Dimension(190, 136));
-        projectScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 136));
+        background(projectScroll.getViewport(), SIDEBAR);
         stacked(sections, projectScroll, 13);
         addNavigation(sections, "ontology", "business", "design", "setup");
         stacked(sections, label(text("menu.samples"), 12f, Font.BOLD, MUTED), 7);
         addNavigation(sections, "orders", "inventory", "automation");
-        sidebar.add(sections, BorderLayout.CENTER);
+        var navigationScroll = scroll(sections);
+        background(navigationScroll.getViewport(), SIDEBAR);
+        navigationScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        sidebar.add(navigationScroll, BorderLayout.CENTER);
 
         var foot = vertical(SIDEBAR);
         var settings = rowButton("studio.sidebar.preferences", "⚙   " + text("menu.preferences"));
@@ -170,11 +205,25 @@ final class StudioChrome {
 
     JPanel contextBar() {
         var bar = panel(new BorderLayout(16, 0), PANEL);
-        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, LINE), pad(10, 16)));
+        bar.setBorder(BorderFactory.createCompoundBorder(divider(0, 0, 1, 0, LINE), pad(6, 12)));
         context.setName("studio.context");
-        bar.add(context, BorderLayout.WEST);
+        var group = panel(new BorderLayout(12, 0), PANEL);
+        var toggle = new JToggleButton(commands.get("sidebar"));
+        toggle.setText(text("sidebar.toggle"));
+        toggle.setName("studio.sidebar.toggle");
+        toggle.setToolTipText(text("menu.sidebar") + "  " + shortcutLabel(KeyEvent.VK_BACK_SLASH));
+        group.add(toggle, BorderLayout.WEST);
+        group.add(context, BorderLayout.CENTER);
+        bar.add(group, BorderLayout.CENTER);
         bar.add(workspace, BorderLayout.EAST);
         return bar;
+    }
+
+    void syncPreferences() {
+        var preferences = owner.preferences();
+        commands.get("sidebar").putValue(Action.SELECTED_KEY, preferences.sidebarVisible);
+        appearanceCommands.forEach((mode, command) ->
+                command.putValue(Action.SELECTED_KEY, mode == preferences.appearance));
     }
 
     void active(String page, String projectName) {
@@ -182,8 +231,8 @@ final class StudioChrome {
         context.setText(page == null ? "" : text(page.equals("workbench") ? "nav.source" : "nav." + page));
         navigation.forEach((id, button) -> {
             boolean selected = id.equals(page);
-            button.setBackground(selected ? ACTIVE : SIDEBAR);
-            button.setForeground(selected ? TEXT : MUTED);
+            background(button, selected ? ACTIVE : SIDEBAR);
+            foreground(button, selected ? TEXT : MUTED);
             button.setFont(button.getFont().deriveFont(selected ? Font.BOLD : Font.PLAIN));
             button.getAccessibleContext().setAccessibleDescription(selected ? text("sidebar.active") : null);
         });
@@ -202,6 +251,13 @@ final class StudioChrome {
             }
             while (workspaceRows.size() > index) workspaceRows.remove(workspaceRows.size() - 1);
             projects.setSelectedIndex(selected);
+            int height = projects.getFixedCellHeight() * Math.max(1, Math.min(4, index));
+            if (projectScroll.getPreferredSize().height != height) {
+                projectScroll.setPreferredSize(new Dimension(190, height));
+                projectScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, height));
+                projectScroll.revalidate();
+            }
+            if (selected >= 0) projects.ensureIndexIsVisible(selected);
             projects.repaint();
         } finally {
             updatingProjects = false;
@@ -209,7 +265,7 @@ final class StudioChrome {
     }
 
     void updateControls(boolean busy) {
-        commands.values().forEach(command -> command.setEnabled(!busy));
+        commands.forEach((id, command) -> command.setEnabled(!busy || id.equals("sidebar") || id.startsWith("appearance.")));
         navigation.values().forEach(button -> button.setEnabled(!busy));
     }
 
@@ -251,9 +307,9 @@ final class StudioChrome {
         var button = new JButton(title);
         button.setName(name);
         button.setHorizontalAlignment(SwingConstants.LEADING);
-        button.setBackground(SIDEBAR);
-        button.setForeground(TEXT);
-        button.putClientProperty("FlatLaf.style", "arc: 7; borderWidth: 0; hoverBackground: #353535; focusWidth: 1");
+        background(button, SIDEBAR);
+        foreground(button, TEXT);
+        button.putClientProperty(FlatClientProperties.STYLE_CLASS, "studioNavigation");
         button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 33));
         return button;
     }
@@ -271,6 +327,9 @@ final class StudioChrome {
 
     private void showPreferences() {
         var current = owner.preferences();
+        var appearance = new JComboBox<>(appearanceCommands.values().stream().map(command -> command.title).toArray(String[]::new));
+        appearance.setName("studio.preferences.appearance");
+        appearance.setSelectedIndex(current.appearance.ordinal());
         var language = new JComboBox<>(new String[]{text("preferences.system"), "English", "简体中文"});
         language.setName("studio.preferences.language");
         language.setSelectedIndex(current.language.ordinal());
@@ -279,8 +338,11 @@ final class StudioChrome {
         var showAll = new JCheckBox(text("preferences.all"), current.showAllObjects);
         showAll.setName("studio.preferences.all");
         var body = vertical(PANEL);
-        body.setPreferredSize(new Dimension(415, 210));
         stacked(body, label(text("preferences.interface"), 16f, Font.BOLD, TEXT), 9);
+        var appearanceCaption = label(text("preferences.appearance"), 13f, Font.PLAIN, TEXT);
+        appearanceCaption.setLabelFor(appearance);
+        stacked(body, appearanceCaption, 4);
+        stacked(body, appearance, 11);
         var caption = label(text("preferences.language"), 13f, Font.PLAIN, TEXT);
         caption.setLabelFor(language);
         stacked(body, caption, 4);
@@ -291,7 +353,7 @@ final class StudioChrome {
         stacked(body, showAll, 0);
         if (owner.confirm(text("menu.preferences"), body, "studio.preferences.save", text("preferences.save"))) {
             owner.savePreferences(new StudioPreferences(StudioPreferences.Language.values()[language.getSelectedIndex()],
-                    restore.isSelected(), showAll.isSelected()));
+                    Appearance.values()[appearance.getSelectedIndex()], current.sidebarVisible, restore.isSelected(), showAll.isSelected()));
         }
     }
 

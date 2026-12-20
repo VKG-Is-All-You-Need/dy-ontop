@@ -12,13 +12,19 @@ final class StudioPreferences {
     private static final String VERSION = "studio.preferences.version";
 
     enum Language { SYSTEM, EN, ZH }
+    enum Appearance { LIGHT, DARK }
 
     final Language language;
+    final Appearance appearance;
+    final boolean sidebarVisible;
     final boolean reopenWorkspace;
     final boolean showAllObjects;
 
-    StudioPreferences(Language language, boolean reopenWorkspace, boolean showAllObjects) {
+    StudioPreferences(Language language, Appearance appearance, boolean sidebarVisible,
+                      boolean reopenWorkspace, boolean showAllObjects) {
         this.language = language;
+        this.appearance = appearance;
+        this.sidebarVisible = sidebarVisible;
         this.reopenWorkspace = reopenWorkspace;
         this.showAllObjects = showAllObjects;
     }
@@ -31,6 +37,8 @@ final class StudioPreferences {
                 values.load(reader);
                 if ("1".equals(values.getProperty(VERSION))) {
                     return new StudioPreferences(Language.valueOf(values.getProperty("language", "SYSTEM")),
+                            readAppearance(values.getProperty("appearance")),
+                            Boolean.parseBoolean(values.getProperty("sidebarVisible", "true")),
                             Boolean.parseBoolean(values.getProperty("reopenWorkspace", "true")),
                             Boolean.parseBoolean(values.getProperty("showAllObjects", "false")));
                 }
@@ -38,17 +46,31 @@ final class StudioPreferences {
                 System.err.println("Studio could not read the desktop preferences");
             }
         }
-        return new StudioPreferences(Language.SYSTEM, true, false);
+        return new StudioPreferences(Language.SYSTEM, Appearance.LIGHT, true, true, false);
+    }
+
+    private static Appearance readAppearance(String value) {
+        return Appearance.DARK.name().equals(value) ? Appearance.DARK : Appearance.LIGHT;
     }
 
     Locale locale() {
         return language == Language.SYSTEM ? Locale.getDefault() : Locale.forLanguageTag(language.name());
     }
 
+    StudioPreferences withAppearance(Appearance next) {
+        return new StudioPreferences(language, next, sidebarVisible, reopenWorkspace, showAllObjects);
+    }
+
+    StudioPreferences withSidebar(boolean visible) {
+        return new StudioPreferences(language, appearance, visible, reopenWorkspace, showAllObjects);
+    }
+
     void save(Path directory) throws IOException {
         var values = new Properties();
         values.setProperty(VERSION, "1");
         values.setProperty("language", language.name());
+        values.setProperty("appearance", appearance.name());
+        values.setProperty("sidebarVisible", Boolean.toString(sidebarVisible));
         values.setProperty("reopenWorkspace", Boolean.toString(reopenWorkspace));
         values.setProperty("showAllObjects", Boolean.toString(showAllObjects));
         Files.createDirectories(directory);

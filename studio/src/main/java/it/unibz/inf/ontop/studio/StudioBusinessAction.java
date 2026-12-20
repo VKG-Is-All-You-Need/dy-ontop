@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.stacked;
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.vertical;
 import static it.unibz.inf.ontop.studio.StudioLook.*;
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 
 final class StudioBusinessAction {

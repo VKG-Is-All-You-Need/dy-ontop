@@ -26,6 +26,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 import static it.unibz.inf.ontop.studio.StudioLook.*;
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 
 final class StudioCommandPalette {
     // Adapted from Orca's MIT-licensed palette query normalization. The palette only needs folded text, not match offsets.

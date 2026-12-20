@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static it.unibz.inf.ontop.studio.StudioLook.*;
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 
 final class StudioDesktopWindow extends JFrame {
     final StudioRuntime runtime;
@@ -46,6 +47,7 @@ final class StudioDesktopWindow extends JFrame {
     private final Map<UUID, StudioWorkspaceSession> workspaces = new LinkedHashMap<>();
     private final StudioDock dock;
     private final StudioChrome chrome;
+    private final JPanel sidebar;
     private final JLabel status = label("", 12f, Font.PLAIN, MUTED);
     private final JProgressBar progress = new JProgressBar();
     private final Timer saveTimer;
@@ -75,7 +77,9 @@ final class StudioDesktopWindow extends JFrame {
         setSize(Math.min(1460, screen.width), Math.min(890, screen.height));
         setLocationRelativeTo(null);
         var content = panel(new BorderLayout(), BASE);
-        content.add(chrome.sidebar(), BorderLayout.WEST);
+        sidebar = chrome.sidebar();
+        sidebar.setVisible(preferences.sidebarVisible);
+        content.add(sidebar, BorderLayout.WEST);
         var center = panel(new BorderLayout(), BASE);
         center.add(chrome.contextBar(), BorderLayout.NORTH);
         center.add(dock, BorderLayout.CENTER);
@@ -83,6 +87,7 @@ final class StudioDesktopWindow extends JFrame {
         content.add(footer(), BorderLayout.SOUTH);
         setContentPane(content);
         setJMenuBar(chrome.menuBar());
+        chrome.syncPreferences();
         if (Files.isRegularFile(icon)) setIconImage(new ImageIcon(icon.toString()).getImage());
         addWindowListener(new WindowAdapter() {
             @Override public void windowOpened(WindowEvent event) { start(initialFiles); }
@@ -316,17 +321,40 @@ final class StudioDesktopWindow extends JFrame {
 
     StudioPreferences preferences() { return preferences; }
 
+    void setAppearance(StudioPreferences.Appearance appearance) {
+        if (preferences.appearance != appearance) updatePreferences(preferences.withAppearance(appearance));
+    }
+
+    void toggleSidebar() { updatePreferences(preferences.withSidebar(!preferences.sidebarVisible)); }
+
     void savePreferences(StudioPreferences next) {
+        boolean languageChanged = preferences.language != next.language;
+        if (updatePreferences(next)) message(text.get(languageChanged ? "preferences.savedRestart" : "preferences.saved"), false);
+    }
+
+    private boolean updatePreferences(StudioPreferences next) {
+        StudioPreferences previous = preferences;
         try {
             next.save(runtime.applicationData());
-            boolean languageChanged = preferences.language != next.language;
-            boolean filterChanged = preferences.showAllObjects != next.showAllObjects;
-            preferences = next;
-            if (filterChanged) workspaces.values().forEach(workspace -> workspace.showAll(next.showAllObjects));
-            message(text.get(languageChanged ? "preferences.savedRestart" : "preferences.saved"), false);
         } catch (IOException e) {
+            chrome.syncPreferences();
             message(text.get("failure.generic"), true);
+            return false;
         }
+        preferences = next;
+        if (previous.appearance != next.appearance) {
+            StudioLook.install(next.appearance);
+            repaintWithTheme(this);
+            workspaces.values().forEach(StudioWorkspaceSession::repaintDetachedViews);
+        }
+        if (previous.sidebarVisible != next.sidebarVisible) {
+            sidebar.setVisible(next.sidebarVisible);
+            getContentPane().revalidate();
+            getContentPane().repaint();
+        }
+        if (previous.showAllObjects != next.showAllObjects) workspaces.values().forEach(workspace -> workspace.showAll(next.showAllObjects));
+        chrome.syncPreferences();
+        return true;
     }
 
     void statusChanged(StudioWorkspaceSession workspace) {
@@ -339,7 +367,7 @@ final class StudioDesktopWindow extends JFrame {
 
     void message(String message, boolean error) {
         status.setText(message);
-        status.setForeground(error ? RED : MUTED);
+        foreground(status, error ? RED : MUTED);
         status.setToolTipText(message);
     }
 
@@ -382,7 +410,7 @@ final class StudioDesktopWindow extends JFrame {
         return accepted[0];
     }
 
-    static JPanel vertical(java.awt.Color color) {
+    static JPanel vertical(StudioLook.Tone color) {
         var result = panel(null, color);
         result.setLayout(new BoxLayout(result, BoxLayout.Y_AXIS));
         return result;

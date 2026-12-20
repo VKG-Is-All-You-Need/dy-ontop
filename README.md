@@ -13,10 +13,11 @@ Preview 10 brings Eclipse Layout Kernel to the native desktop graph. Explore pur
 | System | Open Studio |
 | --- | --- |
 | Windows x64 | Launch Dy-Ontop Studio from Start after running the installer, or open `Dy-Ontop Studio.exe` from the portable package. [Installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-windows-x64.msi) · [Portable ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-windows-x64.zip) |
+| macOS (Apple silicon) | Extract the ZIP and open `Dy-Ontop Studio.app`. [Apple silicon ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-macos-arm64.zip) |
 | macOS (Intel) | Extract the ZIP and open `Dy-Ontop Studio.app`. [Intel Mac ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-macos-x64.zip) |
 | Linux x64 | Extract the archive and open `Dy-Ontop Studio/bin/Dy-Ontop Studio`. [Linux archive](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-linux-x64.tar.gz) |
 
-The Apple silicon build will appear in the same release after the native smoke test passes. [Preview 10 releases and checksums](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.10)
+[Preview 10 release and checksums](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.10)
 
 ## Why a business ontology
 
@@ -29,6 +30,8 @@ Explore the ontology graph, import relationships from a database, and review gov
 [![Dy-Ontop Studio feature tour showing the live ontology in the desktop app](docs/dy-ontop/assets/dy-ontop-studio-guide-zh.jpg)](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-guide-zh.mp4)
 
 [Download the 1:25 feature tour](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-guide-zh.mp4) · [Download the 30-second procurement example](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-demo.mp4)
+
+In the development build, **View → Appearance** switches between light and dark without closing the current view. Use **Sidebar** in the workspace header to make more room for the graph or a split pane. [Desktop appearance](docs/dy-ontop/11-studio.md#外观和工作区侧栏)
 
 ## Connect and design with forms
 

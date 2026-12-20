@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 
 import static it.unibz.inf.ontop.studio.StudioLook.*;
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 
 final class StudioWorkbench extends JPanel {
@@ -59,7 +60,7 @@ final class StudioWorkbench extends JPanel {
         var tokenFactory = (AbstractTokenMakerFactory) TokenMakerFactory.getDefaultInstance();
         tokenFactory.putMapping("text/dyontop-rdf", StudioWorkbenchRdfLexer.class.getName());
         setName("studio.config");
-        setBackground(BASE);
+        background(this, BASE);
         setBorder(pad(16, 20));
 
         var heading = panel(new BorderLayout(8, 8), BASE);
@@ -129,7 +130,7 @@ final class StudioWorkbench extends JPanel {
         trace.setName("studio.config.trace");
         trace.setEditable(false);
         trace.setFont(CODE);
-        trace.setBackground(INSET);
+        background(trace, INSET);
         diagnostics.addTab(words.getString("results"), scroll(results));
         diagnostics.addTab(words.getString("output"), scroll(output));
         diagnostics.addTab(words.getString("trace"), scroll(trace));
@@ -153,7 +154,7 @@ final class StudioWorkbench extends JPanel {
 
     private static JScrollPane toolbar(JPanel buttons) {
         var strip = scroll(buttons);
-        strip.getViewport().setBackground(buttons.getBackground());
+        background(strip.getViewport(), BASE);
         strip.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER);
         var bar = strip.getHorizontalScrollBar();
         bar.setUnitIncrement(36);

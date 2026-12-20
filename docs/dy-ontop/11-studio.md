@@ -11,10 +11,9 @@ Preview 10 从业务本体图谱进入采购运营示例。桌面工作区可以
 | 平台 | 打开方式 |
 | --- | --- |
 | Windows x64 | 安装后从开始菜单启动 **Dy-Ontop Studio**。便携 ZIP 解压后可直接打开 `Dy-Ontop Studio.exe`。 [安装包](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-windows-x64.msi) · [便携 ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-windows-x64.zip) |
+| Apple 芯片 Mac | 解压并打开 `Dy-Ontop Studio.app`。 [Apple 芯片版 ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-macos-arm64.zip) |
 | Intel Mac | 解压并打开 `Dy-Ontop Studio.app`。 [Intel Mac ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-macos-x64.zip) |
 | Linux x64 | 解压后打开包内 `bin/Dy-Ontop Studio`。 [Linux 下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.10/dyontop-studio-v0.1.0-preview.10-linux-x64.tar.gz) |
-
-Apple 芯片版通过原生桌面验收后补到同一个发布页。 [Preview 10 发布页](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.10)
 
 可使用发布页提供的 SHA-256 文件校验下载。Windows 或 macOS 可能在首次打开时要求系统确认。退出 Studio 后可删除便携版的解压目录。
 
@@ -45,6 +44,18 @@ Apple 芯片版通过原生桌面验收后补到同一个发布页。 [Preview 1
 `Ctrl+K` 或 `⌘K` 打开命令面板，`Ctrl+W` 或 `⌘W` 关闭当前标签。可从 **设置** 切换显示语言和待办筛选。 [新版双工作区演示](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dy-ontop-studio-demo.mp4)
 
 Studio 移植了 Orca 的标签组拆分树、空组收拢、标签跨组移动和区域判定规则，以 Swing 标签页和分屏承载 Dy-Ontop 的业务界面。上游采用 MIT 许可，软件包内保留其许可证。 [Orca 标签组源码](https://github.com/stablyai/orca/tree/7922f6f77b9e7f284f32427bffdbfb2ac43133ff/src/shared/workspace-layout/tab-groups) · [Orca 拖放区域源码](https://github.com/stablyai/orca/blob/7922f6f77b9e7f284f32427bffdbfb2ac43133ff/src/renderer/src/components/tab-group/drag/tab-drop-zone.ts)
+
+### 外观和工作区侧栏
+
+开发版默认使用浅色主题。通过 **视图 → 外观** 可以立即切换浅色或深色，也可以从 **设置 → 外观** 保存。图谱、动作回执、待办表格和语法编辑器使用同一套主题，切换时保留选中的业务对象和正在编辑的草稿。
+
+窗口顶部的 **侧栏** 按钮可以为图谱和分屏腾出空间。快捷键是 **Ctrl+反斜杠**，macOS 使用 **⌘+反斜杠**。Studio 会在下次打开时恢复主题和侧栏状态。外观设置参照了 Orca 的即时切换和独立侧栏层次。 [Orca 外观控件源码](https://github.com/stablyai/orca/blob/7922f6f77b9e7f284f32427bffdbfb2ac43133ff/src/renderer/src/components/settings/appearance/themes/AppearanceThemeControl.tsx)
+
+图谱右侧先显示当前对象，再显示动作结果和关联影响。需要查审计记录时，在回执中点 **复制 ID** 取得完整执行编号。
+
+| 浅色 | 深色 |
+| --- | --- |
+| [![浅色桌面显示本体图谱和供应商动作回执](assets/studio-appearance-light.jpg)](assets/studio-appearance-light.jpg) | [![深色桌面显示同一图谱、选中对象和动作回执](assets/studio-appearance-dark.jpg)](assets/studio-appearance-dark.jpg) |
 
 ## Windows 卸载
 

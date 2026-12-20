@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import javax.swing.JComponent;
 import javax.swing.JPasswordField;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import java.awt.Font;
 import java.io.IOException;
@@ -18,6 +19,7 @@ import java.util.function.Consumer;
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.stacked;
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.vertical;
 import static it.unibz.inf.ontop.studio.StudioLook.*;
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 
 /** One set of editors, JDBC read cache, and Action credentials, addressed by a persistent workspace ID. */
@@ -80,6 +82,13 @@ final class StudioWorkspaceSession {
             case "inventory": return business.inventory();
             case "automation": return business.automation();
             default: throw new IllegalArgumentException("Unknown desktop view");
+        }
+    }
+
+    void repaintDetachedViews() {
+        for (JComponent view : List.of(configured, setup, workbench, ontology, designer,
+                business.inbox(), business.inventory(), business.automation())) {
+            if (!SwingUtilities.isDescendingFrom(view, window)) repaintWithTheme(view);
         }
     }
 

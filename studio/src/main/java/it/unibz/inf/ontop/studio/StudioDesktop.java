@@ -40,7 +40,7 @@ public final class StudioDesktop {
                     bundle, applicationData);
             Runtime.getRuntime().addShutdownHook(new Thread(runtime::close, "studio-shutdown"));
             SwingUtilities.invokeLater(() -> {
-                StudioLook.install();
+                StudioLook.install(preferences.appearance);
                 new StudioDesktopWindow(runtime, text, bundle.resolve("studio-icon.png"), workspaceFiles, preferences).setVisible(true);
             });
         } catch (Exception e) {

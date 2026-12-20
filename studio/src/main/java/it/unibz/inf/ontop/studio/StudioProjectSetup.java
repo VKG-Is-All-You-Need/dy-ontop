@@ -18,6 +18,7 @@ import java.util.Properties;
 import java.util.ResourceBundle;
 
 import static it.unibz.inf.ontop.studio.StudioLook.*;
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 
 final class StudioProjectSetup extends JPanel {
@@ -54,7 +55,7 @@ final class StudioProjectSetup extends JPanel {
         this.client = client;
         setName("studio.setup");
         source.setName("studio.setup.source");
-        setBackground(BASE);
+        background(this, BASE);
         var body = panel(new GridBagLayout(), BASE);
         body.setBorder(pad(12, 18));
         int row = 0;

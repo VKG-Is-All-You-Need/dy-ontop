@@ -16,6 +16,7 @@ import java.util.ResourceBundle;
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.stacked;
 import static it.unibz.inf.ontop.studio.StudioDesktopWindow.vertical;
 import static it.unibz.inf.ontop.studio.StudioLook.*;
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 
 /** The visual path to existing workspace configuration, OWL authoring, and the published Action catalog. */
 final class StudioDesigner extends JPanel {
@@ -45,7 +46,7 @@ final class StudioDesigner extends JPanel {
         this.client = client;
         words = ResourceBundle.getBundle("dyontop.studio.designer", owner.text.locale());
         setName("studio.design");
-        setBackground(BASE);
+        background(this, BASE);
         setBorder(pad(16, 20));
         var head = panel(new BorderLayout(8, 0), BASE);
         var heading = vertical(BASE);
@@ -194,7 +195,7 @@ final class StudioDesigner extends JPanel {
             stacked(description, label(t("emptyModel"), 20f, Font.BOLD, TEXT), 8);
             stacked(description, paragraph(t("emptyModel.help"), MUTED), 0);
         } else {
-            stacked(description, label(t("kind." + entity.path("kind").asText()), 12f, Font.BOLD, MINT), 6);
+            stacked(description, label(t("kind." + entity.path("kind").asText()), 12f, Font.BOLD, ACCENT), 6);
             stacked(description, label(entity.path("name").asText(), 23f, Font.BOLD, TEXT), 12);
             if (entity.has("from")) stacked(description, paragraph(t("from") + "  ·  " + objectName(entity.path("from").asText()), TEXT), 6);
             if (entity.has("to")) stacked(description, paragraph(t("to") + "  ·  " + objectName(entity.path("to").asText()), TEXT), 10);
@@ -270,7 +271,7 @@ final class StudioDesigner extends JPanel {
             String classIri = action.path("targetClassIri").asText();
             stacked(actionInfo, label(actionTitle(action.path("apiName").asText()), 22f, Font.BOLD, TEXT), 8);
             stacked(actionInfo, paragraph(t("target", classIri.isBlank() ? action.path("objectType").asText() : objectName(classIri)), MUTED), 15);
-            stacked(actionInfo, label(t("parameters"), 14f, Font.BOLD, MINT), 7);
+            stacked(actionInfo, label(t("parameters"), 14f, Font.BOLD, ACCENT), 7);
             String target = action.path("targetParameter").asText();
             for (var parameter : action.path("parameters")) {
                 String field = parameter.path("name").asText();
@@ -382,7 +383,7 @@ final class StudioDesigner extends JPanel {
 
     private void status(String value, boolean error) {
         banner.setText(value);
-        banner.setForeground(error ? AMBER : MUTED);
+        foreground(banner, error ? AMBER : MUTED);
         owner.message(value, error);
     }
 

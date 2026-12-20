@@ -1,6 +1,5 @@
 package it.unibz.inf.ontop.studio;
 
-import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -29,6 +28,7 @@ import java.util.UUID;
 
 import static it.unibz.inf.ontop.studio.StudioDockLayout.Zone.*;
 import static it.unibz.inf.ontop.studio.StudioLook.*;
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 
 /** Renders the split tree with native Swing tabs and dividers. */
 final class StudioDock extends JPanel {
@@ -51,9 +51,10 @@ final class StudioDock extends JPanel {
                 var graphics2d = (Graphics2D) graphics.create();
                 try {
                     var bounds = preview.marker;
-                    graphics2d.setColor(new Color(MINT.getRed(), MINT.getGreen(), MINT.getBlue(), 55));
+                    Color accent = ACCENT.color();
+                    graphics2d.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 55));
                     graphics2d.fill(bounds);
-                    graphics2d.setColor(MINT);
+                    graphics2d.setColor(accent);
                     graphics2d.draw(bounds);
                 } finally {
                     graphics2d.dispose();
@@ -106,8 +107,7 @@ final class StudioDock extends JPanel {
                 var pane = entry.getValue();
                 pane.setTitleAt(index, owner.tabTitle(tab));
                 var label = (JLabel) ((JPanel) pane.getTabComponentAt(index)).getComponent(0);
-                label.setText(owner.tabTitle(tab));
-                label.setToolTipText(label.getText());
+                tabText(label, owner.tabTitle(tab));
             }
         }
     }
@@ -179,8 +179,7 @@ final class StudioDock extends JPanel {
         header.setOpaque(false);
         var title = label(owner.tabTitle(tab), 12f, Font.PLAIN, TEXT);
         title.setName("studio.dock.tab." + tab.view);
-        title.setToolTipText(title.getText());
-        title.setMaximumSize(new Dimension(220, 25));
+        tabText(title, title.getText());
         var close = new JButton("×");
         close.setName("studio.dock.close." + tab.view);
         close.getAccessibleContext().setAccessibleName(owner.text.get("dock.closeTab"));
@@ -224,6 +223,14 @@ final class StudioDock extends JPanel {
         return header;
     }
 
+    private static void tabText(JLabel label, String fullTitle) {
+        label.setText(fullTitle);
+        label.setToolTipText(fullTitle);
+        label.setPreferredSize(null);
+        var natural = label.getPreferredSize();
+        label.setPreferredSize(new Dimension(Math.min(natural.width, 220), natural.height));
+    }
+
     private Point dockPoint(MouseEvent event) { return SwingUtilities.convertPoint(event.getComponent(), event.getPoint(), layer); }
 
     private void select(UUID id, StudioDockLayout.Tab tab) {
@@ -236,8 +243,8 @@ final class StudioDock extends JPanel {
     }
 
     private void updateFocus() {
-        panes.forEach((id, pane) -> pane.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0,
-                id.equals(layout.activeGroup()) ? MINT : LINE)));
+        panes.forEach((id, pane) -> pane.setBorder(divider(1, 0, 0, 0,
+                id.equals(layout.activeGroup()) ? ACCENT : LINE)));
     }
 
     private Target target(Point point) {

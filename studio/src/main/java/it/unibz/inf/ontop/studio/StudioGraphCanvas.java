@@ -3,7 +3,11 @@ package it.unibz.inf.ontop.studio;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.mxgraph.model.mxGeometry;
 import com.mxgraph.swing.mxGraphComponent;
+import com.mxgraph.swing.handler.mxCellHandler;
+import com.mxgraph.swing.handler.mxVertexHandler;
+import com.mxgraph.util.mxConstants;
 import com.mxgraph.util.mxPoint;
+import com.mxgraph.view.mxCellState;
 import com.mxgraph.view.mxGraph;
 import org.eclipse.elk.graph.ElkEdge;
 
@@ -26,10 +30,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
+
 /** Native JGraphX viewport. All cells are populated with already-resolved ontology objects and links. */
 final class StudioGraphCanvas extends mxGraphComponent {
-    private static final Color BACKGROUND = new Color(0x101419);
-    private static final List<String> COLORS = List.of("#6DE7C6", "#9BB2FF", "#FFC476", "#D5A9FF", "#FBADB4");
+    private static final List<StudioLook.Tone> TYPE_COLORS = List.of(ACCENT, BLUE, AMBER, VIOLET, RED);
     private static final int CARD_WIDTH = 234;
     private static final int CARD_PADDING = 12;
     private static final int ROW_WIDTH = CARD_WIDTH - 2 * CARD_PADDING;
@@ -41,7 +46,7 @@ final class StudioGraphCanvas extends mxGraphComponent {
     private static final Font LINK = new Font(Font.DIALOG, Font.PLAIN, 13);
     private static final FontRenderContext FONT_CONTEXT = new FontRenderContext(null, true, false);
     private final Map<String, Object> cells = new LinkedHashMap<>();
-    private final Map<String, String> colors = new LinkedHashMap<>();
+    private final Map<String, Integer> colors = new LinkedHashMap<>();
     private final Consumer<JsonNode> selection;
     private Map<String, JsonNode> nodes = Map.of();
     private Set<JsonNode> links = Set.of();
@@ -65,11 +70,8 @@ final class StudioGraphCanvas extends mxGraphComponent {
         selection = select;
         setName("studio.ontology.canvas");
         getGraphControl().setName("studio.ontology.graphControl");
-        getGraphControl().setBackground(BACKGROUND);
-        getViewport().setBackground(BACKGROUND);
         setBorder(null);
         setGridStyle(GRID_STYLE_DOT);
-        setGridColor(new Color(0x34404C));
         setGridVisible(true);
         setAntiAlias(true);
         setTextAntiAlias(true);
@@ -88,6 +90,7 @@ final class StudioGraphCanvas extends mxGraphComponent {
         graph.setKeepEdgesInBackground(true);
         graph.setDefaultLoopStyle(null);
         graph.getSelectionModel().setSingleSelection(true);
+        applyTheme();
         getGraphControl().addMouseWheelListener(event -> {
             if (event.getWheelRotation() < 0) zoomIn(); else zoomOut();
         });
@@ -113,6 +116,39 @@ final class StudioGraphCanvas extends mxGraphComponent {
         });
     }
 
+    void applyTheme() {
+        getGraphControl().setBackground(INSET.color());
+        getViewport().setBackground(INSET.color());
+        setGridColor(LINE.color());
+        var sheet = graph.getStylesheet();
+        sheet.putCellStyle("graphLink", Map.of(mxConstants.STYLE_STROKECOLOR, hex(EDGE)));
+        sheet.putCellStyle("graphLinkLabel", Map.of(mxConstants.STYLE_FILLCOLOR, hex(INSET),
+                mxConstants.STYLE_FONTCOLOR, hex(MUTED)));
+        sheet.putCellStyle("graphCard", Map.of(mxConstants.STYLE_FILLCOLOR, hex(PANEL)));
+        sheet.putCellStyle("graphChangedCard", Map.of(mxConstants.STYLE_FILLCOLOR, hex(RECEIPT)));
+        sheet.putCellStyle("graphTitle", Map.of(mxConstants.STYLE_FONTCOLOR, hex(TEXT)));
+        sheet.putCellStyle("graphPending", Map.of(mxConstants.STYLE_FONTCOLOR, hex(AMBER)));
+        sheet.putCellStyle("graphBlocked", Map.of(mxConstants.STYLE_FONTCOLOR, hex(RED)));
+        sheet.putCellStyle("graphReady", Map.of(mxConstants.STYLE_FONTCOLOR, hex(ACCENT)));
+        for (int i = 0; i < TYPE_COLORS.size(); i++) {
+            String color = hex(TYPE_COLORS.get(i));
+            sheet.putCellStyle("graphType" + i,
+                    Map.of(mxConstants.STYLE_FONTCOLOR, color, mxConstants.STYLE_STROKECOLOR, color));
+        }
+        graph.refresh();
+    }
+
+    private static String hex(StudioLook.Tone tone) {
+        return String.format("#%06X", tone.color().getRGB() & 0xFFFFFF);
+    }
+
+    @Override public mxCellHandler createHandler(mxCellState state) {
+        if (!graph.getModel().isVertex(state.getCell())) return super.createHandler(state);
+        return new mxVertexHandler(this, state) {
+            @Override public Color getSelectionColor() { return BLUE.color(); }
+        };
+    }
+
     @Override public boolean isPanningEvent(MouseEvent event) {
         return SwingUtilities.isMiddleMouseButton(event) || event.isShiftDown() || super.isPanningEvent(event);
     }
@@ -133,7 +169,7 @@ final class StudioGraphCanvas extends mxGraphComponent {
             if (relayout) rebuild(parent, nextNodes.keySet(), nextLinks, schema);
             nextNodes.forEach((iri, node) -> {
                 var cell = cells.get(iri);
-                String accent = color(schema ? iri : node.path("type").asText());
+                String accent = typeStyle(schema ? iri : node.path("type").asText());
                 graph.getModel().setStyle(cell, cardStyle(accent, changed.contains(iri)));
                 if (relayout || !node.equals(nodes.get(iri))) updateCard(cell, node, schema, accent);
             });
@@ -166,8 +202,7 @@ final class StudioGraphCanvas extends mxGraphComponent {
         var section = edge.getSections().get(0);
         var source = edge.getSources().get(0);
         var target = edge.getTargets().get(0);
-        String style = "noLabel=1;noEdgeStyle=1;rounded=1;endArrow=block;endSize=6;endFill=1;"
-                + "strokeColor=#7894ad;strokeWidth=1.4;"
+        String style = "graphLink;noLabel=1;noEdgeStyle=1;rounded=1;endArrow=block;endSize=6;endFill=1;strokeWidth=1.4;"
                 + "exitX=" + (section.getStartX() - source.getX()) / source.getWidth()
                 + ";exitY=" + (section.getStartY() - source.getY()) / source.getHeight()
                 + ";entryX=" + (section.getEndX() - target.getX()) / target.getWidth()
@@ -183,12 +218,12 @@ final class StudioGraphCanvas extends mxGraphComponent {
 
         var label = edge.getLabels().get(0);
         graph.insertVertex(cell, null, label.getText(), label.getX(), label.getY(), label.getWidth(), label.getHeight(),
-                textStyle(LINK, "#C9DAEB") + "align=center;fillColor=#101419;");
+                "graphLinkLabel;" + textStyle(LINK) + "align=center;");
     }
 
     private static String cardStyle(String accent, boolean changed) {
-        return "noLabel=1;rounded=1;arcSize=16;fillColor=" + (changed ? "#203b36" : "#1B252F")
-                + ";gradientColor=#18202a;strokeColor=" + accent + ";strokeWidth=" + (changed ? 2.5 : 1.25);
+        return (changed ? "graphChangedCard;" : "graphCard;") + accent
+                + ";noLabel=1;rounded=1;arcSize=14;strokeWidth=" + (changed ? 2.5 : 1.25);
     }
 
     private void updateCard(Object cell, JsonNode node, boolean schema, String accent) {
@@ -201,26 +236,26 @@ final class StudioGraphCanvas extends mxGraphComponent {
                 CAPTION, accent, 8, 18);
         int titleY = schema ? (62 - lines.size() * 20) / 2 : lines.size() == 1 ? 33 : 27;
         for (String line : lines) {
-            row(cell, line, TITLE, "#EDF4FF", titleY, 20);
+            row(cell, line, TITLE, "graphTitle", titleY, 20);
             titleY += 20;
         }
         if (!schema) {
             String state = node.path("state").asText();
-            String stateColor = state.contains("HOLD") || state.contains("CANCEL") ? "#FFAEAA"
-                    : state.contains("PENDING") ? "#FFD28C" : "#A8EAC9";
-            row(cell, ellipsize(singleLine(state.replace('_', ' ')), CAPTION, TEXT_WIDTH), CAPTION, stateColor,
+            String stateStyle = state.contains("HOLD") || state.contains("CANCEL") ? "graphBlocked"
+                    : state.contains("PENDING") ? "graphPending" : "graphReady";
+            row(cell, ellipsize(singleLine(state.replace('_', ' ')), CAPTION, TEXT_WIDTH), CAPTION, stateStyle,
                     lines.size() == 1 ? 60 : 67, 17);
         }
     }
 
-    private void row(Object cell, String text, Font font, String color, int y, int height) {
+    private void row(Object cell, String text, Font font, String style, int y, int height) {
         if (!text.isEmpty()) graph.insertVertex(cell, null, text, CARD_PADDING, y, ROW_WIDTH, height,
-                textStyle(font, color) + "align=left;fillColor=none;");
+                style + ";" + textStyle(font) + "align=left;fillColor=none;");
     }
 
-    private static String textStyle(Font font, String color) {
+    private static String textStyle(Font font) {
         return "shape=rectangle;strokeColor=none;spacing=0;verticalAlign=middle;fontFamily=" + font.getFamily()
-                + ";fontSize=" + font.getSize() + ";fontStyle=" + font.getStyle() + ";fontColor=" + color + ";";
+                + ";fontSize=" + font.getSize() + ";fontStyle=" + font.getStyle() + ";";
     }
 
     void fit() {
@@ -249,7 +284,9 @@ final class StudioGraphCanvas extends mxGraphComponent {
         }
     }
 
-    String color(String type) { return colors.computeIfAbsent(type, key -> COLORS.get(colors.size() % COLORS.size())); }
+    private String typeStyle(String type) {
+        return "graphType" + colors.computeIfAbsent(type, key -> colors.size() % TYPE_COLORS.size());
+    }
 
     private static List<String> titleLines(String title) {
         if (width(title, TITLE) <= TEXT_WIDTH) return List.of(title);
