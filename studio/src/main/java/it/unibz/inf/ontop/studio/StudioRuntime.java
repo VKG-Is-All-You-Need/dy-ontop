@@ -79,6 +79,10 @@ final class StudioRuntime implements AutoCloseable {
         return workspaceQuery;
     }
 
+    void closeWorkspaceQuery(StudioQuery workspaceQuery) {
+        if (workspaceQueries.remove(workspaceQuery)) close(workspaceQuery, "workspace query repository");
+    }
+
     ObjectNode run(Operation operation, JsonNode input, StudioRun trace) throws Exception {
         return run(operation, input, trace, query);
     }

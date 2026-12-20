@@ -331,7 +331,9 @@ final class StudioDesigner extends JPanel {
         });
     }
 
-    void aiAction() {
+    void aiAction() { aiAction(""); }
+
+    void aiAction(String request) {
         if (owner.busy()) return;
         var base = owner.workspaceDraft();
         var source = StudioWorkspace.read(base);
@@ -398,7 +400,7 @@ final class StudioDesigner extends JPanel {
             if (!owner.confirm(t("aiAction"), body, "studio.design.ai.continue", t("aiContinue"))) return;
             String target = choice(objects);
             var selected = relation.get(choice(tables));
-            StudioAiDialog.show(owner, false, (command, provider, request) -> StudioAiDraft.action(command, provider, request,
+            StudioAiDialog.show(owner, false, request, (command, provider, goal) -> StudioAiDraft.action(command, provider, goal,
                     base, target, StudioTableImport.actionTable(owner.runtime, source.properties("jdbc"), selected), owner.text.locale()),
                     proposal -> {
                         if (!base.equals(owner.workspaceDraft())) { status(t("aiDraftChanged"), true); return; }

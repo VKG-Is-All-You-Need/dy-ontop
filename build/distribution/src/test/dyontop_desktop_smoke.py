@@ -82,8 +82,10 @@ def run(package, test_drivers, workspace=None, restart=False, scenario="sample")
             try:
                 launch(launcher, folder, env, arguments, scenario, report, stream, data)
                 if restart:
-                    port = arguments[arguments.index("--action-port") + 1]
-                    launch(launcher, folder, env, ["--action-port", port], scenario + "-restart", report, stream, data)
+                    saved_connection = []
+                    if "--action-port" in arguments:
+                        saved_connection = ["--action-port", arguments[arguments.index("--action-port") + 1]]
+                    launch(launcher, folder, env, saved_connection, scenario + "-restart", report, stream, data)
             except Exception:
                 print(log.read_text(errors="replace"), file=sys.stderr)
                 raise
@@ -128,10 +130,11 @@ if __name__ == "__main__":
     scenario.add_argument("--agent", action="store_true")
     args = parser.parse_args()
     selected = "ontology" if args.ontology else "project-agent" if args.agent else "sample"
-    run(args.package.resolve(), args.test_drivers, workspace=agent_workspace if args.agent else None, scenario=selected)
+    run(args.package.resolve(), args.test_drivers, workspace=agent_workspace if args.agent else None,
+        restart=args.agent, scenario=selected)
     if args.ontology:
         print("The native launcher verified ontology links, Action impact, and form-based modeling.")
     elif args.agent:
-        print("The native launcher verified the appearance menu and the project skill preview, attachment and cleanup.")
+        print("The native launcher verified Agent import, guided help, local versions, restart and project skills.")
     else:
         print("The native launcher passed the Swing approval, inventory and automation checks.")

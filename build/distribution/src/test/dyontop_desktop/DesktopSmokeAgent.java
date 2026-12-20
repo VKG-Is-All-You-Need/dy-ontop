@@ -64,6 +64,7 @@ public final class DesktopSmokeAgent {
                 case "workspaces-restart": verifyRestoredWorkspaces(); break;
                 case "ontology": verifyOntology(); break;
                 case "project-agent": verifyProjectAgent(); break;
+                case "project-agent-restart": verifyProjectHistoryRestart(); break;
                 default: verify();
             }
             Files.writeString(report, "OK\n");
@@ -86,6 +87,7 @@ public final class DesktopSmokeAgent {
 
     private static void verify() throws Exception {
         await("visible desktop window", () -> find("studio.window") != null);
+        click("studio.nav.ontology");
         verifyChrome();
         click("studio.nav.orders");
         await("order 42 in the sample inbox", () -> {
@@ -255,6 +257,88 @@ public final class DesktopSmokeAgent {
         await("detach preserves the edited skill and workspace", () -> !Files.exists(manifest) && !Files.exists(shared)
                 && Files.isRegularFile(snapshot) && Files.readString(claude).equals("Keep this user edit")
                 && text("studio.agent.status").contains("Edited files"));
+        verifyTaskImport(project);
+    }
+
+    private static void verifyTaskImport(Path project) throws Exception {
+        var sources = Files.createDirectory(project.resolve("Inputs"));
+        var ontology = Files.writeString(sources.resolve("room.ttl"), "<urn:room> a <http://www.w3.org/2002/07/owl#Class> .");
+        Files.writeString(sources.resolve("connection.properties"), "jdbc.url=jdbc:duckdb:\njdbc.driver=org.duckdb.DuckDBDriver\n");
+        click("studio.nav.assistant");
+        await("goal-first workspace starts in built-in mode", () -> find("studio.assistant.goal") instanceof JTextComponent);
+        onEdt(() -> {
+            ((JTextComponent) find("studio.assistant.goal")).setText("Create a project “Agent rehearsal”");
+            return null;
+        });
+        click("studio.assistant.send");
+        await("the Agent asks where to create the new project", () -> workspaceChooser() != null);
+        SwingUtilities.invokeLater(() -> {
+            var picker = workspaceChooser();
+            picker.setSelectedFile(project.toFile());
+            picker.approveSelection();
+        });
+        Path created = project.resolve("Agent rehearsal/.dyontop/project.json");
+        await("the Agent created the project and recorded the first version", () -> Files.isRegularFile(created)
+                && text("studio.assistant.reply").contains("Created Agent rehearsal"));
+        onEdt(() -> {
+            ((JTextComponent) find("studio.assistant.goal")).setText("Import the files for the rehearsal ontology");
+            return null;
+        });
+        click("studio.assistant.send");
+        await("the goal requests the source location", () -> workspaceChooser() != null);
+        SwingUtilities.invokeLater(() -> {
+            var picker = workspaceChooser();
+            picker.setSelectedFile(sources.toFile());
+            picker.approveSelection();
+        });
+        await("the agent recognizes the ontology and JDBC source", () -> text("studio.assistant.reply").contains("room.ttl")
+                && text("studio.assistant.reply").contains("connection.properties"));
+        await("the imported draft is versioned", () -> {
+            try (var snapshots = Files.list(created.getParent().resolve("versions"))) {
+                return snapshots.filter(path -> Files.isRegularFile(path.resolve("workspace.zip"))).count() == 2L;
+            }
+        });
+        click("studio.appearance");
+        click("studio.appearance.dark");
+        await("dark theme before displaying an on-screen hint", DesktopSmokeAgent::darkAppearance);
+        onEdt(() -> { javax.swing.MenuSelectionManager.defaultManager().clearSelectedPath(); return null; });
+        onEdt(() -> {
+            ((JTextComponent) find("studio.assistant.goal")).setText("Show me where to import");
+            return null;
+        });
+        click("studio.assistant.send");
+        await("the Agent points at the source controls", () -> text("studio.coach.title").equals("Choose inputs"));
+        if (!onEdt(() -> find("studio.coach.bubble").getBackground().getRed() < 100)) {
+            throw new AssertionError("The guidance bubble retained its original light palette");
+        }
+        click("studio.coach.next");
+        await("the walkthrough points at a second control", () -> text("studio.coach.title").equals("Open the regular workspace"));
+        click("studio.coach.close");
+        await("the walkthrough closes", () -> find("studio.coach.bubble") == null);
+        click("studio.assistant.open");
+        await("normal setup receives the assistant's JDBC source", () -> text("studio.setup.jdbcUrl").equals("jdbc:duckdb:"));
+        click("studio.nav.history");
+        await("the native history shows imported configuration changes", () -> text("studio.history.detail").contains("Sources imported")
+                && text("studio.history.detail").contains("Database connection  ·  Added"));
+        onEdt(() -> {
+            ((JList<?>) find("studio.history.timeline")).setSelectedIndex(1);
+            return null;
+        });
+        await("the timeline can explain the initial project version", () -> text("studio.history.detail").contains("Project created"));
+        click("studio.history.restore");
+        click("studio.history.confirmRestore");
+        await("restoring creates a new version and preserves the source ID", () -> text("studio.history.detail").contains("Version restored")
+                && text("studio.history.detail").contains("Restored from version"));
+        if (!Files.readString(ontology).contains("urn:room")) throw new AssertionError("Agent import modified its source");
+    }
+
+    private static void verifyProjectHistoryRestart() throws Exception {
+        await("Studio reopened the versioned project and its selected timeline", () -> {
+            String detail = text("studio.history.detail");
+            var history = (JList<?>) find("studio.history.timeline");
+            return detail.contains("Version restored") && detail.contains("Restored from version")
+                    && history != null && history.getModel().getSize() == 3;
+        });
     }
 
     private static void openSource() throws Exception {
@@ -315,6 +399,7 @@ public final class DesktopSmokeAgent {
     }
 
     private static void verifyOntology() throws Exception {
+        click("studio.nav.ontology");
         await("live procurement graph with labeled links", () -> text("studio.ontology.totals").equals("9 objects · 8 links in view"));
         await("initial object review finished", () -> text("studio.status").equals("Live ontology is up to date"));
         click("studio.ontology.model");
@@ -646,6 +731,7 @@ public final class DesktopSmokeAgent {
         click("studio.business.action.confirm");
         await("confirmed booking receipt", () -> text("studio.business.receipt").matches(
                 "Action completed for Panel rehearsal\\. Receipt [0-9a-fA-F-]{36}"));
+        String receipt = onEdt(() -> text("studio.business.receipt")).split("Receipt ", 2)[1];
         await("confirmed booking removed from available work", () -> row(queue, "Panel rehearsal") < 0);
         onEdt(() -> {
             ((JComboBox<?>) find("studio.business.filter")).setSelectedIndex(1);
@@ -665,6 +751,20 @@ public final class DesktopSmokeAgent {
         await("generated graph joins both PostgreSQL tables", () -> graphPoint("Studio A") != null
                 && graphPoint("Panel rehearsal") != null && text("studio.ontology.totals").contains("2 links in view"));
         await("generated graph Action inspection finished", () -> find("studio.ontology.connect").isEnabled());
+        click("studio.nav.history");
+        click("studio.history.audit");
+        await("the authorized native audit shows the real booking transaction", () -> {
+            String record = text("studio.history.detail");
+            return record.contains("studio-smoke") && record.contains("confirmBooking") && record.contains(receipt)
+                    && record.contains("Object version before  ·  0") && record.contains("Object version after  ·  1");
+        });
+        onEdt(() -> {
+            ((JTextField) find("studio.history.executionId")).setText(receipt);
+            return null;
+        });
+        click("studio.history.find");
+        await("the native execution ID lookup resolves the same authorized receipt", () -> text("studio.history.detail").contains(receipt)
+                && text("studio.status").equals("History is up to date."));
     }
 
     private static void verifyAssistant() throws Exception {

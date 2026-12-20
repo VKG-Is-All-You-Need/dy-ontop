@@ -64,7 +64,14 @@ final class StudioAiDialog {
 
     static void show(StudioWorkspaceSession owner, boolean graph, Designer designer,
                      Consumer<StudioAiDraft.Proposal> applyDraft) {
-        new StudioAiDialog(owner, graph, designer, applyDraft).modal.setVisible(true);
+        show(owner, graph, "", designer, applyDraft);
+    }
+
+    static void show(StudioWorkspaceSession owner, boolean graph, String initialRequest, Designer designer,
+                     Consumer<StudioAiDraft.Proposal> applyDraft) {
+        var dialog = new StudioAiDialog(owner, graph, designer, applyDraft);
+        dialog.request.setText(initialRequest);
+        dialog.modal.setVisible(true);
     }
 
     private StudioAiDialog(StudioWorkspaceSession owner, boolean graph, Designer designer,

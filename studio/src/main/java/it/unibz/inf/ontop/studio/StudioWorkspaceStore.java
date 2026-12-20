@@ -77,22 +77,25 @@ final class StudioWorkspaceStore {
         return archive == null ? null : StudioWorkspace.readArchive(archive);
     }
 
-    void saveProject(UUID id, byte[] bytes, StudioDockLayout layout) throws IOException {
+    void saveProject(UUID id, byte[] bytes, StudioDockLayout layout, Map<UUID, Path> histories) throws IOException {
         byte[] old = archives.put(id, bytes);
         try {
-            save(layout);
+            save(layout, histories);
         } catch (IOException | RuntimeException e) {
             if (old == null) archives.remove(id); else archives.put(id, old);
             throw e;
         }
     }
 
-    void save(StudioDockLayout layout) throws IOException {
+    void save(StudioDockLayout layout, Map<UUID, Path> histories) throws IOException {
         var manifest = JSON.createObjectNode().put("schemaVersion", 1);
         manifest.set("layout", layout.save());
+        var projects = manifest.putObject("historyProjects");
+        histories.forEach((id, path) -> projects.put(id.toString(), path.toString()));
         var ids = manifest.putArray("workspaceIds");
         var known = savedWorkspaces();
         known.addAll(layout.openWorkspaces());
+        known.addAll(histories.keySet());
         known.forEach(id -> ids.add(id.toString()));
         byte[] state = JSON.writeValueAsBytes(manifest);
         long total = archives.values().stream().mapToLong(bytes -> bytes.length).sum() + state.length;

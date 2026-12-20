@@ -66,14 +66,14 @@ final class StudioAgentMcp {
         }
     }
 
-    private static ObjectNode tools() {
+    private ObjectNode tools() {
         var result = JSON.createObjectNode();
         var tools = result.putArray("tools");
         for (var tool : StudioWorkspaceTools.Tool.values()) {
-            if (!tool.mcp) continue;
+            if (!tool.availableInMcp(workspace.hasImportScope())) continue;
             var item = tools.addObject().put("name", tool.mcpName()).put("description", tool.description);
             item.set("inputSchema", tool.schema());
-            item.putObject("annotations").put("readOnlyHint", true);
+            item.putObject("annotations").put("readOnlyHint", tool.readOnlyInMcp()).put("destructiveHint", false);
         }
         return result;
     }
@@ -81,7 +81,9 @@ final class StudioAgentMcp {
     private ObjectNode call(JsonNode params) {
         String name = params.path("name").asText();
         StudioWorkspaceTools.Tool selected = null;
-        for (var tool : StudioWorkspaceTools.Tool.values()) if (tool.mcp && tool.mcpName().equals(name)) selected = tool;
+        for (var tool : StudioWorkspaceTools.Tool.values()) {
+            if (tool.availableInMcp(workspace.hasImportScope()) && tool.mcpName().equals(name)) selected = tool;
+        }
         if (selected == null) throw new IllegalArgumentException("Unknown workspace tool.");
         var given = params.path("arguments");
         if (!given.isMissingNode() && !given.isObject()) throw new IllegalArgumentException("Tool arguments require an object.");

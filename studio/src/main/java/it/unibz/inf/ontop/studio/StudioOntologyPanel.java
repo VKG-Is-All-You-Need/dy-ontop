@@ -72,6 +72,7 @@ final class StudioOntologyPanel extends JPanel {
         words = ResourceBundle.getBundle("dyontop.studio.ontology", owner.text.locale());
         canvas = new StudioGraphCanvas(this::select);
         setName("studio.ontology");
+        inspector.setName("studio.ontology.details");
         setBorder(pad(14, 16));
         background(this, BASE);
         live = button("studio.ontology.live", t("live"), true);
@@ -606,6 +607,10 @@ final class StudioOntologyPanel extends JPanel {
                 row.add(reference, BorderLayout.CENTER);
                 row.add(copyId, BorderLayout.EAST);
                 stacked(card, row, 7);
+                String id = receiptId;
+                var audit = button("studio.ontology.receipt.audit", t("execution.audit"), false);
+                audit.addActionListener(e -> owner.showHistory(true, id));
+                stacked(card, audit, 7);
             }
         }
         stacked(card, toggle, 0);

@@ -1,5 +1,31 @@
 # 在项目里用 CLI 和 Agent 操作 Dy-Ontop
 
+从「创建项目」开始，实录展示资料识别、版本回溯、界面引导、本体图谱、MCP 工具调用和软件内的 Action 审计。 [观看开发版 Agent 导览](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
+
+## 两个桌面入口
+
+日常可以在 **接入工作区** 和 **业务本体图谱** 里直接操作。想从业务目标开始时，点侧栏的 **问 Agent**，或按 **Ctrl+5**（macOS 用 **⌘5**）。例如「导入这个文件夹里的预约资料」「用预约和房间生成图谱」或「审阅 75 号预约，时长 45 分钟」。内置助手处理这些常见任务。把助手切换为 **已配置的 AI CLI** 时，由选定的 CLI 理解请求，再调用同一套工作区能力。导入只整理已选的文件。审阅已发布 Action 时，Agent 会打开带出对象和已识别参数的表单，提交前确认。
+
+可以在 Agent 入口选择一个工作区 ZIP、DuckDB 文件，或放有本体、映射和连接配置的文件夹。助手识别文件后会显示导入草稿和下一步，若有多个同类文件则请你选择。点 **打开常规工作区** 可以沿用同一份草稿手动配置。
+
+## 新建项目与回溯
+
+首次打开开发版会进入 **问 Agent**。说「创建项目『排练预约』」，选择保存位置即可。Studio 会为新建、导入、生成图谱和保存的业务配置记录本体与配置快照。用表单修改本体或暂存 Action 草稿时也会记录。随时可以说「保存版本」。
+
+说「查看项目版本」，或点侧栏的 **版本与审计**，选中一版即可查看它的本体、映射和 Action 配置有哪些变化。说「恢复上一版」，或从列表选择任意一个保存版本并确认，即可打开新草稿。当前未保存的有效配置也会保留成一个版本。开启重新打开工作区时，Studio 会恢复项目页及其内置历史。
+
+在同一页切换到 **Action 审计**，或直接说「查看操作审计」。你也可以点执行成功后的 **查看审计详情**，按同一个执行 ID 跳到记录。执行人、目标对象、Action 发布版本、前后对象版本和失败原因由发布服务在当前身份的权限范围内提供。
+
+Studio 默认使用随项目保存的内置版本记录。已安装 Git 时，说「用 Git 记录版本」可将当前和后续配置快照镜像到项目内的独立 Git 仓库。项目可在 **问 Agent** 中通过「打开项目」重新打开。
+
+命令行用 `dyontop agent create --project ./rehearsals` 创建项目，用 `dyontop agent versions --project ./rehearsals` 和 `dyontop agent version --project ./rehearsals --revision previous` 查看时间线和变更。用 `dyontop agent restore-version --project ./rehearsals --revision previous --confirm` 将旧配置保存为新版本。传入 `--out restored.zip` 可单独导出选中的版本。直接传入 Studio 项目目录时，`dyontop workspace` 与 MCP 使用启动时最新的项目版本。
+
+## 让 Agent 指给你看
+
+问「指给我看怎么导入」「图谱搜索在哪里」或「回执在哪里」，Agent 会在对应控件旁显示带箭头的提示。如果有几条说明，可以点 **下一条** 逐处查看，按 **Esc** 关闭。也可以说「给导入入口加个提示『先选择本体导出的文件夹』」，让第一条气泡带上这段说明。使用已配置的 AI CLI 时，提示内容会根据你描述的目标生成，并绑定到 Studio 注册的控件。
+
+## 连接自己的 Agent
+
 在 Studio 侧栏打开 **Agent 工作区**，或按 **Ctrl+4**（macOS 用 **⌘4**）。选择你打开 AI CLI 时所在的项目目录，选择 Skill 安装位置，预览文件，再点 **接入项目 Skill**。可以从同一页复制可运行的终端命令、草拟 Action，或从数据库生成 VKG。工作区顶部的外观菜单可以即时切换浅色、深色和跟随系统。
 
 | 接入方式 | 使用入口 |
@@ -40,12 +66,22 @@ dyontop workspace info
 
 | 任务 | 命令 |
 | --- | --- |
+| 识别和导入已有资料 | `import-preview`、`import`、`configure` |
+| 管理 JDBC 驱动 | `drivers`、`install-driver --confirm` |
 | 总览本体和实时对象 | `info`、`schema`、`graph`、`objects`、`object`、`neighbors` |
 | 检查数据与映射 | `tables`、`table`、`query`、`plan`、`validate` |
 | 创建与编辑 | `build-vkg`、`edit-model`、`draft-action`，输出到新的 Studio ZIP |
 | 查发布目录和审阅 Action | `action-types`、`catalog`、`suggest`、`preflight` |
 | 提交与查询 | `apply`、`receipt`、`history` |
 | 已发布 Agent 和自动化 | `agent-plan`、`agent-confirm`、`automation-runs` |
+
+从一组已有文件开始时，先看被识别的文件名和用途，再在同一目录创建一份新的 ZIP。导入可以识别本体、OBDA 或 R2RML、JDBC 配置、DuckDB、Action 定义和写映射、工作流以及 Studio ZIP。遇到同类文件冲突时可以显式选择，例如 `--sources '{"ontology":"rooms.ttl","mapping":"read.obda"}'`。如果资料只有数据库连接，导入后可以先查表再生成 VKG。
+
+```sh
+dyontop workspace import-preview --import-dir ./inputs
+dyontop workspace import --import-dir ./inputs --save-as draft.zip
+dyontop workspace schema --workspace ./inputs/draft.zip
+```
 
 例如从 JDBC 主键和外键生成排班图，查看对象连接后加上一个新的业务类型。命令中的表名取自 `tables`，类 IRI 取自 `schema`。连接新数据库时，`tables`、`table` 和 `build-vkg` 都接受 `--jdbc-file database.properties`。
 
@@ -76,8 +112,10 @@ dyontop workspace receipt --endpoint http://127.0.0.1:8090 --id EXECUTION_ID
 
 ## MCP stdio
 
-在 MCP 客户端的项目设置中，填写 `dyontop` 可执行文件的绝对路径与参数 `["agent","mcp","--project","/absolute/path/to/project"]`。需要发布目录或预检时，在启动参数里追加可信服务的 `--endpoint URL`，并通过进程环境提供本次会话的凭据。该进程固定使用启动时选定的工作区和服务地址，提供工具发现、对象和关系探索、校验、计划和预检。Action 提交和草稿写入由独立 CLI 命令提供。
+在 MCP 客户端的项目设置中，填写 `dyontop` 可执行文件的绝对路径与参数 `["agent","mcp","--project","/absolute/path/to/project"]`。需要发布目录或预检时，在启动参数里追加可信服务的 `--endpoint URL`，并通过进程环境提供本次会话的凭据。
+
+从未导入的资料起步时，启动 `dyontop agent mcp --import-dir ./inputs`。客户端可以先调用 `workspace_import_preview`，再用 `workspace_import` 将选中的资料组装到新的 ZIP。成功后同一会话会使用新草稿。这个入口也开放 `workspace_build_vkg`、`workspace_edit_model`、`workspace_draft_action` 和 `workspace_configure`。每次生成可填写一个未被占用的 `save-as` 文件名，输出位置固定在启动时选定的目录。已发布动作由 MCP 预检，正式提交使用桌面审阅或 CLI 的 `apply --confirm`。
 
 ## 验收覆盖
 
-原生界面验收覆盖主题切换、项目目录选择、文件预览、安装和解除。Linux 原生 CLI 与 MCP 用独立的 PostgreSQL 预约库验证对象详情、实际关系、VKG 和 Action 草稿、发布目录、预检、幂等重试、执行回执和真实数据库审计。 [桌面验收源码](../../build/distribution/src/test/dyontop_desktop/DesktopSmokeAgent.java) · [实库验收源码](../../build/distribution/src/test/dyontop_desktop_booking.py)
+原生界面验收覆盖主题切换、项目目录选择、资料导入、版本对比与回溯、技能预览与解除。Linux 原生界面、CLI 与 MCP 用独立的 PostgreSQL 预约库验证实际关系、VKG 与 Action 草稿、预检、幂等重试、执行回执和数据库审计。 [桌面验收源码](../../build/distribution/src/test/dyontop_desktop/DesktopSmokeAgent.java) · [实库验收源码](../../build/distribution/src/test/dyontop_desktop_booking.py)

@@ -15,7 +15,7 @@ import static it.unibz.inf.ontop.studio.StudioWorkspaceTools.required;
 
 /** Thin entry point for the command-line workspace client. Existing Ontop commands stay in their launcher. */
 public final class StudioAgentCli {
-    private static final Set<String> CONTEXT = Set.of("project", "workspace", "endpoint");
+    private static final Set<String> CONTEXT = Set.of("project", "workspace", "endpoint", "import-dir");
 
     private StudioAgentCli() {}
 
@@ -52,6 +52,7 @@ public final class StudioAgentCli {
                 output.println(tool.description);
                 output.println("dyontop workspace " + command + " [--workspace file.zip | --project directory"
                         + (tool.arguments.contains("jdbc-file") ? " | --jdbc-file database.properties" : "") + "]"
+                        + (tool.needsImportScope() ? " [--import-dir directory]" : "")
                         + (StudioWorkspaceTools.actionService(tool) ? " --endpoint URL" : ""));
                 for (String name : tool.arguments) {
                     if (!name.equals("jdbc-file")) output.println("  --" + name + (name.equals("confirm") ? "" : " VALUE"));
@@ -66,7 +67,7 @@ public final class StudioAgentCli {
         var allowed = new HashSet<>(CONTEXT);
         allowed.addAll(tool.arguments);
         var input = options(args, allowed);
-        try (var workspace = context(input, StudioWorkspaceTools.actionService(tool))) {
+        try (var workspace = context(input, StudioWorkspaceTools.actionService(tool) || tool.canStartUnbound())) {
             return print(output, workspace.run(tool, input));
         }
     }
@@ -86,6 +87,9 @@ public final class StudioAgentCli {
                 return 1;
             }
             return 0;
+        }
+        if (Set.of("create", "versions", "version", "save-version", "restore-version", "git-history").contains(command)) {
+            return projectHistory(command, args, output);
         }
         Set<String> allowed = command.equals("preview") ? Set.of("project", "provider")
                 : command.equals("install") ? Set.of("project", "workspace", "provider") : Set.of("project");
@@ -108,21 +112,71 @@ public final class StudioAgentCli {
         }
     }
 
+    private static int projectHistory(String command, String[] args, PrintStream output) throws Exception {
+        Set<String> available;
+        switch (command) {
+            case "create": available = Set.of("project", "name"); break;
+            case "versions": available = Set.of("project", "limit", "offset"); break;
+            case "version": available = Set.of("project", "revision"); break;
+            case "save-version": available = Set.of("project", "workspace"); break;
+            case "restore-version": available = Set.of("project", "revision", "out", "confirm"); break;
+            default: available = Set.of("project"); break;
+        }
+        var input = options(args, available);
+        var path = project(input).toAbsolutePath().normalize();
+        if (command.equals("create")) {
+            if (!input.has("project") || path.getFileName() == null) throw new IllegalArgumentException("Select a new --project folder.");
+            var history = StudioAgentHistory.create(path, input.path("name").asText(path.getFileName().toString()));
+            return print(output, JSON.createObjectNode().put("ok", true).put("project", history.project().toString())
+                    .put("name", history.name()));
+        }
+        var history = StudioAgentHistory.open(path);
+        switch (command) {
+            case "versions": return print(output, history.history(input.path("limit").asInt(50), input.path("offset").asInt(0)));
+            case "version": return print(output, history.version(input.path("revision").asText("latest")));
+            case "save-version":
+                var source = StudioAgentProject.local(history.project(), required(input, "workspace"));
+                return print(output, history.record(StudioWorkspace.openArchive(source), "saved"));
+            case "restore-version":
+                if (input.path("confirm").asBoolean()) {
+                    if (input.has("out")) throw new IllegalArgumentException("Choose a new export or confirm a project restoration.");
+                    return print(output, history.restore(input.path("revision").asText("previous"), null));
+                }
+                Path destination = Path.of(required(input, "out")).toAbsolutePath().normalize();
+                if (!destination.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
+                    throw new IllegalArgumentException("Choose a new workspace ZIP as the output.");
+                }
+                StudioAgentProject.allowExport(destination);
+                byte[] bytes = StudioWorkspaceTools.cleanArchive(history.draft(input.path("revision").asText("latest")));
+                Files.write(destination, bytes, java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
+                return print(output, JSON.createObjectNode().put("ok", true).put("workspace", destination.toString()));
+            case "git-history": return print(output, history.enableGit());
+            default: throw new IllegalArgumentException("Choose a project history command.");
+        }
+    }
+
     private static StudioWorkspaceTools context(ObjectNode input, boolean optional) throws Exception {
         if (input.has("workspace") && input.has("project")
                 || input.has("jdbc-file") && (input.has("project") || input.has("workspace"))) {
             throw new IllegalArgumentException("Choose one data source: a workspace ZIP, a project or a JDBC properties file.");
         }
         Path archive = null;
+        ObjectNode saved = null;
         if (input.has("workspace")) archive = Path.of(required(input, "workspace"));
-        else if (!input.has("jdbc-file") && (!optional || input.has("project"))) {
-            archive = StudioAgentProject.workspace(project(input));
+        Path importDirectory = input.has("import-dir") ? StudioAgentProject.root(Path.of(required(input, "import-dir"))) : null;
+        if (archive == null && !input.has("jdbc-file") && (!optional || input.has("project"))) {
+            Path selected = input.has("project") || importDirectory == null ? project(input) : importDirectory;
+            var history = StudioAgentHistory.find(selected);
+            if (history != null) saved = history.draft("latest");
+            else archive = importDirectory == null && !optional ? StudioAgentProject.workspace(selected)
+                    : StudioAgentProject.attachedWorkspace(selected);
         }
         String password = System.getenv("DYONTOP_JDBC_PASSWORD");
         ObjectNode draft = input.has("jdbc-file") ? StudioWorkspaceTools.connectionDraft(input, password)
+                : saved != null ? StudioWorkspaceTools.withPassword(saved, password)
                 : archive == null ? null : StudioWorkspaceTools.withPassword(StudioWorkspace.openArchive(archive), password);
         String endpoint = input.path("endpoint").asText("");
-        return new StudioWorkspaceTools(draft, endpoint, System.getenv("DYONTOP_ACTION_TOKEN"), bundle());
+        return new StudioWorkspaceTools(draft, endpoint, System.getenv("DYONTOP_ACTION_TOKEN"), bundle(), importDirectory, password);
     }
 
     private static Path bundle() throws java.net.URISyntaxException {
@@ -178,7 +232,7 @@ public final class StudioAgentCli {
             if (StudioWorkspaceTools.numeric(name)) {
                 try { result.put(name, Integer.parseInt(value)); }
                 catch (NumberFormatException e) { throw new IllegalArgumentException("Expected an integer for " + option + "."); }
-            } else if (name.equals("parameters")) {
+            } else if (StudioWorkspaceTools.objectArgument(name)) {
                 var node = JSON.readTree(value);
                 if (node == null || !node.isObject()) throw new IllegalArgumentException("Supply a JSON parameter object.");
                 result.set(name, node);
@@ -201,7 +255,13 @@ public final class StudioAgentCli {
             output.println("dyontop agent preview|install|status|detach [--project DIR] [--provider shared|claude|both]"
                     + "\n    install takes --workspace PROJECT_RELATIVE_ZIP"
                     + "\n    skill prints the project skill"
-                    + "\n    mcp starts a local stdio tool server [--project DIR | --workspace ZIP] [--endpoint URL]");
+                    + "\n    mcp starts a local stdio tool server [--project DIR | --workspace ZIP] [--import-dir DIR] [--endpoint URL]"
+                    + "\n    create --project NEW_DIR [--name LABEL]"
+                    + "\n    versions --project DIR [--limit N] [--offset N]"
+                    + "\n    version --project DIR [--revision ID]"
+                    + "\n    git-history --project DIR"
+                    + "\n    save-version --project DIR --workspace PROJECT_RELATIVE_ZIP"
+                    + "\n    restore-version --project DIR [--revision ID] (--out NEW_ZIP | --confirm)");
         } else {
             output.println("dyontop workspace capabilities");
             for (var tool : StudioWorkspaceTools.Tool.values()) output.printf("  %-18s %s%n", tool.command(), tool.description);

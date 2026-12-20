@@ -4,6 +4,8 @@ Preview 10 从业务本体图谱进入采购运营示例。桌面工作区可以
 
 功能导览使用中文桌面实录，按章节演示本体图谱、数据库接入、Action、执行回执、表单建模、自动化和分屏工作区。中文说明和轻量界面音效与实际操作对齐，播放器还可切换英文字幕。 [下载 1 分 25 秒功能导览](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-guide-zh.mp4)
 
+新的 Agent 导览从创建项目开始，演示资料导入、项目版本、界面提示、项目 Skill、MCP、本体关系和 Action 回执。视频采用开发版桌面实录，含中文说明、英文字幕和章节。 [观看 Agent 导览](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
+
 ## 启动
 
 在 GitHub Releases 中打开预览版的 **Assets**，选择对应的平台文件。
@@ -51,7 +53,7 @@ Studio 移植了 Orca 的标签组拆分树、空组收拢、标签跨组移动�
 
 窗口顶部的 **侧栏** 按钮可以为图谱和分屏腾出空间。快捷键是 **Ctrl+反斜杠**，macOS 使用 **⌘+反斜杠**。Studio 会在下次打开时恢复主题和侧栏状态。外观设置参照了 Orca 的即时切换和独立侧栏层次。 [Orca 外观控件源码](https://github.com/stablyai/orca/blob/7922f6f77b9e7f284f32427bffdbfb2ac43133ff/src/renderer/src/components/settings/appearance/themes/AppearanceThemeControl.tsx)
 
-图谱右侧先显示当前对象，再显示动作结果和关联影响。需要查审计记录时，在回执中点 **复制 ID** 取得完整执行编号。
+图谱右侧先显示当前对象，再显示动作结果和关联影响。在回执里点 **查看审计回执**，即可打开同一次操作的执行人、对象版本和行数。也可以复制完整执行 ID，稍后到 **版本与审计** 查找。
 
 | 浅色 | 深色 |
 | --- | --- |
@@ -66,6 +68,12 @@ Studio 移植了 Orca 的标签组拆分树、空组收拢、标签跨组移动�
 开发版可从 **工具** 菜单打开 **用 AI 创建虚拟知识图谱** 或 **用 AI 草拟 Action**。Studio 会带出当前工作区的对象和表，生成后可先看业务名称、状态变化和执行角色，再打开只读图谱或暂存 Action。 [AI CLI 使用说明](13-ai-cli.md)
 
 从侧栏的 **Agent 工作区** 可以预览和关联项目 Skill、复制原生命令、查看 CLI 接入方式。命令行可浏览实际对象及关联、生成工作区和草拟 Action，再经发布服务预检与提交。 [项目 Skill、CLI 与 MCP](14-agent-workspace.md)
+
+从侧栏的 **问 Agent** 可以直接描述目标，例如「导入当前文件夹的资料」「生成预约图谱」或者「审阅 75 号预约，时长 45 分钟」。你可以用内置助手处理常见任务，也可以让已配置的 AI CLI 理解请求。Agent 生成的导入草稿可以直接打开常规工作区，继续使用表单接入或维护。 [两个桌面入口](14-agent-workspace.md#两个桌面入口)
+
+从侧栏打开 **版本与审计**，或按 **Ctrl+6**（macOS 用 **⌘6**）。**项目版本** 显示已保存的配置和变化，可以选取旧版恢复为新版本。**Action 审计** 通过当前身份查询发布服务的操作记录。也可以在 **问 Agent** 中说「查看项目版本」或「查看操作审计」。 [项目回溯](14-agent-workspace.md#新建项目与回溯)
+
+想知道操作位置时，可以问「指给我看怎么导入」或「回执在哪里」。气泡会指向当前工作区的控件或信息，支持逐条浏览和关闭。在常规工作区也可用 **帮助 → 显示界面引导** 查看当前页面的提示。 [界面引导](14-agent-workspace.md#让-agent-指给你看)
 
 首次启动会进入 **业务本体图谱**。点击 **接入自己的数据** 或侧栏的 **接入工作区** 开始。业务待办使用一个默认对象类型和已发布动作，图谱可以浏览其余已映射对象，并按当前角色检查各对象可执行的动作。
 

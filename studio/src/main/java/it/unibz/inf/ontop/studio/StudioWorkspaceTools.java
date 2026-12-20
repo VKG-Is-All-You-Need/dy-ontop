@@ -33,6 +33,10 @@ final class StudioWorkspaceTools implements AutoCloseable {
     private static final int MAX_INPUT = 128 * 1024;
 
     enum Tool {
+        IMPORT_PREVIEW("Recognize workspace and database files in the selected import directory", true, "sources"),
+        IMPORT("Prepare a workspace from recognized files and select its draft", true, "sources", "out", "save-as"),
+        DRIVERS("List available JDBC drivers and their installation status", true),
+        INSTALL_DRIVER("Install a catalog JDBC driver in Studio's driver store", false, "driver", "confirm"),
         INFO("Check the selected workspace and its available documents", true),
         SCHEMA("Inspect object types, fields and relationships", true),
         GRAPH("Explore the live graph", true, "class", "search"),
@@ -44,9 +48,11 @@ final class StudioWorkspaceTools implements AutoCloseable {
         VALIDATE("Validate the ontology, mappings and available Action drafts", true),
         TABLES("List tables at the selected JDBC source", true, "limit", "offset", "jdbc-file"),
         TABLE("Inspect table columns and primary keys", true, "table", "jdbc-file"),
-        BUILD_VKG("Generate a workspace from JDBC keys and relationships", false, "tables", "primary", "name", "jdbc-file", "labels", "out"),
-        EDIT_MODEL("Create or name an ontology entity in a new draft", false, "kind", "name", "iri", "description", "from", "to", "out"),
-        DRAFT_ACTION("Compile a versioned status transition draft", false, "class", "table", "spec", "out"),
+        BUILD_VKG("Generate a workspace from JDBC keys and relationships", true, "tables", "primary", "name", "jdbc-file", "labels", "proposal", "out", "save-as"),
+        EDIT_MODEL("Create or name an ontology entity in a new draft", true, "kind", "name", "iri", "description", "from", "to", "out", "save-as"),
+        DRAFT_ACTION("Compile a versioned status transition draft", true, "class", "table", "spec", "proposal", "out", "save-as"),
+        CONFIGURE("Set the primary object type and optionally link a published Action", true,
+                "class", "name", "title-property", "ontology", "action", "out", "save-as"),
         ACTION_TYPES("List versioned Action types for the current identity", true),
         CATALOG("Read published Actions, Agents and automations", true),
         SUGGEST("Check eligible Actions for an object", true, "iri"),
@@ -54,7 +60,7 @@ final class StudioWorkspaceTools implements AutoCloseable {
         APPLY("Submit a reviewed Action with its original idempotency key", false, "review", "confirm"),
         HISTORY("List authorized execution history", true, "limit", "offset"),
         RECEIPT("Read an execution receipt", true, "id"),
-        AGENT_PLAN("Prepare a published Agent's reviewed plan", false, "agent", "parameters", "inputs"),
+        AGENT_PLAN("Prepare a published Agent's reviewed plan", true, "agent", "parameters", "inputs"),
         AGENT_CONFIRM("Confirm a previously reviewed Agent plan", false, "agent", "id", "confirm"),
         AUTOMATION_RUNS("Read authorized automation history", true, "limit");
 
@@ -70,6 +76,11 @@ final class StudioWorkspaceTools implements AutoCloseable {
 
         String command() { return name().toLowerCase(Locale.ROOT).replace('_', '-'); }
         String mcpName() { return "workspace_" + name().toLowerCase(Locale.ROOT); }
+        boolean writesDraft() { return arguments.contains("save-as"); }
+        boolean needsImportScope() { return writesDraft() || this == IMPORT_PREVIEW; }
+        boolean canStartUnbound() { return this == IMPORT_PREVIEW || this == IMPORT || this == DRIVERS || this == INSTALL_DRIVER; }
+        boolean availableInMcp(boolean importScope) { return mcp && (!needsImportScope() || importScope); }
+        boolean readOnlyInMcp() { return !writesDraft() && this != AGENT_PLAN; }
 
         static Tool command(String name) {
             for (var tool : values()) if (tool.command().equals(name)) return tool;
@@ -82,7 +93,7 @@ final class StudioWorkspaceTools implements AutoCloseable {
             for (String key : arguments) {
                 if (FILE_ARGUMENTS.contains(key)) continue;
                 properties.putObject(key).put("type", NUMERIC_ARGUMENTS.contains(key) ? "integer"
-                        : key.equals("parameters") ? "object" : "string");
+                        : objectArgument(key) ? "object" : "string");
             }
             var required = schema.putArray("required");
             switch (this) {
@@ -91,8 +102,14 @@ final class StudioWorkspaceTools implements AutoCloseable {
                 case TABLE: required.add("table"); break;
                 case PREFLIGHT: required.add("action").add("parameters"); break;
                 case RECEIPT: required.add("id"); break;
+                case BUILD_VKG: required.add("tables"); break;
+                case DRAFT_ACTION: required.add("table").add("proposal"); break;
+                case EDIT_MODEL: required.add("kind").add("name"); break;
+                case CONFIGURE: required.add("class"); break;
+                case AGENT_PLAN: required.add("agent").add("parameters"); break;
                 default: break;
             }
+            if (writesDraft()) required.add("save-as");
             return schema;
         }
     }
@@ -100,23 +117,42 @@ final class StudioWorkspaceTools implements AutoCloseable {
     private static final Set<Tool> REMOTE = EnumSet.of(Tool.ACTION_TYPES, Tool.CATALOG, Tool.SUGGEST, Tool.PREFLIGHT,
             Tool.APPLY, Tool.HISTORY, Tool.RECEIPT, Tool.AGENT_PLAN, Tool.AGENT_CONFIRM, Tool.AUTOMATION_RUNS);
 
-    private final ObjectNode workspace;
+    private ObjectNode workspace;
     private final StudioRuntime runtime;
+    private final boolean ownsRuntime;
+    private final Path importDirectory;
+    private final String databasePassword;
     private final StudioQuery query;
     private final StudioObjectReader objects;
     private final StudioOntologyData graph;
     private final StudioActions actions;
     private final StudioRun trace = new StudioRun(event -> {});
 
-    StudioWorkspaceTools(ObjectNode workspace, String endpoint, String actionToken, Path bundle) {
+    StudioWorkspaceTools(ObjectNode workspace, String endpoint, String actionToken, Path bundle, Path importDirectory,
+                         String databasePassword) {
+        this(workspace, endpoint, actionToken, new StudioRuntime(8090, workspace == null ? emptyWorkspace() : workspace,
+                "", bundle, StudioMain.dataDirectory()), true, importDirectory, databasePassword);
+    }
+
+    StudioWorkspaceTools(ObjectNode workspace, String endpoint, String actionToken, StudioRuntime runtime, Path importDirectory) {
+        this(workspace, endpoint, actionToken, runtime, false, importDirectory, null);
+    }
+
+    private StudioWorkspaceTools(ObjectNode workspace, String endpoint, String actionToken, StudioRuntime runtime,
+                                 boolean ownsRuntime, Path importDirectory, String databasePassword) {
         this.workspace = workspace;
-        var initial = workspace == null ? emptyWorkspace() : workspace;
-        runtime = new StudioRuntime(8090, initial, "", bundle, StudioMain.dataDirectory());
+        this.runtime = runtime;
+        this.ownsRuntime = ownsRuntime;
+        this.importDirectory = importDirectory;
+        this.databasePassword = databasePassword;
         query = runtime.openWorkspaceQuery();
         objects = new StudioObjectReader(runtime, query);
         graph = new StudioOntologyData(runtime, query, new StudioBusinessClient(runtime, query));
         actions = endpoint.isBlank() ? null : new StudioActions(endpoint, actionToken);
     }
+
+    boolean hasImportScope() { return importDirectory != null; }
+    ObjectNode activeDraft() { return workspace == null ? null : workspace.deepCopy(); }
 
     static boolean actionService(Tool tool) { return REMOTE.contains(tool); }
 
@@ -125,7 +161,7 @@ final class StudioWorkspaceTools implements AutoCloseable {
         var commands = result.putArray("commands");
         for (var tool : Tool.values()) {
             var command = commands.addObject().put("name", tool.command()).put("description", tool.description)
-                    .put("mcp", tool.mcp).put("actionService", actionService(tool));
+                    .put("mcp", tool.mcp).put("mcpImportScope", tool.needsImportScope()).put("actionService", actionService(tool));
             var arguments = command.putArray("arguments");
             tool.arguments.forEach(arguments::add);
         }
@@ -134,7 +170,20 @@ final class StudioWorkspaceTools implements AutoCloseable {
 
     ObjectNode run(Tool tool, ObjectNode input) throws Exception {
         if (actionService(tool)) return remote(tool, input);
-        if (tool == Tool.BUILD_VKG) return build(input);
+        if (tool == Tool.IMPORT_PREVIEW) return importPlan(input).preview();
+        if (tool == Tool.IMPORT) {
+            var plan = importPlan(input);
+            return export(input, withPassword(plan.draft(), databasePassword)).set("import", plan.preview());
+        }
+        if (tool == Tool.DRIVERS) return JSON.createObjectNode().put("ok", true).set("drivers", runtime.drivers());
+        if (tool == Tool.INSTALL_DRIVER) {
+            confirmed(input);
+            return runtime.run(StudioRuntime.Operation.DRIVER, JSON.createObjectNode().put("id", required(input, "driver")), trace);
+        }
+        if (tool == Tool.BUILD_VKG) {
+            var draft = buildDraft(input);
+            return export(input, draft.workspace()).put("name", draft.name()).put("classIri", draft.classIri());
+        }
         if (workspace == null) throw new IllegalArgumentException("Pass --workspace or attach the current project.");
         switch (tool) {
             case INFO:
@@ -188,9 +237,16 @@ final class StudioWorkspaceTools implements AutoCloseable {
                 return editModel(input);
             case DRAFT_ACTION:
                 return draftAction(input);
+            case CONFIGURE:
+                return configure(input);
             default:
                 throw new IllegalArgumentException("Unsupported workspace operation.");
         }
+    }
+
+    private StudioWorkspaceImport importPlan(ObjectNode input) throws IOException {
+        if (importDirectory == null) throw new IllegalArgumentException("Start with --import-dir to select files for import.");
+        return StudioWorkspaceImport.inspect(importDirectory, input.path("sources"));
     }
 
     private ObjectNode remote(Tool tool, ObjectNode input) throws Exception {
@@ -250,7 +306,7 @@ final class StudioWorkspaceTools implements AutoCloseable {
         return response.put("idempotencyKey", review.path("key").asText());
     }
 
-    private ObjectNode build(ObjectNode input) throws Exception {
+    StudioProject buildDraft(ObjectNode input) throws Exception {
         var draft = emptyWorkspace();
         var documents = draft.withObjectProperty("documents");
         documents.put("jdbc", StudioWorkspace.read(requireWorkspace()).get("jdbc"));
@@ -264,9 +320,9 @@ final class StudioWorkspaceTools implements AutoCloseable {
         documents.put("ontology", mapping.path("ontology").asText()).put("mapping", mapping.path("mapping").asText())
                 .put("query", "SELECT ?object WHERE { ?object a " + StudioObjectReader.term(classIri) + " } LIMIT 50");
         String name = optional(input, "name", StudioObjectReader.humanize(primary.path("name").asText()));
-        if (input.has("labels")) {
+        if (input.has("labels") || input.has("proposal")) {
             var renamed = StudioAiDraft.graphProposal(draft, StudioAiDraft.model(draft, false), classIri,
-                    jsonFile(input, "labels"), Locale.getDefault());
+                    proposal(input, "labels"), Locale.getDefault());
             name = renamed.name;
             draft = renamed.workspace;
         }
@@ -274,7 +330,7 @@ final class StudioWorkspaceTools implements AutoCloseable {
         if (!new StudioBusinessClient(runtime, query).validate(project, trace).path("ok").asBoolean()) {
             throw new IOException("The generated workspace could not read its mapped objects.");
         }
-        return export(input, project.workspace()).put("name", name).put("classIri", classIri);
+        return project;
     }
 
     private ObjectNode editModel(ObjectNode input) throws Exception {
@@ -291,17 +347,42 @@ final class StudioWorkspaceTools implements AutoCloseable {
         var table = table(jdbc, required(input, "table"));
         var metadata = StudioTableImport.actionTable(runtime, jdbc, table);
         var proposal = StudioAiDraft.actionProposal(workspace, StudioAiDraft.model(workspace, true), classIri(input),
-                metadata, jsonFile(input, "spec"));
+                metadata, proposal(input, "spec"));
         var result = export(input, proposal.workspace).put("name", proposal.name);
         var details = result.putArray("details");
         proposal.details.forEach(details::add);
         return result;
     }
 
-    private static ObjectNode export(ObjectNode input, ObjectNode draft) throws Exception {
-        Path path = Path.of(required(input, "out")).toAbsolutePath().normalize();
+    private ObjectNode configure(ObjectNode input) throws Exception {
+        var business = JSON.createObjectNode().put("classIri", classIri(input)).put("name", input.path("name").asText())
+                .put("titleProperty", input.path("title-property").asText())
+                .put("jdbcPasswordRequired", workspace.path("business").path("jdbcPasswordRequired").asBoolean());
+        if (input.has("action")) {
+            if (actions == null) throw new IllegalArgumentException("Pass --endpoint to link a published Action.");
+            business.put("endpoint", actions.origin()).put("action", required(input, "action"))
+                    .put("ontology", required(input, "ontology"));
+        } else business.put("readOnly", true);
+        var project = new StudioProject(workspace, business, "");
+        if (!new StudioBusinessClient(runtime, query).validate(project, trace).path("ok").asBoolean()) {
+            throw new IOException("The chosen object type could not be read through the current mapping.");
+        }
+        return export(input, project.workspace()).put("classIri", project.classIri()).put("name", project.name());
+    }
+
+    private ObjectNode export(ObjectNode input, ObjectNode draft) throws Exception {
+        Path path;
+        if (input.has("save-as")) {
+            if (input.has("out") || importDirectory == null) throw new IllegalArgumentException("Choose one output in the selected import directory.");
+            String name = required(input, "save-as");
+            if (name.startsWith(".") || name.contains("/") || name.contains("\\")) {
+                throw new IllegalArgumentException("Supply a new ZIP filename within the selected import directory.");
+            }
+            path = StudioAgentProject.local(importDirectory, name);
+        } else path = Path.of(required(input, "out")).toAbsolutePath().normalize();
         byte[] archive = cleanArchive(draft);
         write(path, ".zip", archive);
+        workspace = draft;
         return JSON.createObjectNode().put("ok", true).put("workspace", path.toString());
     }
 
@@ -328,12 +409,20 @@ final class StudioWorkspaceTools implements AutoCloseable {
 
     static ObjectNode withPassword(ObjectNode draft, String password) throws Exception {
         var clean = StudioProject.readWorkspace(draft);
-        if (password != null && !password.isEmpty()) {
+        if (password != null && !password.isEmpty() && StudioWorkspace.read(clean).has("jdbc")) {
             var properties = jdbc(clean);
             properties.setProperty("jdbc.password", password);
             clean.withObjectProperty("documents").put("jdbc", store(properties));
         }
         return clean;
+    }
+
+    private static ObjectNode proposal(ObjectNode input, String fileArgument) throws IOException {
+        if (!input.has("proposal")) return jsonFile(input, fileArgument);
+        if (input.has(fileArgument) || !(input.get("proposal") instanceof ObjectNode)) {
+            throw new IllegalArgumentException("Supply one structured proposal.");
+        }
+        return (ObjectNode) input.get("proposal");
     }
 
     static ObjectNode connectionDraft(ObjectNode input, String password) throws Exception {
@@ -452,6 +541,7 @@ final class StudioWorkspaceTools implements AutoCloseable {
 
     static boolean numeric(String key) { return NUMERIC_ARGUMENTS.contains(key); }
     static boolean fileArgument(String key) { return FILE_ARGUMENTS.contains(key); }
+    static boolean objectArgument(String key) { return Set.of("parameters", "sources", "proposal").contains(key); }
 
     private static ObjectNode emptyWorkspace() {
         var workspace = JSON.createObjectNode().put("format", "obda");
@@ -459,5 +549,8 @@ final class StudioWorkspaceTools implements AutoCloseable {
         return workspace;
     }
 
-    @Override public void close() { runtime.close(); }
+    @Override public void close() {
+        if (ownsRuntime) runtime.close();
+        else runtime.closeWorkspaceQuery(query);
+    }
 }

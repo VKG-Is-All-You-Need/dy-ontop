@@ -37,6 +37,8 @@ final class StudioWorkspaceSession {
     private final StudioOntologyPanel ontology;
     private final StudioDesigner designer;
     private final StudioAgentCenter agents;
+    private final StudioTaskAssistant assistant;
+    private final StudioHistoryPanel history;
     private final Set<String> deferred = new LinkedHashSet<>();
     private StudioProject profile;
     private StudioProject project;
@@ -63,6 +65,8 @@ final class StudioWorkspaceSession {
         ontology = new StudioOntologyPanel(this, graphData, client);
         designer = new StudioDesigner(this, client);
         agents = new StudioAgentCenter(this);
+        assistant = new StudioTaskAssistant(this, client);
+        history = new StudioHistoryPanel(this);
         configured.showAll(window.preferences().showAllObjects);
     }
 
@@ -81,6 +85,8 @@ final class StudioWorkspaceSession {
             case "ontology": return ontology;
             case "design": return designer;
             case "agent": return agents;
+            case "assistant": return assistant;
+            case "history": return history;
             case "orders": return business.inbox();
             case "inventory": return business.inventory();
             case "automation": return business.automation();
@@ -89,7 +95,7 @@ final class StudioWorkspaceSession {
     }
 
     void repaintDetachedViews() {
-        for (JComponent view : List.of(configured, setup, workbench, ontology, designer, agents,
+        for (JComponent view : List.of(configured, setup, workbench, ontology, designer, agents, assistant, history,
                 business.inbox(), business.inventory(), business.automation())) {
             if (!SwingUtilities.isDescendingFrom(view, window)) repaintWithTheme(view);
         }
@@ -118,6 +124,7 @@ final class StudioWorkspaceSession {
             adoptExampleDraft();
             agents.shown();
         }
+        if ("history".equals(view)) history.shown();
         business.open(view);
     }
 
@@ -132,8 +139,12 @@ final class StudioWorkspaceSession {
     }
 
     void aiAction() {
+        aiAction("");
+    }
+
+    void aiAction(String request) {
         adoptExampleDraft();
-        designer.aiAction();
+        designer.aiAction(request);
     }
 
     private void adoptExampleDraft() {
@@ -144,14 +155,98 @@ final class StudioWorkspaceSession {
     }
     void openProject() { window.openProject(); }
     ObjectNode workspaceDraft() { return workbench.snapshot(); }
-    void stageActionDraft(ObjectNode draft) { workbench.stageActionDraft(draft); }
+    StudioBusinessClient agentClient() { return client; }
+    StudioAgentHistory historyProject() { return assistant.historyProject(); }
+    void reopenHistory(StudioAgentHistory project, ObjectNode draft) { assistant.adoptProject(project, draft); }
+    StudioProject auditSource() { return assistant.project(); }
+    void saveProjectVersion() { assistant.saveVersion(); }
+    void restoreProjectVersion(String revision) { assistant.restoreVersion(revision); }
+    void createHistoryProject() { assistant.createProject("", profile == null && draftName == null ? null : workspaceDraft()); }
+    void openHistoryProject() { assistant.openProject(); }
+    void historyChanged() { history.versionChanged(); }
+
+    void showHistory(boolean audit, String execution) {
+        history.select(audit, execution);
+        navigate("history");
+    }
+
+    boolean canReplaceAgentDraft() {
+        return configured.canClose() && ontology.canClose() && assistant.canClose() && workbench.mayReplace();
+    }
+
+    boolean canRestoreAgentDraft() {
+        return configured.canClose() && ontology.canClose() && assistant.canClose() && workbench.canChangeProject();
+    }
+
+    void adoptAgentDraft(ObjectNode draft, String name) {
+        profile = null;
+        project = null;
+        draftName = name;
+        if (draft.has("business")) {
+            try { restore(draft); }
+            catch (IllegalArgumentException incomplete) { importDraft(draft, name, false, null); }
+            if (profile != null) {
+                workbench.importWorkspace(draft, null);
+                setupOpened = false;
+            }
+        } else importDraft(draft, name, false, null);
+        history.reset();
+        window.changed(this);
+        for (String view : List.of("ontology", "business", "history")) {
+            if (window.isVisible(id, view)) SwingUtilities.invokeLater(() -> shown(view));
+        }
+    }
+
+    void changeVersionBaseline(ObjectNode draft) { workbench.markSaved(draft); }
+    StudioProject agentProject() { return project != null ? project : profile != null ? profile : ontology.example(); }
+
+    void askForHints(String goal, boolean useAi) {
+        var topic = StudioTaskHints.topic(goal, "assistant");
+        var fallback = StudioTaskHints.local(topic, text.locale(), goal);
+        if (!useAi) {
+            window.showHints(this, topic, fallback);
+            return;
+        }
+        var prefs = window.preferences();
+        var steps = new java.util.concurrent.atomic.AtomicReference<>(fallback);
+        work(text.get("hints.preparing"), () -> {
+            steps.set(StudioTaskHints.generate(topic, text.locale(), goal, prefs.aiProvider,
+                    prefs.aiPaths.getOrDefault(prefs.aiProvider, "")));
+            return JSON.createObjectNode().put("ok", true);
+        }, false, result -> window.showHints(this, topic, steps.get()));
+    }
+    StudioProject agentCredentials(StudioProject selected) throws Exception {
+        return needsCredentials(selected) ? requestCredentials(selected) : selected;
+    }
+    String auditToken(StudioProject selection) {
+        if (!selection.token().isBlank() || runtime.hasTokenFor(selection.endpoint())) return selection.token();
+        var token = new JPasswordField(28);
+        token.setName("studio.history.serviceToken");
+        var body = vertical(PANEL);
+        stacked(body, label(text.get("project.actionToken", selection.endpoint()), 13f, Font.PLAIN, TEXT), 7);
+        stacked(body, token, 0);
+        if (!confirm(text.get("nav.history"), body, "studio.history.connect", text.get("project.connect"))) return null;
+        char[] typed = token.getPassword();
+        try { return typed.length == 0 ? null : new String(typed); }
+        finally {
+            Arrays.fill(typed, '\0');
+            token.setText("");
+        }
+    }
+    void stageActionDraft(ObjectNode draft) {
+        workbench.stageActionDraft(draft);
+        if (historyProject() != null) assistant.recordVersion(workspaceDraft(), "action");
+    }
     boolean isManagedWorkspace(Path path) throws IOException { return window.isManagedWorkspace(path); }
     void exportWorkspace() { navigate("workbench"); workbench.exportProject(); }
     void showDrivers() { navigate("workbench"); workbench.showDrivers(); }
     void refresh() { configured.refresh(); }
     void refreshOntology() { ontology.refresh(); }
     void showAll(boolean all) { configured.showAll(all); }
-    void editOntologyDraft(String document) { workbench.editOntology(document); }
+    void editOntologyDraft(String document) {
+        workbench.editOntology(document);
+        if (historyProject() != null) assistant.recordVersion(workspaceDraft(), "edited");
+    }
     void saveDesign() { workbench.exportProject(); }
     StudioProject designProject() { return profile == null ? ontology.example() : project; }
 
@@ -235,40 +330,47 @@ final class StudioWorkspaceSession {
     }
 
     void useProject(StudioProject selection, String view) {
-        if (!configured.canClose() || !ontology.canClose() || !workbench.canChangeProject()) return;
+        if (!configured.canClose() || !ontology.canClose() || !assistant.canClose() || !workbench.canChangeProject()) return;
+        var managed = historyProject();
         byte[][] archive = {null};
         work(text.get("project.checking"), trace -> {
             if (selection.needsJdbcPassword()) throw new IllegalArgumentException(text.get("project.databasePassword"));
             var check = client.validate(selection, trace);
             if (!check.path("ok").asBoolean()) return check;
-            archive[0] = StudioWorkspace.read(selection.workspace()).archive();
-            StudioWorkspace.readArchive(archive[0]);
+            if (managed == null) {
+                archive[0] = StudioWorkspace.read(selection.workspace()).archive();
+                StudioWorkspace.readArchive(archive[0]);
+            } else managed.recordChange(selection.workspace(), "configured");
             return check;
         }, false, result -> {
             if (!result.path("ok").asBoolean()) {
                 message(result.path("message").asText(text.get("failure.generic")), true);
                 return;
             }
-            if (!window.saveProject(this, archive[0])) return;
+            if (managed == null && !window.saveProject(this, archive[0])) return;
             profile = selection;
             project = selection;
             setupOpened = false;
             workbench.adoptProject(selection.workspace());
+            if (managed != null) assistant.configurationApplied(selection);
+            history.reset();
             window.changed(this);
             if ("business".equals(view)) configured.open(selection);
             if (window.isActive(this)) navigate(view);
             if (window.isVisible(id, "ontology")) shown("ontology");
+            if (window.isVisible(id, "history")) shown("history");
         });
     }
 
     boolean canClose() {
-        return ontology.canClose() && configured.canClose() && business.canClose() && workbench.mayReplace();
+        return ontology.canClose() && configured.canClose() && assistant.canClose() && business.canClose() && workbench.mayReplace();
     }
 
     boolean canCloseTab(String page) {
         if (busy) return false;
         if ("business".equals(page)) return configured.canClose();
         if ("ontology".equals(page)) return ontology.canClose();
+        if ("assistant".equals(page)) return assistant.canClose();
         if ("workbench".equals(page)) return workbench.canChangeProject();
         return !"orders".equals(page) || business.canClose();
     }
@@ -352,6 +454,8 @@ final class StudioWorkspaceSession {
         ontology.updateControls();
         designer.updateControls();
         agents.updateControls();
+        assistant.updateControls();
+        history.updateControls();
         window.statusChanged(this);
     }
 }

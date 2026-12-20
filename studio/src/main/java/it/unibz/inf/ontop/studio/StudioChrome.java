@@ -77,12 +77,16 @@ final class StudioChrome {
         navigation("setup", "＋", KeyEvent.VK_2);
         navigation("design", "≡", KeyEvent.VK_3);
         navigation("agent", "›", KeyEvent.VK_4);
+        navigation("assistant", "✦", KeyEvent.VK_5);
+        navigation("history", "↶", KeyEvent.VK_6);
         command("nav.workbench", "nav.source", null, () -> owner.navigate("workbench"));
         navigation("orders", "▤", 0);
         navigation("inventory", "◇", 0);
         navigation("automation", "↻", 0);
         command("open", "menu.open", shortcut(KeyEvent.VK_O), owner::openProject);
         command("new", "menu.newWorkspace", shortcut(KeyEvent.VK_N), owner::newWorkspace);
+        command("newAgent", "menu.newAgent", KeyStroke.getKeyStroke(KeyEvent.VK_N, SHORTCUT | InputEvent.SHIFT_DOWN_MASK),
+                owner::newAgentWorkspace);
         command("closeTab", "menu.closeTab", shortcut(KeyEvent.VK_W), owner::closeTab);
         command("splitRight", "menu.splitRight", null, owner::splitRight);
         command("splitDown", "menu.splitDown", null, owner::splitDown);
@@ -98,6 +102,7 @@ final class StudioChrome {
         command("aiGraph", "menu.aiGraph", null, owner::aiGraph);
         command("aiAction", "menu.aiAction", null, owner::aiAction);
         command("preferences", "menu.preferences", shortcut(KeyEvent.VK_COMMA), this::showPreferences);
+        command("hints", "menu.hints", null, owner::showCurrentHints);
         command("guide", "menu.guide", null, this::openGuide);
         command("about", "menu.about", null, () -> JOptionPane.showMessageDialog(owner,
                 text("app.about"), text("menu.about"), JOptionPane.INFORMATION_MESSAGE));
@@ -107,7 +112,7 @@ final class StudioChrome {
         var bar = new JMenuBar();
         bar.setName("studio.menu");
         bar.setBorder(divider(0, 0, 1, 0, LINE));
-        var file = menu("file", "new", "open", "export", "closeTab", "preferences");
+        var file = menu("file", "new", "newAgent", "open", "export", "closeTab", "preferences");
         file.addSeparator();
         var exit = new JMenuItem(text("menu.exit"));
         exit.setAccelerator(shortcut(KeyEvent.VK_Q));
@@ -122,7 +127,7 @@ final class StudioChrome {
         edit.add(editorAction("menu.paste", KeyEvent.VK_V, new DefaultEditorKit.PasteAction()));
         bar.add(edit);
 
-        var view = menu("view", "nav.ontology", "nav.business", "nav.setup", "nav.design", "refresh", "splitRight", "splitDown");
+        var view = menu("view", "nav.ontology", "nav.business", "nav.setup", "nav.design", "nav.history", "refresh", "splitRight", "splitDown");
         view.addSeparator();
         var sidebar = new JCheckBoxMenuItem(commands.get("sidebar"));
         sidebar.setName("studio.menu.sidebar");
@@ -139,8 +144,8 @@ final class StudioChrome {
         view.add(search);
         bar.add(view);
         bar.add(menu("samples", "nav.orders", "nav.inventory", "nav.automation"));
-        bar.add(menu("tools", "nav.agent", "aiGraph", "aiAction", "nav.workbench", "drivers"));
-        bar.add(menu("help", "guide", "about"));
+        bar.add(menu("tools", "nav.assistant", "nav.agent", "aiGraph", "aiAction", "nav.workbench", "drivers"));
+        bar.add(menu("help", "hints", "guide", "about"));
         return bar;
     }
 
@@ -187,7 +192,7 @@ final class StudioChrome {
         });
         background(projectScroll.getViewport(), SIDEBAR);
         stacked(sections, projectScroll, 13);
-        addNavigation(sections, "ontology", "business", "design", "setup", "agent");
+        addNavigation(sections, "ontology", "business", "design", "setup", "assistant", "history", "agent");
         stacked(sections, label(text("menu.samples"), 12f, Font.BOLD, MUTED), 7);
         addNavigation(sections, "orders", "inventory", "automation");
         var navigationScroll = scroll(sections);

@@ -183,7 +183,7 @@ final class StudioAgentProject {
         return result;
     }
 
-    private static ObjectNode locked(Path root, StudioRun.Work<ObjectNode> work) throws Exception {
+    static ObjectNode locked(Path root, StudioRun.Work<ObjectNode> work) throws Exception {
         ensureDirectory(root, ".dyontop");
         Path lock = local(root, LOCK);
         try (var channel = FileChannel.open(lock, StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
@@ -197,10 +197,15 @@ final class StudioAgentProject {
     }
 
     static Path workspace(Path directory) throws Exception {
+        var workspace = attachedWorkspace(directory);
+        if (workspace == null) throw new IllegalArgumentException("Attach this project first or pass --workspace.");
+        return workspace;
+    }
+
+    static Path attachedWorkspace(Path directory) throws Exception {
         Path root = root(directory);
         var manifest = manifest(root);
-        if (manifest == null) throw new IllegalArgumentException("Attach this project first or pass --workspace.");
-        return local(root, manifest.path("workspace").asText());
+        return manifest == null ? null : local(root, manifest.path("workspace").asText());
     }
 
     static void allowExport(Path path) throws IOException {
@@ -271,7 +276,7 @@ final class StudioAgentProject {
         if (!Files.isDirectory(local(root, name), LinkOption.NOFOLLOW_LINKS)) throw new IOException("A project folder is blocked by a file.");
     }
 
-    private static Path root(Path directory) throws IOException {
+    static Path root(Path directory) throws IOException {
         Path path = directory.toAbsolutePath().normalize();
         if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path)) {
             throw new IllegalArgumentException("Select an existing project directory.");
@@ -283,7 +288,7 @@ final class StudioAgentProject {
         return real;
     }
 
-    private static Path local(Path root, String name) throws IOException {
+    static Path local(Path root, String name) throws IOException {
         var relative = Path.of(name);
         if (name.isBlank() || relative.isAbsolute() || !relative.normalize().equals(relative)) {
             throw new IllegalArgumentException("Project paths must stay inside the selected directory.");

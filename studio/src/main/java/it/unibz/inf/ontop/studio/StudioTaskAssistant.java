@@ -1,0 +1,690 @@
+package it.unibz.inf.ontop.studio;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JFileChooser;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
+import java.util.regex.Pattern;
+
+import static it.unibz.inf.ontop.studio.StudioDesktopWindow.stacked;
+import static it.unibz.inf.ontop.studio.StudioDesktopWindow.vertical;
+import static it.unibz.inf.ontop.studio.StudioLook.*;
+import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
+import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
+
+/** Goal-first entry point for importing, exploring, and reviewing work in Studio. */
+final class StudioTaskAssistant extends JPanel {
+    private static final Pattern MINUTES = Pattern.compile("(\\d{1,4})\\s*(?:分钟|minutes?\\b)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern QUOTED_NAME = Pattern.compile("[「“\\\"]([^」”\\\"]{1,64})[」”\\\"]");
+    private static final Pattern REVISION = Pattern.compile("[0-9]{13,17}-[a-f0-9-]{36}");
+    private final StudioWorkspaceSession owner;
+    private final StudioBusinessAction action;
+    private final ResourceBundle words;
+    private final JTextArea goal = new JTextArea(2, 30);
+    private final JPanel messages = vertical(BASE);
+    private final JScrollPane thread;
+    private final JLabel source = label("", 12f, Font.PLAIN, MUTED);
+    private final JComboBox<String> mode;
+    private final JButton choose;
+    private final JButton send;
+    private final JButton open;
+    private final List<JButton> shortcuts = new ArrayList<>();
+    private Path location;
+    private ObjectNode draft;
+    private StudioProject prepared;
+    private StudioAgentHistory projectHistory;
+    private JTextArea latestReply;
+    private JPanel latestReplyCard;
+
+    StudioTaskAssistant(StudioWorkspaceSession owner, StudioBusinessClient client) {
+        super(new BorderLayout(0, 12));
+        this.owner = owner;
+        action = new StudioBusinessAction(owner, client);
+        words = ResourceBundle.getBundle("dyontop.studio.task-assistant", owner.text.locale());
+        setName("studio.assistant");
+        background(this, BASE);
+        setBorder(pad(16, 18));
+
+        var title = vertical(BASE);
+        stacked(title, label(t("title"), 25, Font.BOLD, TEXT), 4);
+        stacked(title, paragraph(t("lead"), MUTED), 0);
+        var header = panel(new BorderLayout(12, 0), BASE);
+        header.add(title, BorderLayout.CENTER);
+        mode = new JComboBox<>(new String[]{t("local"), t("ai")});
+        mode.setName("studio.assistant.mode");
+        mode.getAccessibleContext().setAccessibleName(t("mode"));
+        var headerTools = panel(new FlowLayout(FlowLayout.TRAILING, 6, 3), BASE);
+        headerTools.add(mode);
+        header.add(headerTools, BorderLayout.EAST);
+        add(header, BorderLayout.NORTH);
+
+        var topAligned = panel(new BorderLayout(), BASE);
+        topAligned.add(messages, BorderLayout.NORTH);
+        thread = scroll(topAligned);
+        thread.setName("studio.assistant.thread");
+        background(thread.getViewport(), BASE);
+        add(thread, BorderLayout.CENTER);
+        append(t("role.assistant"), t("welcome"), false);
+
+        var composer = vertical(PANEL);
+        composer.setBorder(outline(10, 12));
+        source.setName("studio.assistant.source");
+        source.setText(t("source.none"));
+        choose = button("studio.assistant.choose", t("choose"), false);
+        choose.addActionListener(event -> chooseSource());
+        open = button("studio.assistant.open", t("normal"), false);
+        open.addActionListener(event -> openNormal());
+        var attachment = panel(new BorderLayout(8, 0), PANEL);
+        attachment.add(choose, BorderLayout.WEST);
+        attachment.add(source, BorderLayout.CENTER);
+        attachment.add(open, BorderLayout.EAST);
+        stacked(composer, attachment, 8);
+        goal.setName("studio.assistant.goal");
+        goal.setLineWrap(true);
+        goal.setWrapStyleWord(true);
+        background(goal, INSET);
+        foreground(goal, TEXT);
+        goal.setBorder(pad(6, 8));
+        goal.getAccessibleContext().setAccessibleName(t("goal"));
+        goal.putClientProperty("JTextArea.placeholderText", t("goal"));
+        stacked(composer, scroll(goal), 7);
+        var footer = panel(new BorderLayout(8, 0), PANEL);
+        var examples = panel(new FlowLayout(FlowLayout.LEADING, 4, 0), PANEL);
+        for (String key : List.of("example.project", "example.import", "example.graph", "example.review")) {
+            var shortcut = button("studio.assistant." + key, t(key), false);
+            shortcut.addActionListener(event -> {
+                goal.setText(t(key));
+                send();
+            });
+            shortcuts.add(shortcut);
+            examples.add(shortcut);
+        }
+        footer.add(examples, BorderLayout.CENTER);
+        send = button("studio.assistant.send", t("send"), true);
+        send.addActionListener(event -> send());
+        footer.add(send, BorderLayout.EAST);
+        stacked(composer, footer, 0);
+        add(composer, BorderLayout.SOUTH);
+        goal.getInputMap().put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "studio.send");
+        goal.getActionMap().put("studio.send", new javax.swing.AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent event) { send(); }
+        });
+    }
+
+    void updateControls() {
+        boolean ready = !owner.busy();
+        choose.setEnabled(ready);
+        open.setEnabled(ready);
+        send.setEnabled(ready);
+        mode.setEnabled(ready);
+        shortcuts.forEach(button -> button.setEnabled(ready));
+    }
+
+    boolean canClose() { return action.canClose(); }
+
+    private void send() {
+        if (owner.busy()) return;
+        String request = goal.getText().strip();
+        if (request.isEmpty()) return;
+        if (request.length() > 1600) {
+            reply(t("tooLong"), true);
+            return;
+        }
+        goal.setText("");
+        append(t("role.user"), request, false);
+        var local = StudioAgentGoal.local(request);
+        if (mode.getSelectedIndex() == 0 || local == StudioAgentGoal.GUIDE) {
+            advance(local, request);
+            return;
+        }
+        var preferences = owner.window().preferences();
+        var provider = preferences.aiProvider;
+        var executable = preferences.aiPaths.getOrDefault(provider, "");
+        owner.work(t("working"), () -> JSON.createObjectNode().put("ok", true)
+                .put("intent", StudioAgentGoal.classify(request, provider, executable).name()), false, result -> {
+            if (succeeded(result)) advance(StudioAgentGoal.valueOf(result.path("intent").asText()), request);
+        });
+    }
+
+    private void advance(StudioAgentGoal intent, String request) {
+        switch (intent) {
+            case CREATE_PROJECT: createProject(request, null); break;
+            case OPEN_PROJECT: openProject(); break;
+            case VERSIONS: versions(); break;
+            case SAVE_VERSION: saveVersion(); break;
+            case RESTORE_VERSION: restoreVersion(request); break;
+            case GIT_VERSION: enableGit(); break;
+            case IMPORT: chooseSource(); break;
+            case BUILD: build(request); break;
+            case GRAPH: graph(request); break;
+            case OBJECTS: objects(); break;
+            case VALIDATE: validateDraft(); break;
+            case REVIEW: review(request); break;
+            case HISTORY:
+                var id = StudioHistoryPanel.EXECUTION.matcher(request);
+                owner.showHistory(true, id.find() ? id.group() : "");
+                break;
+            case AUTOMATION: automationHistory(); break;
+            case GUIDE:
+                owner.askForHints(request, mode.getSelectedIndex() == 1);
+                break;
+            case DRAFT:
+                reply(t("draftAction"), false);
+                if (draft == null || projectHistory != null) owner.aiAction(request);
+                else owner.window().openAssistedDraft(draft, source.getText()).aiAction(request);
+                break;
+            default: reply(t("unclear"), false);
+        }
+    }
+
+    void createProject(String request, ObjectNode initial) {
+        if (!owner.canReplaceAgentDraft()) return;
+        var picker = new JFileChooser();
+        picker.setName("studio.assistant.projectFolder");
+        picker.setDialogTitle(t("projectParent"));
+        picker.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        var accessory = vertical(PANEL);
+        accessory.setBorder(pad(12, 9));
+        var title = label(t("projectName"), 13f, Font.BOLD, TEXT);
+        var match = QUOTED_NAME.matcher(request);
+        var name = new javax.swing.JTextField(match.find() ? match.group(1).strip() : t("projectDefault"), 14);
+        name.setName("studio.assistant.projectName");
+        title.setLabelFor(name);
+        stacked(accessory, title, 6);
+        stacked(accessory, name, 0);
+        picker.setAccessory(accessory);
+        if (picker.showDialog(owner.window(), t("createProject")) != JFileChooser.APPROVE_OPTION) return;
+        String chosen = name.getText().strip();
+        var parent = picker.getSelectedFile().toPath();
+        openProject(parent, chosen, initial);
+    }
+
+    void openProject() {
+        if (!owner.canReplaceAgentDraft()) return;
+        var picker = new JFileChooser();
+        picker.setName("studio.assistant.openProject");
+        picker.setDialogTitle(t("openProject"));
+        picker.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        if (picker.showOpenDialog(owner.window()) == JFileChooser.APPROVE_OPTION) {
+            openProject(picker.getSelectedFile().toPath(), null, null);
+        }
+    }
+
+    private void openProject(Path directory, String name, ObjectNode seed) {
+        var history = new StudioAgentHistory[1];
+        var initial = new ObjectNode[1];
+        owner.work(t("projectWorking"), () -> {
+            history[0] = name == null ? StudioAgentHistory.open(directory)
+                    : StudioAgentHistory.create(directory.resolve(name), name, seed);
+            initial[0] = history[0].draft("latest");
+            return JSON.createObjectNode().put("ok", true);
+        }, false, result -> {
+            if (!succeeded(result)) return;
+            adoptProject(history[0], initial[0]);
+            reply(t(name == null ? "projectOpened" : "projectCreated", projectHistory.name()), false);
+        });
+    }
+
+    void adoptProject(StudioAgentHistory history, ObjectNode configuration) {
+        projectHistory = history;
+        location = null;
+        prepared = null;
+        draft = configuration;
+        owner.adoptAgentDraft(draft, history.name());
+        source.setText(history.name());
+        source.setToolTipText(history.project().toString());
+    }
+
+    StudioAgentHistory historyProject() { return projectHistory; }
+
+    void configurationApplied(StudioProject project) {
+        prepared = project;
+        draft = project.workspace();
+    }
+
+    private void versions() {
+        owner.showHistory(false, "");
+    }
+
+    void saveVersion() {
+        if (requireProject()) recordVersion(owner.workspaceDraft(), "saved");
+    }
+
+    void restoreVersion(String request) {
+        if (!requireProject() || !owner.canRestoreAgentDraft()) return;
+        var history = projectHistory;
+        var match = REVISION.matcher(request);
+        String revision = match.find() ? match.group() : "previous";
+        if (!owner.confirm(t("restoreTitle"), paragraph(t("restoreScope"), TEXT), "studio.history.confirmRestore", t("restore"))) return;
+        var current = owner.workspaceDraft();
+        ObjectNode[] restored = {null};
+        owner.work(t("working"), () -> {
+            var result = history.restore(revision, current);
+            restored[0] = history.draft(result.path("revision").asText());
+            return result;
+        }, false, result -> {
+            if (!succeeded(result)) return;
+            adoptProject(history, restored[0]);
+            reply(t("restored"), false);
+        });
+    }
+
+    private void enableGit() {
+        if (!requireProject()) return;
+        var history = projectHistory;
+        owner.work(t("working"), history::enableGit, false, result -> {
+            if (succeeded(result)) reply(t("gitReady"), false);
+        });
+    }
+
+    private boolean requireProject() {
+        if (projectHistory != null) return true;
+        reply(t("needProject"), false);
+        return false;
+    }
+
+    void recordVersion(ObjectNode current, String event) {
+        var history = projectHistory;
+        if (history == null) return;
+        owner.work(t("working"), () -> history.record(current, event), false, result -> {
+            if (!succeeded(result)) return;
+            if (List.of("saved", "edited", "action").contains(event)) owner.changeVersionBaseline(current);
+            if (event.equals("saved") || result.path("gitPending").asBoolean()) {
+                reply(t(result.path("gitPending").asBoolean() ? "gitPending" : "versionSaved"), false);
+            }
+            owner.historyChanged();
+        });
+    }
+
+    private void chooseSource() {
+        if (projectHistory != null && !owner.canReplaceAgentDraft()) return;
+        var picker = new JFileChooser();
+        picker.setName("studio.assistant.picker");
+        picker.setDialogTitle(t("choose"));
+        picker.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES);
+        if (location != null) picker.setSelectedFile(location.toFile());
+        if (picker.showOpenDialog(owner.window()) != JFileChooser.APPROVE_OPTION) return;
+        location = picker.getSelectedFile().toPath().toAbsolutePath().normalize();
+        source.setText(location.getFileName() == null ? location.toString() : location.getFileName().toString());
+        source.setToolTipText(location.toString());
+        importFiles(JSON.createObjectNode());
+    }
+
+    private void importFiles(ObjectNode selected) {
+        var selectedLocation = location;
+        var plan = new StudioWorkspaceImport[1];
+        var imported = new ObjectNode[1];
+        owner.work(t("inspecting"), () -> {
+            plan[0] = StudioWorkspaceImport.inspect(selectedLocation, selected);
+            var preview = plan[0].preview();
+            if (preview.path("ready").asBoolean()) imported[0] = plan[0].draft();
+            return preview;
+        }, false, result -> {
+            if (!succeeded(result)) return;
+            if (!result.path("choose").isEmpty()) {
+                chooseFiles(selected, result.path("choose"));
+                return;
+            }
+            if (imported[0] == null) {
+                reply(t("noSource"), true);
+                return;
+            }
+            draft = imported[0];
+            prepared = null;
+            if (projectHistory != null) owner.adoptAgentDraft(draft, projectHistory.name());
+            var summary = new StringBuilder(t("imported"));
+            result.path("selected").fields().forEachRemaining(item -> summary.append("\n")
+                    .append(t("file." + item.getKey())).append(" · ").append(item.getValue().asText()));
+            if (!result.path("next").isEmpty()) {
+                for (var step : result.path("next")) summary.append("\n").append(t("next." + step.asText()));
+            } else summary.append("\n").append(t("next.graph"));
+            reply(summary.toString(), false);
+            recordVersion(draft, "imported");
+        });
+    }
+
+    private void chooseFiles(ObjectNode selections, JsonNode conflicts) {
+        var form = vertical(PANEL);
+        var choices = new java.util.LinkedHashMap<String, JComboBox<String>>();
+        for (var need : conflicts) {
+            String role = need.path("role").asText();
+            var filenames = new ArrayList<String>();
+            need.path("options").forEach(option -> filenames.add(option.asText()));
+            var options = new JComboBox<>(filenames.toArray(String[]::new));
+            var caption = label(t("file." + role), 13f, Font.BOLD, TEXT);
+            caption.setLabelFor(options);
+            stacked(form, caption, 5);
+            stacked(form, options, 9);
+            choices.put(role, options);
+        }
+        if (owner.confirm(t("chooseFiles"), form, "studio.assistant.chooseFiles", t("continue"))) {
+            var selected = selections.deepCopy();
+            choices.forEach((role, choice) -> selected.put(role, (String) choice.getSelectedItem()));
+            importFiles(selected);
+        }
+    }
+
+    private void build(String request) {
+        var sourceDraft = currentDraft();
+        if (sourceDraft == null || !StudioWorkspace.read(sourceDraft).has("jdbc")) {
+            reply(t("needSource"), false);
+            return;
+        }
+        var built = new StudioProject[1];
+        owner.work(t("building"), () -> {
+            var jdbc = StudioWorkspace.read(sourceDraft).properties("jdbc");
+            var tables = StudioTableImport.tables(owner.runtime, jdbc).path("tables");
+            var names = new ArrayList<String>();
+            var candidates = new ArrayList<JsonNode>();
+            for (var table : tables) {
+                if (table.path("display").asText().startsWith("dy_action.")) continue;
+                candidates.add(table);
+            }
+            if (candidates.isEmpty()) return JSON.createObjectNode().put("ok", false).put("message", t("noTables"));
+            var mentioned = candidates.stream().filter(table -> mentions(request, table.path("name").asText())
+                    || mentions(request, table.path("display").asText())).collect(java.util.stream.Collectors.toList());
+            var scope = mentioned.isEmpty() ? candidates : mentioned;
+            if (scope.size() > 8) {
+                return JSON.createObjectNode().put("ok", false).put("message", t("specifyTables"))
+                        .set("tables", JSON.valueToTree(scope.stream().limit(20).map(table -> table.path("display").asText()).collect(java.util.stream.Collectors.toList())));
+            }
+            String primary = "";
+            int connections = -1;
+            for (var table : scope) {
+                String name = table.path("display").asText();
+                var description = StudioTableImport.describeTable(owner.runtime, jdbc, table);
+                if (description.path("primaryKey").isEmpty()) continue;
+                names.add(name);
+                if (description.path("foreignKeys").size() > connections) {
+                    primary = name;
+                    connections = description.path("foreignKeys").size();
+                }
+            }
+            if (names.isEmpty()) return JSON.createObjectNode().put("ok", false).put("message", t("noKeys"));
+            var options = JSON.createObjectNode().put("tables", String.join(",", names)).put("primary", primary);
+            try (var tools = new StudioWorkspaceTools(sourceDraft, "", "", owner.runtime, null)) {
+                built[0] = tools.buildDraft(options);
+            }
+            return JSON.createObjectNode().put("ok", true).put("tables", String.join(" · ", names));
+        }, false, result -> {
+            if (result.has("tables") && result.path("tables").isArray()) {
+                var names = new ArrayList<String>();
+                result.path("tables").forEach(name -> names.add(name.asText()));
+                reply(t("specifyTables") + "\n" + String.join(" · ", names), false);
+            } else if (succeeded(result)) {
+                prepared = built[0];
+                draft = prepared.workspace();
+                if (projectHistory != null) owner.adoptAgentDraft(draft, projectHistory.name());
+                reply(t("built", result.path("tables").asText()), false);
+                recordVersion(draft, "generated");
+            }
+        });
+    }
+
+    private void graph(String request) {
+        StudioProject project = project();
+        if (project != null) {
+            openGraph(project);
+            return;
+        }
+        var staged = currentDraft();
+        if (staged == null) {
+            reply(t("needSource"), false);
+            return;
+        }
+        if (!StudioWorkspace.read(staged).has("mapping")) {
+            build(request);
+            return;
+        }
+        var created = new StudioProject[1];
+        owner.work(t("working"), trace -> {
+            var types = owner.agentClient().discover(staged, trace).path("classes");
+            if (types.isEmpty()) return JSON.createObjectNode().put("ok", false).put("message", t("noObjects"));
+            JsonNode match = types.get(0);
+            for (var type : types) {
+                if (mentions(request, type.path("label").asText())) { match = type; break; }
+            }
+            created[0] = StudioProject.readOnly(staged, match.path("label").asText(), match.path("iri").asText());
+            return JSON.createObjectNode().put("ok", true);
+        }, false, result -> {
+            if (succeeded(result)) {
+                prepared = created[0];
+                openGraph(prepared);
+            }
+        });
+    }
+
+    private void openGraph(StudioProject project) {
+        try {
+            var connected = owner.agentCredentials(project);
+            if (connected != null) {
+                prepared = connected;
+                reply(t("opened", connected.name()), false);
+                if (projectHistory != null) owner.useProject(connected, "ontology");
+                else owner.window().openGeneratedGraph(connected);
+            }
+        } catch (Exception failure) { reply(StudioAgentCli.message(failure), true); }
+    }
+
+    private void objects() {
+        var project = connectedProject();
+        if (project == null) return;
+        owner.work(t("working"), trace -> readObjects(project, trace), false, result -> {
+            if (!succeeded(result)) return;
+            var titles = new ArrayList<String>();
+            result.path("rows").forEach(row -> titles.add("• " + row.path("title").asText()));
+            reply(titles.isEmpty() ? t("noObjects") : t("objects") + "\n" + String.join("\n", titles), false);
+        });
+    }
+
+    private ObjectNode readObjects(StudioProject project, StudioRun trace) throws Exception {
+        var query = owner.runtime.openWorkspaceQuery();
+        try {
+            return new StudioObjectReader(owner.runtime, query).page(project.workspace(), project.classIri(),
+                    project.titleProperty(), 0, 25, trace);
+        } finally { owner.runtime.closeWorkspaceQuery(query); }
+    }
+
+    private void validateDraft() {
+        var staged = currentDraft();
+        if (staged == null) { reply(t("needSource"), false); return; }
+        owner.work(t("working"), () -> {
+            try (var tools = new StudioWorkspaceTools(staged, "", "", owner.runtime, null)) {
+                return tools.run(StudioWorkspaceTools.Tool.VALIDATE, JSON.createObjectNode());
+            }
+        }, false, result -> {
+            if (succeeded(result)) reply(t("valid"), false);
+        });
+    }
+
+    private void review(String request) {
+        var project = connectedProject();
+        if (project == null) return;
+        if (project.readOnly()) { reply(t("needsAction"), false); return; }
+        owner.work(t("working"), trace -> readObjects(project, trace), false, result -> {
+            if (!succeeded(result)) return;
+            var rows = result.path("rows");
+            var matches = new ArrayList<JsonNode>();
+            for (var row : rows) {
+                String iri = row.path("iri").asText();
+                String key = iri.substring(Math.max(iri.lastIndexOf('/'), iri.lastIndexOf('#')) + 1);
+                if (mentions(request, key) || mentions(request, row.path("title").asText())) matches.add(row);
+            }
+            if (matches.size() == 1) reviewTarget(project, matches.get(0), request);
+            else {
+                var choices = new ArrayList<Choice>();
+                rows.forEach(row -> choices.add(new Choice(row.path("title").asText(), row)));
+                var chosen = choose(t("chooseObject"), choices, "studio.assistant.object");
+                if (chosen != null) reviewTarget(project, chosen, request);
+            }
+        });
+    }
+
+    private void reviewTarget(StudioProject project, JsonNode row, String request) {
+        String iri = row.path("iri").asText();
+        owner.work(t("checkingRules"), trace -> JSON.createObjectNode().put("ok", true)
+                .set("suggestions", owner.agentClient().suggestions(project, iri, trace)), false, result -> {
+            if (!succeeded(result)) return;
+            var choices = new ArrayList<Choice>();
+            for (var suggestion : result.path("suggestions")) {
+                String name = suggestion.path("actionType").path("apiName").asText();
+                if (!name.isBlank()) choices.add(new Choice(name, suggestion));
+            }
+            if (choices.isEmpty()) { reply(t("noAction"), false); return; }
+            var matching = choices.stream().filter(item -> mentions(request, item.label)).collect(java.util.stream.Collectors.toList());
+            JsonNode selected = matching.size() == 1 ? matching.get(0).value
+                    : choices.size() == 1 ? choices.get(0).value : choose(t("chooseAction"), choices, "studio.assistant.action");
+            if (selected == null) return;
+            if ("BLOCKED".equals(selected.path("status").asText())) {
+                reply(selected.path("message").asText(t("blocked")), false);
+                return;
+            }
+            String name = selected.path("actionType").path("apiName").asText();
+            var reviewed = project.forObjectAction(project.classIri(), project.objectLabel(), name, name);
+            var proposed = (ObjectNode) selected.deepCopy();
+            var minutes = MINUTES.matcher(request);
+            if (minutes.find()) {
+                for (var parameter : proposed.path("actionType").path("parameters")) {
+                    String field = parameter.path("name").asText();
+                    if (field.equalsIgnoreCase("duration") || field.equalsIgnoreCase("minutes")) {
+                        proposed.withObjectProperty("parameters").put(field, Integer.parseInt(minutes.group(1)));
+                    }
+                }
+            }
+            reply(t("reviewReady", row.path("title").asText()), false);
+            action.open(reviewed, iri, row.path("title").asText(), proposed, receipt -> {
+                if (receipt.path("ok").asBoolean()) {
+                    String id = receipt.path("executionId").asText();
+                    reply(t("receipt", id), false);
+                    latestReplyCard.setName("studio.assistant.receipt");
+                    var details = button("studio.assistant.receipt.details", t("receiptDetails"), false);
+                    details.addActionListener(event -> owner.showHistory(true, id));
+                    stacked(latestReplyCard, details, 0);
+                    messages.revalidate();
+                } else reply(receipt.path("message").asText(t("blocked")), true);
+            });
+        });
+    }
+
+    private void automationHistory() {
+        var project = connectedProject();
+        if (project == null) return;
+        if (project.readOnly()) { reply(t("needsAction"), false); return; }
+        owner.work(t("working"), () -> owner.runtime.actionClient(project.endpoint(), project.token())
+                .inspect("automation-runs", JSON.createObjectNode().put("limit", 10)), false, result -> {
+            if (!succeeded(result)) return;
+            var rows = result.path("response");
+            if (rows.isObject()) rows = rows.path("executions");
+            var lines = new ArrayList<String>();
+            for (var row : rows) {
+                String id = row.path("executionId").asText(row.path("sourceExecutionId").asText());
+                if (!id.isBlank()) lines.add(row.path("status").asText() + " · " + id);
+            }
+            reply(lines.isEmpty() ? t("noHistory") : t("history") + "\n" + String.join("\n", lines), false);
+        });
+    }
+
+    private JsonNode choose(String title, List<Choice> options, String component) {
+        if (options.isEmpty()) { reply(t("noObjects"), false); return null; }
+        var choices = new JComboBox<>(options.toArray(Choice[]::new));
+        choices.setName(component);
+        if (!owner.confirm(title, choices, component + ".confirm", t("continue"))) return null;
+        return ((Choice) choices.getSelectedItem()).value;
+    }
+
+    private ObjectNode currentDraft() {
+        if (draft != null) return draft.deepCopy();
+        var project = project();
+        return project == null ? null : project.workspace();
+    }
+
+    StudioProject project() {
+        if (prepared != null) return prepared;
+        if (projectHistory != null) return owner.profile();
+        if (draft != null) {
+            return draft.has("business") ? new StudioProject(draft, (ObjectNode) draft.path("business"), "") : null;
+        }
+        return owner.agentProject();
+    }
+
+    private StudioProject connectedProject() {
+        try {
+            var project = project();
+            if (project != null) {
+                prepared = owner.agentCredentials(project);
+                return prepared;
+            }
+            reply(t("needGraph"), false);
+        } catch (Exception failure) { reply(StudioAgentCli.message(failure), true); }
+        return null;
+    }
+
+    private void openNormal() {
+        if (draft == null || projectHistory != null) owner.navigate("setup");
+        else owner.window().openAssistedDraft(draft, source.getText());
+    }
+
+    private boolean succeeded(ObjectNode result) {
+        if (result.path("ok").asBoolean()) return true;
+        reply(result.path("message").asText(result.path("response").path("message").asText(t("failure"))), true);
+        return false;
+    }
+
+    private void reply(String body, boolean error) {
+        append(t("role.assistant"), body, error);
+        owner.message(error ? t("failure") : t("ready"), error);
+    }
+
+    private void append(String speaker, String content, boolean error) {
+        var card = vertical(PANEL);
+        card.setBorder(outline(10, 12));
+        stacked(card, label(speaker, 13, Font.BOLD, error ? AMBER : ACCENT), 3);
+        var message = paragraph(content, TEXT);
+        message.setFocusable(true);
+        if (speaker.equals(t("role.assistant"))) {
+            if (latestReply != null) latestReply.setName(null);
+            latestReply = message;
+            latestReplyCard = card;
+            latestReply.setName("studio.assistant.reply");
+        }
+        stacked(card, message, 0);
+        stacked(messages, card, 8);
+        messages.revalidate();
+        javax.swing.SwingUtilities.invokeLater(() -> thread.getVerticalScrollBar().setValue(thread.getVerticalScrollBar().getMaximum()));
+    }
+
+    private static boolean mentions(String request, String name) {
+        if (name.isBlank()) return false;
+        String phrase = request.toLowerCase(Locale.ROOT);
+        String term = name.toLowerCase(Locale.ROOT);
+        if (term.matches("[a-z0-9_]+")) {
+            return Pattern.compile("(?<![a-z0-9_])" + Pattern.quote(term) + "(?![a-z0-9_])").matcher(phrase).find();
+        }
+        return phrase.contains(term);
+    }
+
+    private String t(String key, Object... variables) {
+        return String.format(owner.text.locale(), words.getString(key), variables);
+    }
+
+    private static final class Choice {
+        final String label;
+        final JsonNode value;
+        Choice(String label, JsonNode value) { this.label = label; this.value = value; }
+        @Override public String toString() { return label; }
+    }
+}

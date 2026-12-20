@@ -23,6 +23,14 @@ Preview 10 brings Eclipse Layout Kernel to the native desktop graph. Explore pur
 
 A purchase order belongs in a decision alongside its supplier and destination. The ontology gives those concepts stable names and relationships over the underlying databases. Studio uses those same relationships to explore the business and explain Action eligibility. In the procurement example, putting a supplier on hold blocks approval of its linked purchase orders. The graph shows which orders were affected and why.
 
+## Watch Agent take a task from import to execution
+
+Open **Ask Agent** in the development build and describe the work you want to do. The walkthrough creates a project, imports source files, opens the live ontology, and follows a booking from Action review through its audit receipt. See the native version timeline and restore an earlier configuration from inside Studio. The video also shows tips pointing to real controls, project-scoped skills, and actual MCP import, relationship, and preflight calls. It includes Chinese on-screen instructions, optional English captions, and chapter markers.
+
+[![Dy-Ontop Studio Agent walkthrough showing an imported ontology and its live booking relationships](docs/dy-ontop/assets/dy-ontop-studio-agent-zh.jpg)](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
+
+[Watch or download the Agent walkthrough](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
+
 ## Watch the Studio feature tour
 
 Explore the ontology graph, import relationships from a database, and review governed Actions and their receipts. The tour also shows form-based modeling, automation, and native workspace splitting. The Chinese desktop recording includes on-screen explanations, light interface sound effects, chapters, and selectable English captions.
@@ -35,7 +43,7 @@ In the development build, click the theme in the workspace header to choose ligh
 
 The development build's AI assistant connects to Codex, Claude Code, Gemini CLI and custom JSON stdio adapters. Describe a business model to build a read-only virtual knowledge graph, or describe a state transition to prepare a governed Action draft. [AI CLI setup and walkthrough](docs/dy-ontop/13-ai-cli.md)
 
-The **Agent workspace** previews the skill files for your chosen project before attaching them. Use the bundled `dyontop workspace` CLI to explore live relationships, build a VKG, draft an Action, or review and submit a published Action. MCP clients can explore and preflight through the same workspace. [Project skills, CLI, and MCP](docs/dy-ontop/14-agent-workspace.md)
+The regular workspace offers forms and graph controls. **Ask Agent** opens on a fresh start and guides common tasks with the built-in assistant or a configured AI CLI. **Versions and audit** is built into Studio. Compare configuration changes, reopen an earlier version as a new draft, and inspect who executed an Action and which object version changed. The timeline works out of the box, and projects can optionally mirror snapshots to local Git. The **Agent workspace** previews project skills. The bundled CLI and MCP tools can recognize sources, create workspace drafts, explore relationships, and preflight Actions. [Desktop entry points, project history, CLI, and MCP](docs/dy-ontop/14-agent-workspace.md)
 
 ## Connect and design with forms
 

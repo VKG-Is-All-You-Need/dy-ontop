@@ -26,7 +26,7 @@ VOCABULARY = "https://example.org/bookings/"
 
 
 @contextmanager
-def booking_data(launcher, folder, equipment=False, assistant=False, auditor_token=None):
+def booking_data(launcher, folder, equipment=False, assistant=False, auditor_token=None, history_access=False):
     folder.mkdir(parents=True, exist_ok=True)
     fixture = FIXTURE
     vocabulary = VOCABULARY
@@ -88,7 +88,8 @@ def booking_data(launcher, folder, equipment=False, assistant=False, auditor_tok
         database_environment = {**os.environ, **action_environment}
         subprocess.run([*jdbc, fixture / "bookings.sql", sql, sql.with_name("workflow-schema.sql")], env=database_environment, check=True, timeout=30)
         digest = hashlib.sha256(token.encode()).hexdigest()
-        identities = f"{digest}=north|studio-smoke|booking_editor\n"
+        roles = "booking_editor,action_history" if history_access else "booking_editor"
+        identities = f"{digest}=north|studio-smoke|{roles}\n"
         if auditor_token:
             audit_digest = hashlib.sha256(auditor_token.encode()).hexdigest()
             identities += f"{audit_digest}=north|studio-auditor|action_auditor\n"
@@ -147,7 +148,7 @@ def saved_catalogue(folder, secrets_to_check):
 
 @contextmanager
 def booking_workspace(launcher, folder):
-    with booking_data(launcher, folder) as (archive, port, token, password):
+    with booking_data(launcher, folder, history_access=True) as (archive, port, token, password):
         yield (["--workspace", archive, "--action-port", port], {"DYONTOP_STUDIO_ACTION_TOKEN": token}, "booking")
         _, profiles = saved_catalogue(folder, [token, password])
         profile, mapping, _ = profiles["Rehearsal scheduling"]
@@ -261,6 +262,7 @@ def project_agent(package):
                 "--out", action_archive)
             cli("workspace", "validate", "--workspace", action_archive)
             verify_mcp(executable, project, endpoint, environment)
+            verify_import_mcp(executable, project, archive, endpoint, environment)
 
             service = ["--endpoint", endpoint]
             assert "confirmBooking" in json.dumps(cli("workspace", "catalog", *service)["response"])
@@ -287,6 +289,15 @@ def project_agent(package):
             assert receipt in json.dumps(cli("workspace", "history", *service, audit=True)["response"])
             assert isinstance(cli("workspace", "automation-runs", *service, audit=True)["response"], list)
             assert cli("workspace", "query", "--query", f"ASK {{ <{target}> <{VOCABULARY}status> 'CONFIRMED' }}")["value"]
+            managed = directory / "Studio versioned project"
+            cli("agent", "create", "--project", managed)
+            shutil.copyfile(archive, managed / "booking.zip")
+            saved = cli("agent", "save-version", "--project", managed, "--workspace", "booking.zip")
+            version = cli("agent", "version", "--project", managed)
+            assert version["revision"] == saved["revision"] and version["changes"]["business"] == "added"
+            assert cli("workspace", "object", "--project", managed, "--iri", target)["title"] == "Panel rehearsal"
+            cli("agent", "restore-version", "--project", managed, "--confirm")
+            assert len(cli("agent", "versions", "--project", managed)["versions"]) == 3
             cli("agent", "detach")
             assert not (project / ".dyontop/agent.json").exists() and archive.is_file()
             assert not (project / ".agents/skills/dyontop-workspace/SKILL.md").exists()
@@ -321,6 +332,43 @@ def verify_mcp(executable, project, endpoint, environment):
     assert all(replies[i]["error"]["code"] == -32602 for i in (4, 5, 6))
     assert replies[7]["result"]["isError"]
     assert not replies[8]["result"]["isError"]
+
+
+def verify_import_mcp(executable, project, archive, endpoint, environment):
+    sources = project / "Incoming ontology"
+    sources.mkdir()
+    with ZipFile(archive) as source:
+        for name in ("orders.ttl", "orders.obda", "orders.properties", "business.json"):
+            (sources / name).write_bytes(source.read(name))
+    def request(identifier, method, **parameters):
+        return {"jsonrpc": "2.0", "id": identifier, "method": method, "params": parameters}
+
+    messages = [
+        request(1, "initialize", protocolVersion="2025-11-25"),
+        request(2, "tools/list"),
+        request(3, "tools/call", name="workspace_import_preview", arguments={}),
+        request(4, "tools/call", name="workspace_import", arguments={"save-as": "../escaped.zip"}),
+        request(5, "tools/call", name="workspace_import", arguments={"save-as": "Agent imported.zip"}),
+        request(6, "tools/call", name="workspace_objects", arguments={"limit": 5}),
+        request(7, "tools/call", name="workspace_edit_model", arguments={
+            "kind": "OBJECT", "name": "Cancellation notice", "save-as": "Agent edited.zip"}),
+        request(8, "tools/call", name="workspace_schema", arguments={}),
+    ]
+    result = subprocess.run([executable, "agent", "mcp", "--import-dir", sources, "--endpoint", endpoint], cwd=project,
+                            env=environment, input="".join(json.dumps(message) + "\n" for message in messages),
+                            capture_output=True, text=True, timeout=65, check=True)
+    replies = {item["id"]: item for item in map(json.loads, result.stdout.splitlines())}
+    tools = {tool["name"] for tool in replies[2]["result"]["tools"]}
+    assert {"workspace_import", "workspace_import_preview", "workspace_build_vkg", "workspace_edit_model"} <= tools
+    assert "workspace_apply" not in tools and not (project / "escaped.zip").exists()
+    assert json.loads(replies[3]["result"]["content"][0]["text"])["mode"] == "mapped"
+    assert replies[4]["result"]["isError"]
+    assert not any(replies[i]["result"]["isError"] for i in (5, 6, 7, 8)), replies
+    assert "Panel rehearsal" in replies[6]["result"]["content"][0]["text"]
+    assert "Cancellation notice" in replies[8]["result"]["content"][0]["text"]
+    with ZipFile(sources / "Agent imported.zip") as destination:
+        assert b"jdbc.password" not in destination.read("orders.properties")
+    assert not (sources / ".agents").exists()
 
 
 def verify_assistant_export(folder, java, server, properties, token, jdbc, environment):

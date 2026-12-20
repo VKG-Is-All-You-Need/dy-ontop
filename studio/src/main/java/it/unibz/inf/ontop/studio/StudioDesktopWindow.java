@@ -47,6 +47,7 @@ final class StudioDesktopWindow extends JFrame {
     private final Map<UUID, StudioWorkspaceSession> workspaces = new LinkedHashMap<>();
     private final StudioDock dock;
     private final StudioChrome chrome;
+    private final StudioCoach coach;
     private final JPanel sidebar;
     private final JLabel status = label("", 12f, Font.PLAIN, MUTED);
     private final JProgressBar progress = new JProgressBar();
@@ -68,6 +69,7 @@ final class StudioDesktopWindow extends JFrame {
         legacy = runtime.applicationData().resolve("business-workspace.zip");
         dock = new StudioDock(this);
         chrome = new StudioChrome(this);
+        coach = new StudioCoach(this, text.locale());
         saveTimer = new Timer(400, event -> saveLayout());
         saveTimer.setRepeats(false);
 
@@ -119,6 +121,7 @@ final class StudioDesktopWindow extends JFrame {
             for (UUID id : store.savedWorkspaces()) create(id).restore(store.workspace(id));
             legacyFound = !catalogueExists && Files.isRegularFile(legacy);
             if (preferences.reopenWorkspace && saved.has("layout")) {
+                saved.path("historyProjects").fields().forEachRemaining(entry -> reopenHistory(entry.getKey(), entry.getValue().asText()));
                 var known = new HashSet<>(store.savedWorkspaces());
                 saved.path("workspaceIds").forEach(node -> known.add(UUID.fromString(node.asText())));
                 initial = StudioDockLayout.load(saved.path("layout"), known);
@@ -135,7 +138,7 @@ final class StudioDesktopWindow extends JFrame {
         } else if (legacyFound && preferences.reopenWorkspace) {
             readArchives(List.of(legacy), true);
         } else if (dock.state().selected() == null) {
-            navigate(create(UUID.randomUUID()), "ontology");
+            newAgentWorkspace();
         }
         if (!writable) message(text.get("project.catalogueReadFailed"), true);
     }
@@ -146,9 +149,21 @@ final class StudioDesktopWindow extends JFrame {
         return workspace;
     }
 
+    private void reopenHistory(String id, String directory) {
+        try {
+            var key = UUID.fromString(id);
+            var project = StudioAgentHistory.open(Path.of(directory));
+            var draft = project.draft("latest");
+            workspaces.computeIfAbsent(key, unused -> new StudioWorkspaceSession(this, key)).reopenHistory(project, draft);
+        } catch (IOException | IllegalArgumentException unavailable) {
+            // A moved project can be reopened by selecting its current folder.
+        }
+    }
+
     Collection<StudioWorkspaceSession> workspaces() { return List.copyOf(workspaces.values()); }
 
     void newWorkspace() { navigate(create(UUID.randomUUID()), "setup"); }
+    void newAgentWorkspace() { navigate(create(UUID.randomUUID()), "assistant"); }
 
     void openGeneratedGraph(StudioProject project) {
         var created = create(UUID.randomUUID());
@@ -156,9 +171,37 @@ final class StudioDesktopWindow extends JFrame {
         created.useProject(project, "ontology");
     }
 
+    void showCurrentHints() {
+        var tab = dock.state().selected();
+        var workspace = active();
+        if (tab == null || workspace == null) return;
+        var topic = StudioTaskHints.topic("", tab.view);
+        showHints(workspace, topic, StudioTaskHints.local(topic, text.locale()));
+    }
+
+    void showHints(StudioWorkspaceSession workspace, StudioTaskHints.Topic topic, List<StudioTaskHints.Step> steps) {
+        if (active() != workspace) return;
+        var tab = dock.state().selected();
+        if (tab == null || !tab.view.equals(topic.view)) navigate(workspace, topic.view);
+        SwingUtilities.invokeLater(() -> {
+            if (active() == workspace && !coach.show(workspace.view(topic.view), () -> active() == workspace, steps)) {
+                message(text.get("hints.unavailable"), false);
+            }
+        });
+    }
+
+    StudioWorkspaceSession openAssistedDraft(ObjectNode draft, String name) {
+        var created = create(UUID.randomUUID());
+        if (draft.has("business")) created.restore(draft);
+        else created.importDraft(draft, name, false, null);
+        navigate(created, "setup");
+        return created;
+    }
+
     void openWorkspace(UUID id) {
         var workspace = workspaces.get(id);
-        if (workspace != null) navigate(workspace, workspace.profile() == null ? "setup" : "ontology");
+        if (workspace != null) navigate(workspace, workspace.historyProject() != null ? "assistant"
+                : workspace.profile() == null ? "setup" : "ontology");
     }
 
     void navigate(String page) {
@@ -221,6 +264,7 @@ final class StudioDesktopWindow extends JFrame {
         var selected = dock.state().selected();
         if (isActive(workspace)) chrome.active(selected == null ? null : selected.view, workspace.name());
         chrome.updateWorkspaces(workspaces(), currentWorkspace);
+        if (!starting && writable && workspace.historyProject() != null) saveTimer.restart();
     }
 
     private StudioWorkspaceSession active() { return workspaces.get(currentWorkspace); }
@@ -232,7 +276,7 @@ final class StudioDesktopWindow extends JFrame {
             return false;
         }
         try {
-            store.saveProject(workspace.id, archive, dock.state());
+            store.saveProject(workspace.id, archive, dock.state(), historyPaths());
             return true;
         } catch (IOException | RuntimeException e) {
             message(text.get("project.catalogueSaveFailed"), true);
@@ -243,10 +287,19 @@ final class StudioDesktopWindow extends JFrame {
     private void saveLayout() {
         if (!writable || starting) return;
         try {
-            store.save(dock.state());
+            store.save(dock.state(), historyPaths());
         } catch (IOException | RuntimeException e) {
             message(text.get("project.catalogueSaveFailed"), true);
         }
+    }
+
+    private Map<UUID, Path> historyPaths() {
+        var paths = new LinkedHashMap<UUID, Path>();
+        for (var workspace : workspaces.values()) {
+            var project = workspace.historyProject();
+            if (project != null) paths.put(workspace.id, project.project());
+        }
+        return paths;
     }
 
     void openProject() {

@@ -191,6 +191,11 @@ final class StudioWorkbench extends JPanel {
 
     ObjectNode snapshot() { return workspace.deepCopy(); }
 
+    void markSaved(ObjectNode snapshot) {
+        baseline = snapshot;
+        updateControls();
+    }
+
     void editOntology(String content) {
         workspace.withObjectProperty("documents").put("ontology", content);
         if (active.equals("ontology")) showDocument();
@@ -285,6 +290,10 @@ final class StudioWorkbench extends JPanel {
     void exportProject() { save(true); }
 
     private void save(boolean choose) {
+        if (!choose && owner.historyProject() != null) {
+            owner.saveProjectVersion();
+            return;
+        }
         Path target = file;
         if (target == null || choose) {
             var chooser = chooser();
