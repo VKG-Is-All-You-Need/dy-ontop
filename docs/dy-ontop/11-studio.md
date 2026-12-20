@@ -59,6 +59,12 @@ Studio 移植了 Orca 的标签组拆分树、空组收拢、标签跨组移动�
 | --- | --- |
 | [![浅色桌面显示本体图谱和供应商动作回执](assets/studio-appearance-light.jpg)](assets/studio-appearance-light.jpg) | [![深色桌面显示同一图谱、选中对象和动作回执](assets/studio-appearance-dark.jpg)](assets/studio-appearance-dark.jpg) |
 
+## 更新 Studio
+
+Studio 启动后会在后台检查 GitHub Releases。也可以点 **帮助 → 检查更新**。有适用于当前系统的新版时，点 **下载并安装**。Studio 校验安装包，按正常退出流程保存工作区，完成更新后重新打开。可以在设置里关闭启动时的自动检查。
+
+Windows 安装版使用 MSI 完成原位升级。便携包会把升级前的应用目录保存在旁边的 `.dyontop-previous-…` 文件夹，以便回看。项目版本、工作区和业务数据按原位置访问。
+
 ## Windows 卸载
 
 退出 Studio 后，在 **设置 → 应用 → 已安装的应用** 中找到 **Dy-Ontop Studio**，选择卸载。勾选 **同时清理本地数据** 会移除自动保存的工作区目录、标签页布局、偏好设置和已校验的 JDBC 缓存。此选项默认关闭。卸载会保留你自己的数据库和导出的工作区文件。

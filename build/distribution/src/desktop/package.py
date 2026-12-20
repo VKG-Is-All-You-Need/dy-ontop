@@ -21,6 +21,7 @@ MAIN = "it.unibz.inf.ontop.studio.StudioDesktop"
 CLI = "it.unibz.inf.ontop.studio.StudioAgentCli"
 DESKTOP_SOURCES = Path(__file__).resolve().parent
 PG_VERSION = "14.25.0"
+RELEASE_TAG = "dyontop-studio-v0.1.0-preview.11"
 CENTRAL = "https://repo.maven.apache.org/maven2/"
 TARGETS = {
     ("Linux", "x64"): ("linux-x64", "linux-amd64",
@@ -131,6 +132,18 @@ def configure_uninstaller(installer, actions):
                     "-Installer", str(installer), "-Actions", str(actions)], check=True)
 
 
+def release_version(tag):
+    match = re.fullmatch(r"dyontop-studio-v(\d+)\.(\d+)\.(\d+)-preview\.(\d+)", tag)
+    if not match:
+        raise ValueError("Expected a Dy-Ontop Studio preview tag")
+    major, minor, patch, preview = map(int, match.groups())
+    return f"{major}.{minor}.{patch * 1000 + preview}"
+
+
+def stamp_image(file, tag, target, kind):
+    file.write_text(f"tag={tag}\nplatform={target}\nkind={kind}\n", encoding="ascii")
+
+
 def package(args):
     system = platform.system()
     target, postgres, expected = native_platform()
@@ -147,6 +160,7 @@ def package(args):
                     if entry.external_attr >> 16 & 0o111:
                         (app / entry.filename).chmod(0o755)
         install_postgres(app / "postgres", postgres, expected, args.postgres_archive)
+        stamp_image(app / "studio-release.properties", args.release_tag, target, "portable")
         shutil.copy2(Path(__file__).with_name("studio-icon.png"), app / "studio-icon.png")
         prepare_launcher(app)
         console = work / "cli-launcher.properties"
@@ -157,7 +171,8 @@ def package(args):
         images = work / "images"
         images.mkdir()
         icon = app_icon(work, system)
-        version = args.version
+        native_version = args.version or release_version(args.release_tag)
+        version = native_version
         if system == "Darwin" and version.split(".", 1)[0] == "0":
             # macOS requires a positive first component in CFBundleVersion.
             version = "1" + version[1:]
@@ -175,10 +190,15 @@ def package(args):
             if uninstall_actions:
                 setup = work / "setup"
                 setup.mkdir()
-                subprocess.run([args.jpackage, "--name", NAME, "--app-version", args.version, "--vendor", "Dy-Ontop",
-                                "--type", "msi", "--app-image", str(image), "--dest", str(setup),
-                                          "--win-per-user-install", "--win-dir-chooser", "--win-menu", "--win-shortcut",
-                                          "--win-upgrade-uuid", "39bceb91-fd0a-4f50-b9cd-57bf86b119c0"], check=True)
+                marker = image / "app" / "studio-release.properties"
+                stamp_image(marker, args.release_tag, target, "msi")
+                try:
+                    subprocess.run([args.jpackage, "--name", NAME, "--app-version", native_version, "--vendor", "Dy-Ontop",
+                                    "--type", "msi", "--app-image", str(image), "--dest", str(setup),
+                                    "--win-per-user-install", "--win-dir-chooser", "--win-menu", "--win-shortcut",
+                                    "--win-upgrade-uuid", "39bceb91-fd0a-4f50-b9cd-57bf86b119c0"], check=True)
+                finally:
+                    stamp_image(marker, args.release_tag, target, "portable")
                 installer, = setup.glob("*.msi")
                 configure_uninstaller(installer, uninstall_actions)
                 shutil.move(installer, base.with_suffix(".msi"))
@@ -191,7 +211,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--version", default="0.1.10")
+    parser.add_argument("--version")
+    parser.add_argument("--release-tag", default=RELEASE_TAG)
     parser.add_argument("--java-home", default=os.environ.get("JAVA_HOME", ""))
     parser.add_argument("--jpackage", default="jpackage")
     parser.add_argument("--postgres-archive", type=Path)

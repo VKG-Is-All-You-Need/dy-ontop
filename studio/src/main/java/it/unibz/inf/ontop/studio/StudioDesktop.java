@@ -36,17 +36,23 @@ public final class StudioDesktop {
                     .getParent().getParent();
             System.setProperty("logback.configurationFile", bundle.resolve("log/logback.xml").toString());
             var workspace = StudioWorkspace.sample(bundle);
+            var installed = updateInstallation(bundle);
             var runtime = new StudioRuntime(actionPort, workspace, System.getenv("DYONTOP_STUDIO_ACTION_TOKEN"),
                     bundle, applicationData);
             Runtime.getRuntime().addShutdownHook(new Thread(runtime::close, "studio-shutdown"));
             SwingUtilities.invokeLater(() -> {
                 StudioLook.install(preferences.appearance);
-                new StudioDesktopWindow(runtime, text, bundle.resolve("studio-icon.png"), workspaceFiles, preferences).setVisible(true);
+                new StudioDesktopWindow(runtime, text, bundle.resolve("studio-icon.png"), workspaceFiles, preferences, installed).setVisible(true);
             });
         } catch (Exception e) {
             SwingUtilities.invokeAndWait(() -> JOptionPane.showMessageDialog(null, e.getMessage(),
                     text.get("app.title"), JOptionPane.ERROR_MESSAGE));
             System.exit(1);
         }
+    }
+
+    private static StudioUpdate updateInstallation(Path bundle) {
+        try { return StudioUpdate.installed(bundle); }
+        catch (java.io.IOException | IllegalArgumentException invalidMetadata) { return null; }
     }
 }

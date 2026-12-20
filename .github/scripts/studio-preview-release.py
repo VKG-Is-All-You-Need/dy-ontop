@@ -40,14 +40,14 @@ def require(condition, message):
 
 
 def verify(repository, tag, run_id):
-    source = api(f'repos/{repository}/git/ref/tags/{tag}')['object']
-    if source['type'] == 'tag':
-        source = api(f'repos/{repository}/git/tags/{source["sha"]}')['object']
-    require(source['type'] == 'commit', f'{tag} must resolve to a commit')
     run = api(f'repos/{repository}/actions/runs/{run_id}')
-    require(run['head_sha'] == source['sha'] and run['head_branch'] == tag and run['event'] == 'push'
+    require(run['head_branch'] in ('dy-ontop/studio', tag) and run['event'] == 'push'
             and run['path'] == '.github/workflows/dy-ontop.yml' and run['status'] == 'completed',
-            'The source run must be the completed Studio test workflow for this exact tag')
+            'Select a completed Studio test run from the development branch or the matching tag')
+    source = run['head_sha']
+    ci = api(f'repos/{repository}/actions/workflows/main.yml/runs?head_sha={source}&event=push&per_page=20')
+    require(any(result['conclusion'] == 'success' for result in ci['workflow_runs']) or run['head_branch'] == tag,
+            'The selected commit needs a successful CI push run before publication')
     jobs = api(f'repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100')['jobs']
 
     def passed(name, *steps, prefix=False):
@@ -61,15 +61,28 @@ def verify(repository, tag, run_id):
     passed('cli-demo', 'Run packaged DuckDB and Studio checks')
     passed('desktop (windows-x64, ', NATIVE_SMOKE, 'Verify Windows installation and removal', prefix=True)
     passed('desktop (linux-x64, ', NATIVE_SMOKE, 'Operate the native ontology graph and author a model through forms',
-           'Drag and restore native tabs over two PostgreSQL workspaces', prefix=True)
+           'Drag and restore native tabs over two PostgreSQL workspaces',
+           'Review project skill files and switch appearance from the desktop toolbar', prefix=True)
     passed('desktop (macos-x64, ', NATIVE_SMOKE, prefix=True)
 
     artifacts = api(f'repos/{repository}/actions/runs/{run_id}/artifacts?per_page=100')['artifacts']
     available = {artifact['name'] for artifact in artifacts if not artifact['expired'] and artifact['digest']}
     names = {'dyontop-cli', *(f'desktop-{platform}' for platform in PACKAGES)}
     require(names <= available, f'Missing unexpired verified artifacts: {names - available}')
-    output('source', source['sha'])
+    matching = api(f'repos/{repository}/git/matching-refs/tags/{tag}')
+    existing = next((ref['object'] for ref in matching if ref['ref'] == f'refs/tags/{tag}'), None)
+    if existing:
+        if existing['type'] == 'tag':
+            existing = api(f'repos/{repository}/git/tags/{existing["sha"]}')['object']
+        require(existing['type'] == 'commit' and existing['sha'] == source, f'{tag} does not point to the tested commit')
+    else:
+        gh('api', f'repos/{repository}/git/refs', '-f', f'ref=refs/tags/{tag}', '-f', f'sha={source}')
+    apple = any(job['name'].startswith('desktop (macos-arm64, ') and job['conclusion'] == 'success'
+                for job in jobs) and 'desktop-macos-arm64' in available
+    output('source', source)
     output('tested_run', run_id)
+    output('tag', tag)
+    output('apple_tested', str(apple).lower())
 
 
 def digest(path):
@@ -87,9 +100,19 @@ def upload(repository, tag, path, assets, *, checksum=False):
     gh('release', 'upload', tag, str(path), '--repo', repository, *overwrite)
 
 
-def publish(repository, tag, append_apple):
-    release = json.loads(gh('release', 'view', tag, '--repo', repository, '--json',
-                            'apiUrl,isDraft,isPrerelease,tagName'))
+def release_info(repository, tag):
+    return json.loads(gh('release', 'view', tag, '--repo', repository, '--json',
+                         'apiUrl,isDraft,isPrerelease,tagName'))
+
+
+def stage(repository, tag, append_apple):
+    if not append_apple:
+        try:
+            release_info(repository, tag)
+        except subprocess.CalledProcessError:
+            gh('release', 'create', tag, '--repo', repository, '--draft', '--prerelease', '--verify-tag',
+               '--title', f'Dy-Ontop Studio {tag.removeprefix("dyontop-studio-")}', '--generate-notes')
+    release = release_info(repository, tag)
     require(release['tagName'] == tag and release['isPrerelease'], 'Expected this Studio prerelease')
     require(not append_apple or not release['isDraft'], 'Publish the other verified platforms first')
     release_path = f'repos/{repository}/releases/{release["apiUrl"].rsplit("/", 1)[-1]}/assets?per_page=100'
@@ -134,15 +157,13 @@ def publish(repository, tag, append_apple):
         upload(repository, tag, checksum, current, checksum=True)
         require(assets()[checksum.name].get('digest') == digest(checksum), 'GitHub returned a different checksum list')
 
-    if release['isDraft']:
-        gh('release', 'edit', tag, '--repo', repository, '--draft=false', '--prerelease')
     output('apple_published', str(apple_name in current).lower())
     print(f'https://github.com/{repository}/releases/tag/{tag}')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=('verify', 'publish', 'append-apple'))
+    parser.add_argument('operation', choices=('verify', 'stage', 'publish', 'append-apple'))
     args = parser.parse_args()
     manifest = json.loads(Path('.github/studio-preview-release.json').read_text(encoding='utf-8'))
     tag, run_id = manifest['tag'], manifest['tested_run']
@@ -151,8 +172,13 @@ def main():
     repository = os.environ['GITHUB_REPOSITORY']
     if args.operation == 'verify':
         verify(repository, tag, run_id)
+    elif args.operation == 'publish':
+        release = release_info(repository, tag)
+        require(release['isPrerelease'], 'Expected a staged Studio preview')
+        if release['isDraft']:
+            gh('release', 'edit', tag, '--repo', repository, '--draft=false', '--prerelease')
     else:
-        publish(repository, tag, args.operation == 'append-apple')
+        stage(repository, tag, args.operation == 'append-apple')
 
 
 if __name__ == '__main__':

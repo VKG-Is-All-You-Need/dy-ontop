@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  publish-tested:
+  stage-tested:
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -22,7 +22,9 @@ jobs:
     outputs:
       tested-run: ${{ steps.verify.outputs.tested_run }}
       source: ${{ steps.verify.outputs.source }}
-      apple-published: ${{ steps.publish.outputs.apple_published }}
+      tag: ${{ steps.verify.outputs.tag }}
+      apple-tested: ${{ steps.verify.outputs.apple_tested }}
+      apple-published: ${{ steps.stage.outputs.apple_published }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,23 +40,104 @@ jobs:
           run-id: ${{ steps.verify.outputs.tested_run }}
           pattern: '{dyontop-cli,desktop-windows-x64,desktop-linux-x64,desktop-macos-x64}'
           path: packages
-      - name: Publish the verified packages and checksums
-        id: publish
+      - name: Stage the verified packages and checksums on a draft release
+        id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/studio-preview-release.py stage
+
+  verify-release-download:
+    needs: stage-tested
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            runner: windows-2022
+            suffix: zip
+          - target: linux-x64
+            runner: ubuntu-22.04
+            suffix: tar.gz
+          - target: macos-x64
+            runner: macos-15-intel
+            suffix: zip
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
+    env:
+      DYONTOP_TEST_RELEASE_TAG: ${{ needs.stage-tested.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.stage-tested.outputs.source }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download the exact package from GitHub Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          gh release download "$DYONTOP_TEST_RELEASE_TAG" --dir download \
+            --pattern "$DYONTOP_TEST_RELEASE_TAG-$TARGET.*" --pattern "$DYONTOP_TEST_RELEASE_TAG.sha256"
+          python - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          directory = Path('download')
+          tag = os.environ['DYONTOP_TEST_RELEASE_TAG']
+          target = os.environ['TARGET']
+          expected = dict(reversed(line.split()) for line in (directory / f'{tag}.sha256').read_text().splitlines())
+          packages = list(directory.glob(f'{tag}-{target}.*'))
+          assert len(packages) == (2 if target == 'windows-x64' else 1), packages
+          for package in packages:
+              with package.open('rb') as file:
+                  assert hashlib.file_digest(file, 'sha256').hexdigest() == expected[package.name], package
+          PY
+      - name: Set up the Linux desktop display
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth
+      - name: Extract and open the downloaded application
+        shell: bash
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} python build/distribution/src/test/dyontop_desktop_smoke.py "download/$DYONTOP_TEST_RELEASE_TAG-${{ matrix.target }}.${{ matrix.suffix }}"
+      - name: Install and open the downloaded Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./build/distribution/src/test/dyontop_windows_uninstall.ps1 -Installer (Get-ChildItem download -Filter '*.msi').FullName
+
+  publish-tested:
+    needs: [stage-tested, verify-release-download]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish Windows, Linux, and Intel Mac
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/studio-preview-release.py publish
 
   test-apple-silicon:
-    needs: publish-tested
-    if: needs.publish-tested.outputs.apple-published != 'true'
+    needs: [stage-tested, publish-tested]
+    if: needs.stage-tested.outputs.apple-published != 'true'
     runs-on: macos-26
     permissions:
       actions: read
       contents: read
+    env:
+      DYONTOP_TEST_RELEASE_TAG: ${{ needs.stage-tested.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.publish-tested.outputs.source }}
+          ref: ${{ needs.stage-tested.outputs.source }}
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -64,13 +147,22 @@ jobs:
         with:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
+        if: needs.stage-tested.outputs.apple-tested == 'true'
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ needs.publish-tested.outputs.tested-run }}
+          run-id: ${{ needs.stage-tested.outputs.tested-run }}
+          name: desktop-macos-arm64
+          path: out
+      - uses: actions/download-artifact@v4
+        if: needs.stage-tested.outputs.apple-tested != 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.stage-tested.outputs.tested-run }}
           name: dyontop-cli
           path: cli
       - name: Build the native Apple silicon archive
-        run: python3 build/distribution/src/desktop/package.py cli/dyontop-*.zip --output out
+        if: needs.stage-tested.outputs.apple-tested != 'true'
+        run: python3 build/distribution/src/desktop/package.py cli/dyontop-*.zip --output out --release-tag "$DYONTOP_TEST_RELEASE_TAG"
       - name: Exercise the shipped launcher and native database examples
         run: python3 build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-macos-arm64.zip
       - uses: actions/upload-artifact@v4

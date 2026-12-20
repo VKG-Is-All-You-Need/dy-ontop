@@ -48,6 +48,7 @@ final class StudioDesktopWindow extends JFrame {
     private final StudioDock dock;
     private final StudioChrome chrome;
     private final StudioCoach coach;
+    final StudioUpdateUi updates;
     private final JPanel sidebar;
     private final JLabel status = label("", 12f, Font.PLAIN, MUTED);
     private final JProgressBar progress = new JProgressBar();
@@ -60,11 +61,13 @@ final class StudioDesktopWindow extends JFrame {
     private boolean opening;
     private boolean readingAppearance;
 
-    StudioDesktopWindow(StudioRuntime runtime, StudioText text, Path icon, List<Path> initialFiles, StudioPreferences preferences) {
+    StudioDesktopWindow(StudioRuntime runtime, StudioText text, Path icon, List<Path> initialFiles,
+                        StudioPreferences preferences, StudioUpdate installed) {
         super(text.get("app.title"));
         this.runtime = runtime;
         this.text = text;
         this.preferences = preferences;
+        updates = new StudioUpdateUi(this, installed);
         store = new StudioWorkspaceStore(runtime.applicationData());
         legacy = runtime.applicationData().resolve("business-workspace.zip");
         dock = new StudioDock(this);
@@ -93,7 +96,10 @@ final class StudioDesktopWindow extends JFrame {
         chrome.syncPreferences();
         if (Files.isRegularFile(icon)) setIconImage(new ImageIcon(icon.toString()).getImage());
         addWindowListener(new WindowAdapter() {
-            @Override public void windowOpened(WindowEvent event) { start(initialFiles); }
+            @Override public void windowOpened(WindowEvent event) {
+                start(initialFiles);
+                updates.started();
+            }
             @Override public void windowClosing(WindowEvent event) { requestClose(); }
             @Override public void windowActivated(WindowEvent event) { followSystemAppearance(); }
         });
@@ -107,7 +113,10 @@ final class StudioDesktopWindow extends JFrame {
         progress.setPreferredSize(new Dimension(124, 7));
         progress.setVisible(false);
         row.add(status, BorderLayout.CENTER);
-        row.add(progress, BorderLayout.EAST);
+        var controls = panel(new FlowLayout(FlowLayout.TRAILING, 8, 0), PANEL);
+        controls.add(progress);
+        controls.add(updates.invite);
+        row.add(controls, BorderLayout.EAST);
         return row;
     }
 
@@ -284,12 +293,14 @@ final class StudioDesktopWindow extends JFrame {
         }
     }
 
-    private void saveLayout() {
-        if (!writable || starting) return;
+    private boolean saveLayout() {
+        if (!writable || starting) return false;
         try {
             store.save(dock.state(), historyPaths());
+            return true;
         } catch (IOException | RuntimeException e) {
             message(text.get("project.catalogueSaveFailed"), true);
+            return false;
         }
     }
 
@@ -466,16 +477,30 @@ final class StudioDesktopWindow extends JFrame {
     }
 
     void requestClose() {
+        if (!canExit()) return;
+        saveLayout();
+        exit();
+    }
+
+    void restartForUpdate(StudioUpdate.Prepared update) {
+        if (!canExit() || !saveLayout()) return;
+        try { update.launch(runtime.applicationData()); }
+        catch (IOException e) { message(text.get("update.installFailed"), true); return; }
+        exit();
+    }
+
+    private boolean canExit() {
         if (opening || workspaces.values().stream().anyMatch(StudioWorkspaceSession::busy)) {
             message(text.get("wait.end"), false);
-            return;
+            return false;
         }
-        if (workspaces.values().stream().allMatch(StudioWorkspaceSession::canClose)) {
-            saveTimer.stop();
-            saveLayout();
-            dispose();
-            System.exit(0);
-        }
+        return workspaces.values().stream().allMatch(StudioWorkspaceSession::canClose);
+    }
+
+    private void exit() {
+        saveTimer.stop();
+        dispose();
+        System.exit(0);
     }
 
     boolean confirm(String title, JComponent content, String id, String verb) {

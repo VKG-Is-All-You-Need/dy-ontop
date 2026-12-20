@@ -269,6 +269,15 @@ jobs:
       - name: Set up docker
         run: cd test/lightweight-tests/lightweight-db-test-images &&
           docker compose -f "docker-compose.lightweight.yml" up -d pgsql
+      - name: Resolve the PostgreSQL test launcher before Surefire runs
+        shell: bash
+        run: |
+          for delay in 0 10 30; do
+            if (( delay > 0 )); then sleep "$delay"; fi
+            if ./mvnw -B -ntp -N -U dependency:get \
+              -Dartifact=org.junit.platform:junit-platform-launcher:1.9.1 -Dtransitive=false; then exit 0; fi
+          done
+          exit 1
       - name: Run CI for PostgreSQL docker tests
         run: cd test/lightweight-tests && ../../mvnw install -Dgroups="pgsqllighttests" -DskipTests=false --fail-at-end
 

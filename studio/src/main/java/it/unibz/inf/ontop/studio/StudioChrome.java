@@ -104,8 +104,9 @@ final class StudioChrome {
         command("preferences", "menu.preferences", shortcut(KeyEvent.VK_COMMA), this::showPreferences);
         command("hints", "menu.hints", null, owner::showCurrentHints);
         command("guide", "menu.guide", null, this::openGuide);
+        command("updates", "update.menu", null, () -> owner.updates.check(true));
         command("about", "menu.about", null, () -> JOptionPane.showMessageDialog(owner,
-                text("app.about"), text("menu.about"), JOptionPane.INFORMATION_MESSAGE));
+                owner.updates.version() + "\n\n" + text("app.about"), text("menu.about"), JOptionPane.INFORMATION_MESSAGE));
     }
 
     JMenuBar menuBar() {
@@ -145,7 +146,7 @@ final class StudioChrome {
         bar.add(view);
         bar.add(menu("samples", "nav.orders", "nav.inventory", "nav.automation"));
         bar.add(menu("tools", "nav.assistant", "nav.agent", "aiGraph", "aiAction", "nav.workbench", "drivers"));
-        bar.add(menu("help", "hints", "guide", "about"));
+        bar.add(menu("help", "hints", "guide", "updates", "about"));
         return bar;
     }
 
@@ -366,6 +367,8 @@ final class StudioChrome {
         restore.setName("studio.preferences.restore");
         var showAll = new JCheckBox(text("preferences.all"), current.showAllObjects);
         showAll.setName("studio.preferences.all");
+        var updates = new JCheckBox(text("update.automatic"), current.checkUpdates);
+        updates.setName("studio.preferences.checkUpdates");
         var body = vertical(PANEL);
         stacked(body, label(text("preferences.interface"), 16f, Font.BOLD, TEXT), 9);
         var appearanceCaption = label(text("preferences.appearance"), 13f, Font.PLAIN, TEXT);
@@ -379,10 +382,11 @@ final class StudioChrome {
         stacked(body, label(text("preferences.restart"), 12f, Font.PLAIN, MUTED), 16);
         stacked(body, label(text("sidebar.workspace"), 16f, Font.BOLD, TEXT), 7);
         stacked(body, restore, 5);
-        stacked(body, showAll, 0);
+        stacked(body, showAll, 12);
+        stacked(body, updates, 0);
         if (owner.confirm(text("menu.preferences"), body, "studio.preferences.save", text("preferences.save"))) {
             owner.savePreferences(current.withInterface(StudioPreferences.Language.values()[language.getSelectedIndex()],
-                    Appearance.values()[appearance.getSelectedIndex()], restore.isSelected(), showAll.isSelected()));
+                    Appearance.values()[appearance.getSelectedIndex()], restore.isSelected(), showAll.isSelected(), updates.isSelected()));
         }
     }
 

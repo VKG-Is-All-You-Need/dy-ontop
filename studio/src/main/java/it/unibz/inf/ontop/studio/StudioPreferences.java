@@ -21,17 +21,19 @@ final class StudioPreferences {
     final boolean sidebarVisible;
     final boolean reopenWorkspace;
     final boolean showAllObjects;
+    final boolean checkUpdates;
     final StudioAiCli.Provider aiProvider;
     final Map<StudioAiCli.Provider, String> aiPaths;
 
     private StudioPreferences(Language language, Appearance appearance, boolean sidebarVisible,
-                              boolean reopenWorkspace, boolean showAllObjects,
+                              boolean reopenWorkspace, boolean showAllObjects, boolean checkUpdates,
                               StudioAiCli.Provider aiProvider, Map<StudioAiCli.Provider, String> aiPaths) {
         this.language = language;
         this.appearance = appearance;
         this.sidebarVisible = sidebarVisible;
         this.reopenWorkspace = reopenWorkspace;
         this.showAllObjects = showAllObjects;
+        this.checkUpdates = checkUpdates;
         this.aiProvider = aiProvider;
         this.aiPaths = Map.copyOf(aiPaths);
     }
@@ -53,6 +55,7 @@ final class StudioPreferences {
                             Boolean.parseBoolean(values.getProperty("sidebarVisible", "true")),
                             Boolean.parseBoolean(values.getProperty("reopenWorkspace", "true")),
                             Boolean.parseBoolean(values.getProperty("showAllObjects", "false")),
+                            Boolean.parseBoolean(values.getProperty("checkUpdates", "true")),
                             java.util.Arrays.stream(StudioAiCli.Provider.values())
                                     .filter(provider -> provider.name().equals(values.getProperty("ai.provider")))
                                     .findFirst().orElse(StudioAiCli.Provider.CODEX), paths);
@@ -61,7 +64,7 @@ final class StudioPreferences {
                 System.err.println("Studio could not read the desktop preferences");
             }
         }
-        return new StudioPreferences(Language.SYSTEM, Appearance.LIGHT, true, true, false, StudioAiCli.Provider.CODEX, Map.of());
+        return new StudioPreferences(Language.SYSTEM, Appearance.LIGHT, true, true, false, true, StudioAiCli.Provider.CODEX, Map.of());
     }
 
     private static Appearance readAppearance(String value) {
@@ -74,22 +77,23 @@ final class StudioPreferences {
     }
 
     StudioPreferences withAppearance(Appearance next) {
-        return withInterface(language, next, reopenWorkspace, showAllObjects);
+        return withInterface(language, next, reopenWorkspace, showAllObjects, checkUpdates);
     }
 
-    StudioPreferences withInterface(Language language, Appearance appearance, boolean reopenWorkspace, boolean showAllObjects) {
-        return new StudioPreferences(language, appearance, sidebarVisible, reopenWorkspace, showAllObjects, aiProvider, aiPaths);
+    StudioPreferences withInterface(Language language, Appearance appearance, boolean reopenWorkspace, boolean showAllObjects,
+                                    boolean checkUpdates) {
+        return new StudioPreferences(language, appearance, sidebarVisible, reopenWorkspace, showAllObjects, checkUpdates, aiProvider, aiPaths);
     }
 
     StudioPreferences withSidebar(boolean visible) {
-        return new StudioPreferences(language, appearance, visible, reopenWorkspace, showAllObjects, aiProvider, aiPaths);
+        return new StudioPreferences(language, appearance, visible, reopenWorkspace, showAllObjects, checkUpdates, aiProvider, aiPaths);
     }
 
     StudioPreferences withAi(StudioAiCli.Provider provider, String path) {
         var paths = new EnumMap<StudioAiCli.Provider, String>(StudioAiCli.Provider.class);
         paths.putAll(aiPaths);
         if (path.isBlank()) paths.remove(provider); else paths.put(provider, path);
-        return new StudioPreferences(language, appearance, sidebarVisible, reopenWorkspace, showAllObjects, provider, paths);
+        return new StudioPreferences(language, appearance, sidebarVisible, reopenWorkspace, showAllObjects, checkUpdates, provider, paths);
     }
 
     void save(Path directory) throws IOException {
@@ -100,6 +104,7 @@ final class StudioPreferences {
         values.setProperty("sidebarVisible", Boolean.toString(sidebarVisible));
         values.setProperty("reopenWorkspace", Boolean.toString(reopenWorkspace));
         values.setProperty("showAllObjects", Boolean.toString(showAllObjects));
+        values.setProperty("checkUpdates", Boolean.toString(checkUpdates));
         values.setProperty("ai.provider", aiProvider.name());
         aiPaths.forEach((provider, path) -> values.setProperty("ai.path." + provider.name(), path));
         Files.createDirectories(directory);

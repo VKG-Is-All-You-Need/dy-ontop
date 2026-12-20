@@ -45,6 +45,19 @@ def compile_agent(folder):
     return jar
 
 
+def verify_release_stamp(launcher, installed):
+    target = platform.system()
+    if target == 'Darwin':
+        bundle = launcher.parent.parent / 'app'
+    elif target == 'Windows':
+        bundle = launcher.parent / 'app'
+    else:
+        bundle = launcher.parent.parent / 'lib/app'
+    release = dict(line.split('=', 1) for line in (bundle / 'studio-release.properties').read_text().splitlines())
+    assert release['tag'] == os.environ['DYONTOP_TEST_RELEASE_TAG'], release
+    assert release['kind'] == ('msi' if installed else 'portable'), release
+
+
 def agent_workspace(_launcher, folder):
     fixture = folder / "Configuration fixture.zip"
     with ZipFile(fixture, "w") as archive:
@@ -61,6 +74,8 @@ def run(package, test_drivers, workspace=None, restart=False, scenario="sample")
     with TemporaryDirectory(prefix="dyontop-desktop-", dir=temp_root) as temp:
         folder = Path(temp)
         launcher = package if installed else unpack(package, folder)
+        if os.environ.get('DYONTOP_TEST_RELEASE_TAG'):
+            verify_release_stamp(launcher, installed)
         executable = launcher.with_name("dyontop.exe" if platform.system() == "Windows" else "dyontop")
         cli = subprocess.run([executable, "workspace", "capabilities"], cwd=folder,
                              env={**os.environ, "JAVA_HOME": str(folder / "no-system-java")},
@@ -72,7 +87,8 @@ def run(package, test_drivers, workspace=None, restart=False, scenario="sample")
         # The launcher must use its bundled Java even when JAVA_HOME is invalid.
         java_options = os.environ.get("JAVA_TOOL_OPTIONS", "")
         java_options += (f' "-javaagent:{agent}" "-Ddyontop.data={data}" "-Djava.io.tmpdir={folder}"'
-                         f' "-Ddesktop.smoke.report={report}" "-Ddesktop.smoke.drivers={str(test_drivers).lower()}"')
+                         f' "-Ddesktop.smoke.report={report}" "-Ddesktop.smoke.drivers={str(test_drivers).lower()}"'
+                         ' "-Ddyontop.updates.offline=true"')
         env = {**os.environ, "JAVA_HOME": str(folder / "no-system-java"),
                "JAVA_TOOL_OPTIONS": java_options, "ONTOP_LOG_LEVEL": "WARN"}
         log = folder / "launcher.log"
