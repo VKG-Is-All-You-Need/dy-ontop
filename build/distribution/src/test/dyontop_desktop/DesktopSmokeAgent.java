@@ -67,6 +67,7 @@ public final class DesktopSmokeAgent {
                 case "workspaces": verifyWorkspaces(); break;
                 case "workspaces-restart": verifyRestoredWorkspaces(); break;
                 case "ontology": verifyOntology(); break;
+                case "knowledge": verifyKnowledge(); break;
                 case "agent-launcher": verifyAgentLauncher(); break;
                 case "project-agent": verifyProjectAgent(); break;
                 case "project-agent-restart": verifyProjectHistoryRestart(); break;
@@ -87,6 +88,33 @@ public final class DesktopSmokeAgent {
             }
             failure.printStackTrace();
             System.exit(1);
+        }
+    }
+
+    private static void verifyKnowledge() throws Exception {
+        await("Studio menu", () -> find("studio.window") != null);
+        click("studio.nav.assistant");
+        click("studio.assistant.start.knowledge");
+        await("the bundled PDF and Word yield seven reviewed suggestions", () -> {
+            var table = (JTable) find("studio.knowledge.choices");
+            return table != null && table.getRowCount() == 7 && text("studio.knowledge.evidence").contains("Page 1");
+        });
+        onEdt(() -> {
+            var table = (JTable) find("studio.knowledge.choices");
+            for (int row = 0; row < table.getRowCount(); row++) {
+                if ("Atlas Services".equals(table.getValueAt(row, 1))) {
+                    table.setValueAt(false, row, 0);
+                    return null;
+                }
+            }
+            throw new AssertionError("The Word contractor suggestion is absent.");
+        });
+        click("studio.knowledge.confirm");
+        click("studio.assistant.next.graph");
+        await("the confirmed documents reach the ontology graph", () -> graphPoint("Pump P-17") != null
+                && graphPoint("Cooling Unit C-3") != null && graphPoint("Riverside Plant") != null);
+        if (onEdt(() -> graphPoint("Atlas Services") != null)) {
+            throw new AssertionError("Studio imported an unchecked suggestion.");
         }
     }
 

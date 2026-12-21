@@ -60,6 +60,7 @@ def verify(repository, tag, run_id):
     passed('desktop (windows-x64, ', NATIVE_SMOKE, 'Verify Windows installation and removal', prefix=True)
     passed('desktop (linux-x64, ', NATIVE_SMOKE, 'Operate the native ontology graph and author a model through forms',
            'Drag and restore native tabs over two PostgreSQL workspaces',
+           'Review document extraction and source evidence in Studio',
            'Review project skill files and switch appearance from the desktop toolbar', prefix=True)
     passed('desktop (macos-x64, ', NATIVE_SMOKE, prefix=True)
 
@@ -67,7 +68,13 @@ def verify(repository, tag, run_id):
     available = {artifact['name'] for artifact in artifacts if not artifact['expired'] and artifact['digest']}
     names = {'dyontop-cli', *(f'desktop-{platform}' for platform in PACKAGES)}
     require(names <= available, f'Missing unexpired verified artifacts: {names - available}')
-    existing = api(f'repos/{repository}/git/ref/tags/{tag}')['object']
+    reference = f'refs/tags/{tag}'
+    matches = api(f'repos/{repository}/git/matching-refs/tags/{tag}')
+    existing = next((match['object'] for match in matches if match['ref'] == reference), None)
+    if existing is None:
+        # Use the workflow identity so creating this tag doesn't start the separate tag-push publisher.
+        existing = json.loads(gh('api', '--method', 'POST', f'repos/{repository}/git/refs',
+                                 '-f', f'ref={reference}', '-f', f'sha={source}'))['object']
     if existing['type'] == 'tag':
         existing = api(f'repos/{repository}/git/tags/{existing["sha"]}')['object']
     require(existing['type'] == 'commit' and existing['sha'] == source, f'{tag} does not point to the tested commit')

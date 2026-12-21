@@ -20,6 +20,8 @@ final class StudioBusinessClient {
         objects = new StudioObjectReader(runtime, query);
     }
 
+    StudioObjectReader objectReader() { return objects; }
+
     ObjectNode discover(ObjectNode workspace, StudioRun trace) throws Exception {
         return objects.discover(workspace, trace);
     }

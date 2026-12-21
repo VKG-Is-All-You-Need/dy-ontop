@@ -15,6 +15,8 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.JPasswordField;
 import javax.swing.SwingConstants;
 import javax.swing.text.DefaultEditorKit;
 import java.awt.BorderLayout;
@@ -30,8 +32,10 @@ import java.awt.event.ComponentEvent;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.regex.Pattern;
 
@@ -48,6 +52,7 @@ final class StudioTaskAssistant extends JPanel {
     private static final Pattern REVISION = Pattern.compile("[0-9]{13,17}-[a-f0-9-]{36}");
     private final StudioWorkspaceSession owner;
     private final StudioBusinessAction action;
+    private final StudioObjectReader objectReader;
     private final ResourceBundle words;
     private final JTextArea goal = new JTextArea(2, 30);
     private final JPanel messages = new ScrollColumn(BASE);
@@ -74,6 +79,7 @@ final class StudioTaskAssistant extends JPanel {
     StudioTaskAssistant(StudioWorkspaceSession owner, StudioBusinessClient client) {
         this.owner = owner;
         action = new StudioBusinessAction(owner, client);
+        objectReader = client.objectReader();
         words = ResourceBundle.getBundle("dyontop.studio.task-assistant", owner.text.locale());
         setName("studio.assistant");
         background(this, BASE);
@@ -252,6 +258,8 @@ final class StudioTaskAssistant extends JPanel {
             cards.add(startCard("project", StudioIcon.NEW_PROJECT, () -> createProject("", null)));
             cards.add(startCard("import", StudioIcon.IMPORT, this::chooseSource));
             stacked(start, cards, 10);
+            startButton(start, "knowledge", false, () -> owner.window().openKnowledgeExample())
+                    .setIcon(StudioIcon.DOCUMENT.icon(15, MUTED));
             startButton(start, "open", false, this::openProject).setIcon(StudioIcon.OPEN_PROJECT.icon(15, MUTED));
         } else {
             var project = vertical(PANEL);
@@ -266,6 +274,8 @@ final class StudioTaskAssistant extends JPanel {
             startButton(start, "versions", false, this::versions).setIcon(StudioIcon.HISTORY.icon(15, MUTED));
             startButton(start, "skills", false, this::showSkills).setIcon(StudioIcon.DOCUMENT.icon(15, MUTED));
         }
+        startButton(start, "graphSource", false, this::connectGraph)
+                .setIcon(StudioIcon.IMPORT.icon(15, MUTED));
         stacked(messages, start, 8);
         updateControls();
         messages.revalidate();
@@ -371,7 +381,8 @@ final class StudioTaskAssistant extends JPanel {
             return;
         }
         if (local == StudioAgentGoal.SKILLS) { showSkills(); return; }
-        if (mode.getSelectedIndex() == 0 || local == StudioAgentGoal.GUIDE) {
+        if (mode.getSelectedIndex() == 0 || List.of(StudioAgentGoal.GUIDE, StudioAgentGoal.CONNECT_GRAPH,
+                StudioAgentGoal.KNOWLEDGE_EXAMPLE).contains(local)) {
             advance(local, request);
             return;
         }
@@ -452,6 +463,8 @@ final class StudioTaskAssistant extends JPanel {
             case RESTORE_VERSION: restoreVersion(request); break;
             case GIT_VERSION: enableGit(); break;
             case SKILLS: showSkills(); break;
+            case CONNECT_GRAPH: connectGraph(); break;
+            case KNOWLEDGE_EXAMPLE: owner.window().openKnowledgeExample(); break;
             case IMPORT: chooseSource(); break;
             case BUILD: build(request); break;
             case GRAPH: graph(request); break;
@@ -732,14 +745,23 @@ final class StudioTaskAssistant extends JPanel {
     }
 
     private void importFiles(ObjectNode selected) {
+        importFiles(selected, null);
+    }
+
+    private void importFiles(ObjectNode selected, String codex) {
         var selectedLocation = location;
+        var base = importBase();
         var plan = new StudioWorkspaceImport[1];
         var imported = new ObjectNode[1];
-        owner.work(t("inspecting"), () -> {
+        var review = new StudioKnowledgeReview.Plan[1];
+        owner.work(t("inspecting"), trace -> {
             plan[0] = StudioWorkspaceImport.inspect(selectedLocation, selected);
             var preview = plan[0].preview();
             if (preview.path("ready").asBoolean() && (selected.has("data") || !preview.path("selected").has("data"))) {
-                imported[0] = plan[0].draft();
+                imported[0] = plan[0].draft(base);
+                if (!plan[0].documentNames().isEmpty()) {
+                    review[0] = StudioKnowledgeReview.documents(base, imported[0], plan[0].documentNames(), objectReader, trace, codex);
+                }
             }
             return preview;
         }, false, result -> {
@@ -756,9 +778,12 @@ final class StudioTaskAssistant extends JPanel {
                 reply(t("noSource"), true);
                 return;
             }
-            draft = imported[0];
-            prepared = null;
-            if (projectHistory != null) owner.adoptAgentDraft(draft, projectHistory.name());
+            if (!Objects.equals(base, importBase())) { reply(t("knowledge.changed"), true); return; }
+            if (review[0] != null) {
+                reviewKnowledge(review[0], false, selectedLocation.getFileName().toString());
+                return;
+            }
+            acceptSources(imported[0], selectedLocation.getFileName().toString());
             var summary = new StringBuilder(t("imported"));
             result.path("selected").fields().forEachRemaining(item -> {
                 if (item.getValue().isArray()) {
@@ -770,8 +795,102 @@ final class StudioTaskAssistant extends JPanel {
             summary.append("\n\n").append(t("start." + nextStep(draft) + ".body"));
             reply(summary.toString(), false);
             offerNext(draft);
-            recordVersion(draft, "imported");
         });
+    }
+
+    private ObjectNode importBase() {
+        if (projectHistory != null || owner.profile() != null) return owner.workspaceDraft();
+        return draft == null ? null : draft.deepCopy();
+    }
+
+    private void acceptSources(ObjectNode imported, String name) {
+        draft = imported;
+        prepared = null;
+        if (projectHistory != null || owner.profile() != null) {
+            owner.adoptAgentDraft(draft, projectHistory == null ? name : projectHistory.name());
+        }
+        recordVersion(draft, "imported");
+    }
+
+    private void reviewKnowledge(StudioKnowledgeReview.Plan plan, boolean graph, String name) {
+        var panel = new StudioKnowledgeReviewPanel(plan, words, graph);
+        if (!owner.confirm(t("knowledge.title"), panel, "studio.knowledge.confirm", t("knowledge.confirm"))) return;
+        var selected = panel.selected();
+        owner.work(t("inspecting"), () -> plan.accept(selected).put("ok", true), false, result -> {
+            if (!succeeded(result)) return;
+            result.remove("ok");
+            acceptSources(result, name);
+            reply(t("knowledge.imported"), false);
+            offerNext(draft);
+        });
+    }
+
+    void openKnowledgeExample() {
+        var plan = new StudioKnowledgeReview.Plan[1];
+        owner.work(t("inspecting"), trace -> {
+            plan[0] = StudioKnowledgeExample.prepare(trace);
+            return plan[0].preview();
+        }, false, result -> {
+            if (succeeded(result)) reviewKnowledge(plan[0], false, t("start.knowledge"));
+        });
+    }
+
+    private void connectGraph() {
+        if (owner.busy()) return;
+        var form = vertical(PANEL);
+        var kind = new JComboBox<>(new String[]{"SPARQL", "Neo4j"});
+        kind.setName("studio.knowledge.graph.kind");
+        var address = new JTextField(38);
+        address.setName("studio.knowledge.graph.address");
+        var database = new JTextField("neo4j");
+        database.setName("studio.knowledge.graph.database");
+        var username = new JTextField();
+        var password = new JPasswordField();
+        var note = paragraph(t("knowledge.graph.note"), MUTED);
+        stacked(form, note, 12);
+        graphField(form, "knowledge.graph.kind", kind);
+        graphField(form, "knowledge.graph.address", address);
+        var databaseField = vertical(PANEL);
+        graphField(databaseField, "knowledge.graph.database", database);
+        databaseField.setVisible(false);
+        stacked(form, databaseField, 0);
+        kind.addActionListener(event -> {
+            databaseField.setVisible(kind.getSelectedIndex() == 1);
+            var dialog = javax.swing.SwingUtilities.getWindowAncestor(form);
+            if (dialog != null) dialog.pack();
+        });
+        graphField(form, "knowledge.graph.username", username);
+        graphField(form, "knowledge.graph.password", password);
+        if (!owner.confirm(t("knowledge.graph.title"), form, "studio.knowledge.graph.preview", t("knowledge.graph.preview"))) return;
+        var base = importBase();
+        var target = base == null ? StudioWorkspaceTools.emptyWorkspace() : base;
+        var connection = kind.getSelectedIndex() == 0 ? StudioGraphSource.Kind.SPARQL : StudioGraphSource.Kind.NEO4J;
+        String url = address.getText();
+        String db = database.getText().strip();
+        String user = username.getText().strip();
+        char[] credentials = password.getPassword();
+        password.setText("");
+        var plan = new StudioKnowledgeReview.Plan[1];
+        owner.work(t("knowledge.graph.reading"), () -> {
+            try {
+                var snapshot = StudioGraphSource.fetch(connection, url, db, user, new String(credentials));
+                plan[0] = StudioKnowledgeReview.graph(target, snapshot);
+                return plan[0].preview();
+            } finally {
+                Arrays.fill(credentials, '\u0000');
+            }
+        }, false, result -> {
+            if (!succeeded(result)) return;
+            if (!Objects.equals(base, importBase())) { reply(t("knowledge.changed"), true); return; }
+            reviewKnowledge(plan[0], true, (String) kind.getSelectedItem());
+        });
+    }
+
+    private void graphField(JPanel form, String key, javax.swing.JComponent input) {
+        var caption = label(t(key), 13f, Font.BOLD, TEXT);
+        caption.setLabelFor(input);
+        stacked(form, caption, 4);
+        stacked(form, input, 10);
     }
 
     private void chooseDataSources(ObjectNode selections, JsonNode files) {
@@ -787,11 +906,21 @@ final class StudioTaskAssistant extends JPanel {
         }
         var list = scroll(form);
         list.setPreferredSize(new Dimension(460, Math.min(360, 76 + inputs.size() * 27)));
-        if (owner.confirm(t("chooseData.title"), list, "studio.assistant.importData", t("chooseData.import"))) {
+        boolean documents = inputs.stream().anyMatch(file -> {
+            String name = file.getText().toLowerCase(Locale.ROOT);
+            return StudioDocumentText.supports(name.substring(name.lastIndexOf('.') + 1));
+        });
+        var body = vertical(PANEL);
+        stacked(body, list, 8);
+        var external = new javax.swing.JCheckBox(t("knowledge.useCodex"));
+        external.setName("studio.knowledge.useCodex");
+        if (documents) stacked(body, external, 0);
+        if (owner.confirm(t("chooseData.title"), body, "studio.assistant.importData",
+                t(documents ? "knowledge.readDocuments" : "chooseData.import"))) {
             var selected = selections.deepCopy();
             var data = selected.putArray("data");
             inputs.stream().filter(javax.swing.JCheckBox::isSelected).forEach(file -> data.add(file.getText()));
-            importFiles(selected);
+            importFiles(selected, documents && external.isSelected() ? codexExecutable() : null);
         }
     }
 

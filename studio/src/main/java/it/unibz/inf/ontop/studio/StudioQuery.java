@@ -40,6 +40,7 @@ final class StudioQuery implements AutoCloseable {
             var properties = workspace.properties("jdbc");
             if (properties.getProperty("jdbc.url", "").isBlank()) throw new IllegalArgumentException("Set jdbc.url in the connection file");
             properties.setProperty("ontop.queryLogging", "false");
+            if (workspace.has("facts")) properties.putIfAbsent("ontop.queryOntologyAnnotation", "true");
             if (exampleConnection != null && exampleConnection.getProperty("jdbc.url").equals(properties.getProperty("jdbc.url"))) {
                 properties.putAll(exampleConnection);
             }

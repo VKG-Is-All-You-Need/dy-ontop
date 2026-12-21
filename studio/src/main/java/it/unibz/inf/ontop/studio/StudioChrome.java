@@ -93,6 +93,7 @@ final class StudioChrome {
         command("captureForAgent", "ui.capture", KeyStroke.getKeyStroke(KeyEvent.VK_I, SHORTCUT | InputEvent.SHIFT_DOWN_MASK),
                 owner::captureForAgent);
         command("businessSkills", "menu.businessSkills", null, owner::showBusinessSkills);
+        command("knowledgeExample", "menu.knowledgeExample", null, owner::openKnowledgeExample);
         command("closeTab", "menu.closeTab", shortcut(KeyEvent.VK_W), owner::closeTab);
         command("splitRight", "menu.splitRight", null, owner::splitRight);
         command("splitDown", "menu.splitDown", null, owner::splitDown);
@@ -150,7 +151,7 @@ final class StudioChrome {
         search.addActionListener(event -> showPalette());
         view.add(search);
         bar.add(view);
-        bar.add(menu("samples", "nav.orders", "nav.inventory", "nav.automation"));
+        bar.add(menu("samples", "nav.orders", "nav.inventory", "nav.automation", "knowledgeExample"));
         bar.add(menu("tools", "openAgentCli", "captureForAgent", "businessSkills", "nav.assistant", "nav.agent", "aiGraph", "aiAction",
                 "nav.workbench", "drivers"));
         bar.add(menu("help", "hints", "guide", "updates", "about"));

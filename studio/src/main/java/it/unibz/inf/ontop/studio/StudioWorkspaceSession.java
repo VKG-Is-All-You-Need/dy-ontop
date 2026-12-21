@@ -181,6 +181,7 @@ final class StudioWorkspaceSession {
     void restoreProjectVersion(String revision) { assistant.restoreVersion(revision); }
     void createHistoryProject() { assistant.createProject("", profile == null && draftName == null ? null : workspaceDraft()); }
     void openHistoryProject() { assistant.openProject(); }
+    void openKnowledgeExample() { assistant.openKnowledgeExample(); }
     void historyChanged() { history.versionChanged(); }
 
     void showBusinessSkills() {

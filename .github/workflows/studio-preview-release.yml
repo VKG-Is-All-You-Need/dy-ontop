@@ -106,6 +106,9 @@ jobs:
       - name: Extract and open the downloaded application
         shell: bash
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} python build/distribution/src/test/dyontop_desktop_smoke.py "download/$DYONTOP_TEST_RELEASE_TAG-${{ matrix.target }}.${{ matrix.suffix }}"
+      - name: Verify the document review from the downloaded release
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_smoke.py "download/$DYONTOP_TEST_RELEASE_TAG-linux-x64.tar.gz" --knowledge
       - name: Install and open the downloaded Windows installer
         if: runner.os == 'Windows'
         shell: pwsh

@@ -180,6 +180,12 @@ final class StudioDesktopWindow extends JFrame {
     void newWorkspace() { navigate(create(UUID.randomUUID()), "setup"); }
     void newAgentWorkspace() { navigate(create(UUID.randomUUID()), "assistant"); }
 
+    void openKnowledgeExample() {
+        var session = create(UUID.randomUUID());
+        navigate(session, "assistant");
+        session.openKnowledgeExample();
+    }
+
     void openAgentLauncher() {
         if (active() == null) newAgentWorkspace();
         active().openAgentLauncher();

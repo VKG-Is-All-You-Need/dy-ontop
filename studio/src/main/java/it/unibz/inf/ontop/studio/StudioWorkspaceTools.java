@@ -33,8 +33,13 @@ final class StudioWorkspaceTools implements AutoCloseable {
     private static final int MAX_INPUT = 128 * 1024;
 
     enum Tool {
-        IMPORT_PREVIEW("Recognize workspace, database, JSON, text and RDF files in the selected import directory", true, "sources"),
+        IMPORT_PREVIEW("Recognize workspace, database, CSV, JSON, PDF, Word, text and RDF files in the selected import directory", true, "sources"),
         IMPORT("Prepare a workspace from recognized files and select its draft", true, "sources", "out", "save-as"),
+        DOCUMENT_REVIEW("Suggest object and relationship alignments from imported text evidence", true),
+        DOCUMENT_ACCEPT("Export the selected document facts from the exact local review", false,
+                "review-id", "include", "confirm", "out"),
+        GRAPH_SOURCE("Preview a user-selected SPARQL or Neo4j snapshot, or export an unchanged reviewed snapshot", false,
+                "graph-kind", "graph-url", "graph-database", "graph-user", "review-id", "include", "confirm", "out"),
         DRIVERS("List available JDBC drivers and their installation status", true),
         INSTALL_DRIVER("Install a catalog JDBC driver in Studio's driver store", false, "driver", "confirm"),
         INFO("Check the selected workspace and its available documents", true),
@@ -78,7 +83,9 @@ final class StudioWorkspaceTools implements AutoCloseable {
         String mcpName() { return "workspace_" + name().toLowerCase(Locale.ROOT); }
         boolean writesDraft() { return arguments.contains("save-as"); }
         boolean needsImportScope() { return writesDraft() || this == IMPORT_PREVIEW; }
-        boolean canStartUnbound() { return this == IMPORT_PREVIEW || this == IMPORT || this == DRIVERS || this == INSTALL_DRIVER; }
+        boolean canStartUnbound() {
+            return this == IMPORT_PREVIEW || this == IMPORT || this == GRAPH_SOURCE || this == DRIVERS || this == INSTALL_DRIVER;
+        }
         boolean availableInMcp(boolean importScope) { return mcp && (!needsImportScope() || importScope); }
         boolean readOnlyInMcp() { return !writesDraft() && this != AGENT_PLAN; }
 
@@ -178,7 +185,16 @@ final class StudioWorkspaceTools implements AutoCloseable {
         if (tool == Tool.IMPORT_PREVIEW) return importPlan(input).preview();
         if (tool == Tool.IMPORT) {
             var plan = importPlan(input);
-            return export(input, withPassword(plan.draft(), databasePassword)).set("import", plan.preview());
+            return export(input, withPassword(plan.draft(workspace), databasePassword)).set("import", plan.preview());
+        }
+        if (tool == Tool.GRAPH_SOURCE) {
+            String kind = required(input, "graph-kind").toLowerCase(Locale.ROOT);
+            if (!Set.of("sparql", "neo4j").contains(kind)) throw new IllegalArgumentException("Choose sparql or neo4j.");
+            var source = StudioGraphSource.fetch(StudioGraphSource.Kind.valueOf(kind.toUpperCase(Locale.ROOT)),
+                    required(input, "graph-url"), input.path("graph-database").asText("neo4j"),
+                    input.path("graph-user").asText(), java.util.Objects.toString(System.getenv("DYONTOP_GRAPH_PASSWORD"), ""));
+            var plan = StudioKnowledgeReview.graph(workspace == null ? emptyWorkspace() : workspace, source);
+            return input.has("out") ? saveKnowledge(input, plan) : plan.preview();
         }
         if (tool == Tool.DRIVERS) return JSON.createObjectNode().put("ok", true).set("drivers", runtime.drivers());
         if (tool == Tool.INSTALL_DRIVER) {
@@ -191,6 +207,9 @@ final class StudioWorkspaceTools implements AutoCloseable {
         }
         if (workspace == null) throw new IllegalArgumentException("Pass --workspace or attach the current project.");
         switch (tool) {
+            case DOCUMENT_REVIEW: case DOCUMENT_ACCEPT:
+                var review = StudioKnowledgeReview.documents(null, workspace, List.of(), objects, trace, null);
+                return tool == Tool.DOCUMENT_ACCEPT ? saveKnowledge(input, review) : review.preview();
             case INFO:
                 var result = JSON.createObjectNode().put("ok", true).put("format", workspace.path("format").asText("obda"));
                 var business = workspace.path("business");
@@ -247,6 +266,18 @@ final class StudioWorkspaceTools implements AutoCloseable {
             default:
                 throw new IllegalArgumentException("Unsupported workspace operation.");
         }
+    }
+
+    private ObjectNode saveKnowledge(ObjectNode input, StudioKnowledgeReview.Plan review) throws Exception {
+        confirmed(input);
+        if (!review.revision.equals(required(input, "review-id"))) {
+            throw new IllegalArgumentException("The source or workspace changed. Review the current snapshot before exporting.");
+        }
+        String selection = input.path("include").asText("all");
+        var ids = selection.equals("all") ? review.choices.stream().map(choice -> choice.id)
+                .collect(java.util.stream.Collectors.toSet())
+                : selection.equals("none") ? Set.<String>of() : Set.of(selection.split(","));
+        return export(input, review.accept(ids)).put("reviewId", review.revision);
     }
 
     private StudioWorkspaceImport importPlan(ObjectNode input) throws IOException {
@@ -550,7 +581,7 @@ final class StudioWorkspaceTools implements AutoCloseable {
     static boolean fileArgument(String key) { return FILE_ARGUMENTS.contains(key); }
     static boolean objectArgument(String key) { return Set.of("parameters", "sources", "proposal").contains(key); }
 
-    private static ObjectNode emptyWorkspace() {
+    static ObjectNode emptyWorkspace() {
         var workspace = JSON.createObjectNode().put("format", "obda");
         workspace.putObject("documents");
         return workspace;

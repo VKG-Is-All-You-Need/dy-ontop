@@ -1,0 +1,16 @@
+@prefix ex: <https://example.org/maintenance/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Maintenance a owl:Ontology .
+ex:Equipment a owl:Class ; rdfs:label "Equipment"@en, "设备"@zh .
+ex:Facility a owl:Class ; rdfs:label "Facility"@en, "场站"@zh .
+ex:Contractor a owl:Class ; rdfs:label "Contractor"@en, "服务商"@zh .
+
+ex:installedAt a owl:ObjectProperty ;
+    rdfs:domain ex:Equipment ; rdfs:range ex:Facility ;
+    rdfs:label "is installed at"@en, "安装地点"@zh .
+
+ex:maintains a owl:ObjectProperty ;
+    rdfs:domain ex:Contractor ; rdfs:range ex:Equipment ;
+    rdfs:label "maintains"@en, "负责维保"@zh .

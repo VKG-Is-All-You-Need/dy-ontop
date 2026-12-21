@@ -178,17 +178,20 @@ if __name__ == "__main__":
     parser.add_argument("--test-drivers", action="store_true")
     scenario = parser.add_mutually_exclusive_group()
     scenario.add_argument("--ontology", action="store_true")
+    scenario.add_argument("--knowledge", action="store_true")
     scenario.add_argument("--agent", action="store_true")
     scenario.add_argument("--agent-launcher", action="store_true")
     args = parser.parse_args()
     if args.agent_launcher and platform.system() != "Linux":
         parser.error("The interactive terminal fixture uses Linux shell programs.")
-    selected = "ontology" if args.ontology else "project-agent" if args.agent else "sample"
+    selected = "ontology" if args.ontology else "knowledge" if args.knowledge else "project-agent" if args.agent else "sample"
     workspace = agent_workspace if args.agent else terminal_workspace if args.agent_launcher else None
     run(args.package.resolve(), args.test_drivers, workspace=workspace,
         restart=args.agent, scenario=selected)
     if args.ontology:
         print("The native launcher verified ontology links, Action impact, and form-based modeling.")
+    elif args.knowledge:
+        print("The native launcher extracted PDF and Word evidence, reviewed suggestions, and graphed only the accepted facts.")
     elif args.agent:
         print("The native launcher verified Agent import, guided help, local versions, restart and project skills.")
     elif args.agent_launcher:

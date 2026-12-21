@@ -1,0 +1,5 @@
+@prefix ex: <https://example.org/maintenance/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:pump-p17 a ex:Equipment ; rdfs:label "Pump P-17" .
+ex:riverside a ex:Facility ; rdfs:label "Riverside Plant" .

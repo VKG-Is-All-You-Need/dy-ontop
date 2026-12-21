@@ -21,7 +21,7 @@ MAIN = "it.unibz.inf.ontop.studio.StudioDesktop"
 CLI = "it.unibz.inf.ontop.studio.StudioAgentCli"
 DESKTOP_SOURCES = Path(__file__).resolve().parent
 PG_VERSION = "14.25.0"
-RELEASE_TAG = "dyontop-studio-v0.1.0-preview.11"
+RELEASE_TAG = "dyontop-studio-v0.1.0-preview.12"
 CENTRAL = "https://repo.maven.apache.org/maven2/"
 TARGETS = {
     ("Linux", "x64"): ("linux-x64", "linux-amd64",

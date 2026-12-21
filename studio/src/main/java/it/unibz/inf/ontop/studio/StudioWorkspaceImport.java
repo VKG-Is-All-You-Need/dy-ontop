@@ -181,6 +181,7 @@ final class StudioWorkspaceImport {
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
         String extension = name.substring(name.lastIndexOf('.') + 1);
         if (extension.equals("duckdb")) return new Candidate(file, "database", "duckdb", "", null);
+        if (StudioDocumentText.supports(extension)) return new Candidate(file, "data", extension, "", null);
         if (Files.size(file) > StudioWorkspace.MAX_BYTES) return null;
         if (extension.equals("zip")) {
             try {
@@ -242,12 +243,32 @@ final class StudioWorkspaceImport {
 
     ObjectNode preview() { return preview.deepCopy(); }
 
+    List<String> documentNames() {
+        return data.stream().filter(file -> StudioDocumentText.supports(file.format)).map(StudioWorkspaceImport::filename)
+                .collect(java.util.stream.Collectors.toList());
+    }
+
     ObjectNode draft() throws IOException {
+        return draft(null);
+    }
+
+    ObjectNode draft(ObjectNode base) throws IOException {
         if (!preview.path("ready").asBoolean()) throw new IllegalArgumentException("Review the import and choose files for the unresolved roles.");
-        var draft = selected.containsKey("archive") ? selected.get("archive").archive.deepCopy() : componentDraft();
+        var draft = selected.isEmpty() && base != null ? base.deepCopy()
+                : selected.containsKey("archive") ? selected.get("archive").archive.deepCopy() : componentDraft();
         if (!data.isEmpty()) {
             var inputs = new ArrayList<StudioSourceFacts.Input>();
-            for (var file : data) inputs.add(new StudioSourceFacts.Input(filename(file), file.format, file.text));
+            for (var file : data) {
+                if (StudioDocumentText.supports(file.format)) {
+                    try {
+                        inputs.add(StudioSourceFacts.Input.document(filename(file), file.format,
+                                StudioAgentProject.read(file.path, StudioDocumentText.MAX_FILE_BYTES)));
+                    } catch (IOException | RuntimeException failure) {
+                        String detail = failure instanceof IOException ? failure.getMessage() : "The document could not be read.";
+                        throw new IOException(filename(file) + ". " + detail, failure);
+                    }
+                } else inputs.add(new StudioSourceFacts.Input(filename(file), file.format, file.text));
+            }
             StudioSourceFacts.append(draft, inputs);
         }
         return StudioProject.readWorkspace(draft);

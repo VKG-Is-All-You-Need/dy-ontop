@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
 /** Local intent routing for common workspace tasks, with an optional AI CLI classifier. */
 enum StudioAgentGoal {
     CREATE_PROJECT, OPEN_PROJECT, VERSIONS, SAVE_VERSION, RESTORE_VERSION, GIT_VERSION, SKILLS,
-    IMPORT, BUILD, GRAPH, OBJECTS, REVIEW, HISTORY, VALIDATE, DRAFT, AUTOMATION, GUIDE, UNKNOWN;
+    IMPORT, CONNECT_GRAPH, KNOWLEDGE_EXAMPLE, BUILD, GRAPH, OBJECTS, REVIEW, HISTORY, VALIDATE, DRAFT, AUTOMATION, GUIDE, UNKNOWN;
 
     static StudioAgentGoal local(String goal) {
         String input = goal.toLowerCase(Locale.ROOT);
@@ -23,6 +23,8 @@ enum StudioAgentGoal {
         if (contains(input, "恢复上一版", "恢复旧版", "恢复版本", "回到上一版", "restore version", "restore the previous")) return RESTORE_VERSION;
         if (contains(input, "保存版本", "记录版本", "save version", "snapshot")) return SAVE_VERSION;
         if (contains(input, "版本", "回溯", "项目历史", "revision", "versions", "project history")) return VERSIONS;
+        if (contains(input, "维保文档示例", "设备维护示例", "maintenance document example")) return KNOWLEDGE_EXAMPLE;
+        if (contains(input, "sparql", "neo4j") && contains(input, "连接", "接入", "导入", "connect", "import")) return CONNECT_GRAPH;
         if (contains(input, "导入", "接入", "连接数据库", "import", "bring in", "onboard", "connect my database")) return IMPORT;
         if (contains(input, "草拟", "动作草稿", "draft action", "design an action")) return DRAFT;
         if (contains(input, "回执", "审计", "历史", "receipt", "audit", "history")) return HISTORY;

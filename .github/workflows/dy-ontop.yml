@@ -76,6 +76,21 @@ jobs:
 
   cli-demo:
     runs-on: ubuntu-latest
+    services:
+      neo4j:
+        image: neo4j:5.26-community
+        env:
+          NEO4J_AUTH: neo4j/studio-test-password
+          NEO4J_server_memory_heap_initial__size: 256m
+          NEO4J_server_memory_heap_max__size: 512m
+          NEO4J_server_memory_pagecache_size: 128m
+        ports:
+          - '7474:7474'
+        options: >-
+          --health-cmd "cypher-shell -u neo4j -p studio-test-password 'RETURN 1'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -85,9 +100,12 @@ jobs:
           cache: maven
       - uses: ./.github/actions/setup-maven-wrapper
       - name: Build the Dy-Ontop CLI archive
+        env:
+          DYONTOP_TEST_NEO4J: http://127.0.0.1:7474
+          DYONTOP_TEST_NEO4J_PASSWORD: studio-test-password
         run: >-
           ./mvnw -B -ntp -Pdy-ontop -pl build/distribution -am
-          -Dtest=StudioAiCliTest,StudioAgentProjectTest,StudioWorkspaceImportTest,StudioUpdateTest
+          -Dtest='Studio*Test'
           -Dsurefire.failIfNoSpecifiedTests=false package
       - name: Run packaged DuckDB and Studio checks
         run: python3 build/distribution/src/test/dyontop_cli_smoke.py build/distribution/target/dyontop-*.zip
@@ -170,6 +188,9 @@ jobs:
       - name: Operate the native ontology graph and author a model through forms
         if: runner.os == 'Linux'
         run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-linux-x64.tar.gz --ontology
+      - name: Review document extraction and source evidence in Studio
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-linux-x64.tar.gz --knowledge
       - name: Drag and restore native tabs over two PostgreSQL workspaces
         if: runner.os == 'Linux'
         run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_booking.py out/dyontop-studio-linux-x64.tar.gz --multi
