@@ -107,8 +107,8 @@ jobs:
         shell: bash
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} python build/distribution/src/test/dyontop_desktop_smoke.py "download/$DYONTOP_TEST_RELEASE_TAG-${{ matrix.target }}.${{ matrix.suffix }}"
       - name: Verify the document review from the downloaded release
-        if: runner.os == 'Linux'
-        run: xvfb-run -a -s '-screen 0 1600x1000x24' python build/distribution/src/test/dyontop_desktop_smoke.py "download/$DYONTOP_TEST_RELEASE_TAG-linux-x64.tar.gz" --knowledge
+        shell: bash
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1600x1000x24"' || '' }} python build/distribution/src/test/dyontop_desktop_smoke.py "download/$DYONTOP_TEST_RELEASE_TAG-${{ matrix.target }}.${{ matrix.suffix }}" --knowledge
       - name: Install and open the downloaded Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
@@ -169,6 +169,8 @@ jobs:
         run: python3 build/distribution/src/desktop/package.py cli/dyontop-*.zip --output out --release-tag "$DYONTOP_TEST_RELEASE_TAG"
       - name: Exercise the shipped launcher and native database examples
         run: python3 build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-macos-arm64.zip
+      - name: Exercise the document review on Apple silicon
+        run: python3 build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-macos-arm64.zip --knowledge
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-macos-arm64
