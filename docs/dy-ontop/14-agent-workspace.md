@@ -1,6 +1,6 @@
 # 在项目里用 CLI 和 Agent 操作 Dy-Ontop
 
-从「创建项目」开始，实录展示资料识别、版本回溯、界面引导、本体图谱、MCP 工具调用和软件内的 Action 审计。 [观看开发版 Agent 导览](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
+功能导览用采购和预约数据展示实时业务关系、Action 的前置规则和关联影响、Agent 导入、截图、Wiki 双链、界面命令与审计。片中提交和回执来自 PostgreSQL，Codex 使用本地 CLI 夹具调用真实工作区工具。视频有中文字幕、可选英文字幕及章节。 [观看 3 分 15 秒的原生桌面实录](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
 
 ## 两个桌面入口
 

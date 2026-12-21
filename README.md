@@ -23,17 +23,15 @@ Preview 11 opens in **Ask Agent**. Start a project, import business sources, rev
 
 A purchase order belongs in a decision alongside its supplier and destination. The ontology gives those concepts stable names and relationships over the underlying databases. Studio uses those same relationships to explore the business and explain Action eligibility. In the procurement example, putting a supplier on hold blocks approval of its linked purchase orders. The graph shows which orders were affected and why.
 
-## Watch Agent take a task from import to execution
+## Watch Dy-Ontop Studio in action
 
-The development build adds linked project notes in **Ask Agent**, business-view screenshots for Codex Bot, and workspace-scoped Studio commands through CLI and MCP. Agents can reuse project context and request the same commands available in the native window. [Agent workspace guide](docs/dy-ontop/14-agent-workspace.md)
+Follow business relationships, model an object type in a form, and see how pausing a supplier affects approvals for its orders. In **Ask Agent**, import JSON, text and external RDF, attach a business-view screenshot, and navigate linked Wiki notes. The Codex CLI fixture exercises the actual tools, including a workspace-scoped command, before handing a booking back for review. The walkthrough ends with a PostgreSQL Action receipt and the project version timeline. [Agent workspace guide](docs/dy-ontop/14-agent-workspace.md) · [Mixed-source import](docs/dy-ontop/15-mixed-sources.md)
 
-Open **Ask Agent** in the development build and describe the work you want to do. The walkthrough creates a project, imports source files, opens the live ontology, and follows a booking from Action review through its audit receipt. See the native version timeline and restore an earlier configuration from inside Studio. The video also shows tips pointing to real controls, project-scoped skills, and actual MCP import, relationship, and preflight calls. It includes Chinese on-screen instructions, optional English captions, and chapter markers.
+[![Dy-Ontop Studio feature walkthrough showing a live procurement ontology and its available Actions](docs/dy-ontop/assets/dy-ontop-studio-agent-zh.jpg)](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
 
-[![Dy-Ontop Studio Agent walkthrough showing an imported ontology and its live booking relationships](docs/dy-ontop/assets/dy-ontop-studio-agent-zh.jpg)](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
+The 3:15 native walkthrough includes Chinese on-screen captions and selectable English captions. [Watch or download the video](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
 
-[Watch or download the Agent walkthrough](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
-
-## Watch the Studio feature tour
+## More Studio demos
 
 Explore the ontology graph, import relationships from a database, and review governed Actions and their receipts. The tour also shows form-based modeling, automation, and native workspace splitting. The Chinese desktop recording includes on-screen explanations, light interface sound effects, chapters, and selectable English captions.
 

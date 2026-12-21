@@ -738,12 +738,18 @@ final class StudioTaskAssistant extends JPanel {
         owner.work(t("inspecting"), () -> {
             plan[0] = StudioWorkspaceImport.inspect(selectedLocation, selected);
             var preview = plan[0].preview();
-            if (preview.path("ready").asBoolean()) imported[0] = plan[0].draft();
+            if (preview.path("ready").asBoolean() && (selected.has("data") || !preview.path("selected").has("data"))) {
+                imported[0] = plan[0].draft();
+            }
             return preview;
         }, false, result -> {
             if (!succeeded(result)) return;
             if (!result.path("choose").isEmpty()) {
                 chooseFiles(selected, result.path("choose"));
+                return;
+            }
+            if (result.path("selected").has("data") && !selected.has("data")) {
+                chooseDataSources(selected, result.path("selected").path("data"));
                 return;
             }
             if (imported[0] == null) {
@@ -754,13 +760,39 @@ final class StudioTaskAssistant extends JPanel {
             prepared = null;
             if (projectHistory != null) owner.adoptAgentDraft(draft, projectHistory.name());
             var summary = new StringBuilder(t("imported"));
-            result.path("selected").fields().forEachRemaining(item -> summary.append("\n")
-                    .append(t("file." + item.getKey())).append(" · ").append(item.getValue().asText()));
+            result.path("selected").fields().forEachRemaining(item -> {
+                if (item.getValue().isArray()) {
+                    item.getValue().forEach(file -> summary.append("\n").append(t("file.data")).append(" · ").append(file.asText()));
+                } else {
+                    summary.append("\n").append(t("file." + item.getKey())).append(" · ").append(item.getValue().asText());
+                }
+            });
             summary.append("\n\n").append(t("start." + nextStep(draft) + ".body"));
             reply(summary.toString(), false);
             offerNext(draft);
             recordVersion(draft, "imported");
         });
+    }
+
+    private void chooseDataSources(ObjectNode selections, JsonNode files) {
+        var form = vertical(PANEL);
+        stacked(form, paragraph(t("chooseData.detail"), MUTED), 10);
+        var inputs = new ArrayList<javax.swing.JCheckBox>();
+        for (var entry : files) {
+            var file = new javax.swing.JCheckBox(entry.asText(), true);
+            file.setName("studio.assistant.dataSource." + inputs.size());
+            file.setOpaque(false);
+            inputs.add(file);
+            stacked(form, file, 3);
+        }
+        var list = scroll(form);
+        list.setPreferredSize(new Dimension(460, Math.min(360, 76 + inputs.size() * 27)));
+        if (owner.confirm(t("chooseData.title"), list, "studio.assistant.importData", t("chooseData.import"))) {
+            var selected = selections.deepCopy();
+            var data = selected.putArray("data");
+            inputs.stream().filter(javax.swing.JCheckBox::isSelected).forEach(file -> data.add(file.getText()));
+            importFiles(selected);
+        }
     }
 
     private void chooseFiles(ObjectNode selections, JsonNode conflicts) {

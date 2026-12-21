@@ -432,6 +432,29 @@ def verify_import_mcp(executable, project, archive, endpoint, environment):
         assert b"jdbc.password" not in destination.read("orders.properties")
     assert not (sources / ".agents").exists()
 
+    facts = project / "External data"
+    facts.mkdir()
+    (facts / "equipment.json").write_text('{"name": "Cooling unit", "temperature": 42}', encoding="utf-8")
+    (facts / "partner.trig").write_text(
+        '<urn:partner:graph> { <urn:partner:unit> a <urn:partner:Equipment> }', encoding="utf-8")
+    messages = [
+        request(1, "initialize", protocolVersion="2025-11-25"),
+        request(2, "tools/call", name="workspace_import_preview", arguments={}),
+        request(3, "tools/call", name="workspace_import", arguments={"save-as": "Mixed sources.zip"}),
+        request(4, "tools/call", name="workspace_query", arguments={"query":
+            'ASK { ?source <http://www.w3.org/2000/01/rdf-schema#label> "Cooling unit" . '
+            'GRAPH <urn:partner:graph> { <urn:partner:unit> a <urn:partner:Equipment> } }'}),
+    ]
+    result = subprocess.run([executable, "agent", "mcp", "--import-dir", facts], cwd=project,
+                            env=environment, input="".join(json.dumps(message) + "\n" for message in messages),
+                            capture_output=True, text=True, timeout=65, check=True)
+    replies = {item["id"]: item["result"] for item in map(json.loads, result.stdout.splitlines())}
+    assert all(not replies[i]["isError"] for i in (2, 3, 4)), replies
+    assert json.loads(replies[2]["content"][0]["text"])["selected"]["data"] == ["equipment.json", "partner.trig"]
+    assert json.loads(replies[4]["content"][0]["text"])["value"] is True
+    with ZipFile(facts / "Mixed sources.zip") as destination:
+        assert b"<urn:partner:graph>" in destination.read("facts.nq")
+
 
 def verify_assistant_export(folder, java, server, properties, token, jdbc, environment):
     subprocess.run(jdbc, env={**environment, "STUDIO_BOOKING_MODE": "staged"}, check=True, timeout=30)

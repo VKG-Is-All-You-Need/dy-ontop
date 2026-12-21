@@ -23,7 +23,8 @@ public final class StudioAgentCli {
         var output = new PrintStream(System.out, true, StandardCharsets.UTF_8);
         System.setOut(System.err);
         try {
-            if (run(args, output) != 0) System.exit(1);
+            // JDBC drivers may keep worker threads alive after the workspace and protocol stream close.
+            System.exit(run(args, output));
         } catch (Exception e) {
             String message = message(e);
             output.println(JSON.createObjectNode().put("ok", false).put("message", message));

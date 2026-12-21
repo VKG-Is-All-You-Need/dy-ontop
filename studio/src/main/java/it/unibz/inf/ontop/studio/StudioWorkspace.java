@@ -30,7 +30,8 @@ final class StudioWorkspace {
             List.of("ontology", "orders.ttl", DUCKDB), List.of("mapping", "orders.obda", DUCKDB),
             List.of("jdbc", "orders.properties", DUCKDB), List.of("definitions", "order-actions.ttl", RUNTIME),
             List.of("writes", "order-actions.yaml", RUNTIME), List.of("workflows", "workflows.yaml", POSTGRES),
-            List.of("server", "server.properties", POSTGRES), List.of("query", "orders.rq", DUCKDB));
+            List.of("server", "server.properties", POSTGRES), List.of("query", "orders.rq", DUCKDB),
+            List.of("facts", "facts.nq", ""));
 
     private final Map<String, String> documents;
     private final String format;
@@ -46,6 +47,7 @@ final class StudioWorkspace {
         var response = StudioRuntime.JSON.createObjectNode().put("format", "obda");
         var documents = response.putObject("documents");
         for (var file : FILES) {
+            if (file.get(2).isEmpty()) continue;
             String content = Files.readString(bundle.resolve(file.get(2) + file.get(1)));
             if (file.get(0).equals("server")) content = content.replace("../../runtime/src/main/resources/it/unibz/inf/ontop/action/", "");
             documents.put(file.get(0), content);

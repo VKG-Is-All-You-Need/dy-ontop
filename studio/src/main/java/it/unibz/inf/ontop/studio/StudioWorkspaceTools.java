@@ -33,7 +33,7 @@ final class StudioWorkspaceTools implements AutoCloseable {
     private static final int MAX_INPUT = 128 * 1024;
 
     enum Tool {
-        IMPORT_PREVIEW("Recognize workspace and database files in the selected import directory", true, "sources"),
+        IMPORT_PREVIEW("Recognize workspace, database, JSON, text and RDF files in the selected import directory", true, "sources"),
         IMPORT("Prepare a workspace from recognized files and select its draft", true, "sources", "out", "save-as"),
         DRIVERS("List available JDBC drivers and their installation status", true),
         INSTALL_DRIVER("Install a catalog JDBC driver in Studio's driver store", false, "driver", "confirm"),
@@ -314,7 +314,9 @@ final class StudioWorkspaceTools implements AutoCloseable {
     StudioProject buildDraft(ObjectNode input) throws Exception {
         var draft = emptyWorkspace();
         var documents = draft.withObjectProperty("documents");
-        documents.put("jdbc", StudioWorkspace.read(requireWorkspace()).get("jdbc"));
+        var existing = StudioWorkspace.read(requireWorkspace());
+        documents.put("jdbc", existing.get("jdbc"));
+        if (existing.has("facts")) documents.put("facts", existing.get("facts"));
         var jdbc = jdbc(draft);
         var choices = availableTables(jdbc);
         var selected = new LinkedHashSet<JsonNode>();

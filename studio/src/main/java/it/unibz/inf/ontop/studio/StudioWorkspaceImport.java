@@ -2,6 +2,11 @@ package it.unibz.inf.ontop.studio;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.eclipse.rdf4j.model.vocabulary.OWL;
+import org.eclipse.rdf4j.model.vocabulary.RDF;
+import org.eclipse.rdf4j.model.vocabulary.RDFS;
+import org.eclipse.rdf4j.rio.RDFFormat;
+import org.eclipse.rdf4j.rio.Rio;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -14,6 +19,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,11 +37,14 @@ final class StudioWorkspaceImport {
     private static final Pattern WORKFLOW = Pattern.compile("(?m)^(actionTypes|agents|automations)\\s*:");
     private static final Pattern WRITES = Pattern.compile("(?m)^(mappings|relations|iriRules)\\s*:");
     private static final Set<String> ONTOLOGY_EXTENSIONS = Set.of("owl", "rdf", "xml", "ofn", "omn", "ttl");
+    private static final Set<String> DATA_EXTENSIONS = Set.of("csv", "json", "jsonl", "ndjson", "jsonld", "md", "txt", "nt", "nq", "trig");
     private final Map<String, Candidate> selected;
+    private final List<Candidate> data;
     private final ObjectNode preview;
 
-    private StudioWorkspaceImport(Map<String, Candidate> selected, ObjectNode preview) {
+    private StudioWorkspaceImport(Map<String, Candidate> selected, List<Candidate> data, ObjectNode preview) {
         this.selected = selected;
+        this.data = data;
         this.preview = preview;
     }
 
@@ -67,15 +76,21 @@ final class StudioWorkspaceImport {
         var byRole = new LinkedHashMap<String, List<Candidate>>();
         var preview = JSON.createObjectNode().put("ok", true);
         var recognized = preview.putArray("files");
-        for (var candidate : candidates) {
+        boolean legacyTurtle = candidates.stream().noneMatch(file -> file.role.equals("ontology"))
+                && candidates.stream().anyMatch(file -> Set.of("mapping", "jdbc", "server").contains(file.role));
+        for (var input : candidates) {
+            var candidate = turtleRole(input, choices, legacyTurtle);
             byRole.computeIfAbsent(candidate.role, key -> new ArrayList<>()).add(candidate);
             var file = recognized.addObject().put("name", filename(candidate)).put("role", candidate.role);
             if (!candidate.format.isBlank()) file.put("format", candidate.format);
         }
+        var eligibleData = byRole.getOrDefault("data", List.of());
+        byRole.remove("data");
         var picked = new LinkedHashMap<String, Candidate>();
         var keys = choices.fields();
         while (keys.hasNext()) {
             var item = keys.next();
+            if (item.getKey().equals("data")) continue;
             if (!ROLES.contains(item.getKey()) || !item.getValue().isTextual()) {
                 throw new IllegalArgumentException("Select recognized import roles and filenames.");
             }
@@ -92,6 +107,7 @@ final class StudioWorkspaceImport {
         }
 
         boolean useArchive = picked.containsKey("archive") || picked.isEmpty() && byRole.keySet().equals(Set.of("archive"));
+        var data = choices.has("data") ? selectData(choices.path("data"), eligibleData) : useArchive ? List.<Candidate>of() : eligibleData;
         var conflicts = preview.putArray("choose");
         for (String role : useArchive ? List.of("archive") : ROLES.subList(1, ROLES.size())) {
             if (picked.containsKey(role) || role.equals("database") && (picked.containsKey("jdbc") || picked.containsKey("server"))) continue;
@@ -105,18 +121,43 @@ final class StudioWorkspaceImport {
         }
         var selection = preview.putObject("selected");
         picked.forEach((role, candidate) -> selection.put(role, filename(candidate)));
+        if (!data.isEmpty()) {
+            var files = selection.putArray("data");
+            data.forEach(candidate -> files.add(filename(candidate)));
+        }
         boolean connection = picked.containsKey("jdbc") || picked.containsKey("database")
                 || picked.containsKey("server") && readProperties(picked.get("server").text).containsKey("jdbc.url");
         boolean mapping = picked.containsKey("mapping");
         var missing = preview.putArray("next");
         if (useArchive) preview.put("mode", "archive");
+        else if (!data.isEmpty()) preview.put("mode", "local-facts");
         else {
             preview.put("mode", mapping && connection ? "mapped" : connection ? "database" : "draft");
             if (!connection) missing.add("connection");
             if (!mapping) missing.add(connection ? "build-vkg" : "mapping");
         }
-        preview.put("ready", !picked.isEmpty() && conflicts.isEmpty());
-        return new StudioWorkspaceImport(picked, preview);
+        preview.put("ready", (!picked.isEmpty() || !data.isEmpty()) && conflicts.isEmpty());
+        return new StudioWorkspaceImport(picked, data, preview);
+    }
+
+    private static Candidate turtleRole(Candidate candidate, JsonNode choices, boolean legacyTurtle) {
+        if (!candidate.role.equals("data") || !candidate.format.equals("ttl")) return candidate;
+        String name = filename(candidate);
+        if (name.equals(choices.path("ontology").asText())) return new Candidate(candidate.path, "ontology", "", candidate.text, null);
+        if (!legacyTurtle || name.toLowerCase(Locale.ROOT).endsWith(".facts.ttl")) return candidate;
+        for (var file : choices.path("data")) if (name.equals(file.asText())) return candidate;
+        return new Candidate(candidate.path, "ontology", "", candidate.text, null);
+    }
+
+    private static List<Candidate> selectData(JsonNode names, List<Candidate> eligible) {
+        if (!names.isArray()) throw new IllegalArgumentException("Choose data files using an array of filenames.");
+        var result = new LinkedHashSet<Candidate>();
+        for (var name : names) {
+            var candidate = eligible.stream().filter(item -> filename(item).equals(name.asText())).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Choose a recognized data file in the selected folder."));
+            if (!name.isTextual() || !result.add(candidate)) throw new IllegalArgumentException("Choose each data file once.");
+        }
+        return List.copyOf(result);
     }
 
     private static List<Candidate> scan(Path root) throws IOException {
@@ -149,7 +190,7 @@ final class StudioWorkspaceImport {
                 return null;
             }
         }
-        if (!name.equals("business.json") && !ONTOLOGY_EXTENSIONS.contains(extension)
+        if (!DATA_EXTENSIONS.contains(extension) && !ONTOLOGY_EXTENSIONS.contains(extension)
                 && !Set.of("obda", "properties", "yaml", "yml", "rq", "sparql").contains(extension)) return null;
         String content;
         try {
@@ -157,6 +198,10 @@ final class StudioWorkspaceImport {
             content = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         } catch (java.nio.charset.CharacterCodingException malformed) {
             return null;
+        }
+        if (!name.equals("business.json") && DATA_EXTENSIONS.contains(extension)) {
+            String format = extension.equals("ndjson") ? "jsonl" : extension;
+            return new Candidate(file, "data", format, content, null);
         }
         String role;
         String format = "";
@@ -187,7 +232,10 @@ final class StudioWorkspaceImport {
                     role = "mapping";
                     format = "r2rml";
                 } else if (extension.equals("ttl") && content.contains("https://example.org/dy-ontop/action#")) role = "definitions";
-                else role = "ontology";
+                else if (extension.equals("ttl") && (name.endsWith(".facts.ttl") || isGraph(content))) {
+                    role = "data";
+                    format = "ttl";
+                } else role = "ontology";
         }
         return new Candidate(file, role, format, content, null);
     }
@@ -196,7 +244,16 @@ final class StudioWorkspaceImport {
 
     ObjectNode draft() throws IOException {
         if (!preview.path("ready").asBoolean()) throw new IllegalArgumentException("Review the import and choose files for the unresolved roles.");
-        if (selected.containsKey("archive")) return StudioProject.readWorkspace(selected.get("archive").archive);
+        var draft = selected.containsKey("archive") ? selected.get("archive").archive.deepCopy() : componentDraft();
+        if (!data.isEmpty()) {
+            var inputs = new ArrayList<StudioSourceFacts.Input>();
+            for (var file : data) inputs.add(new StudioSourceFacts.Input(filename(file), file.format, file.text));
+            StudioSourceFacts.append(draft, inputs);
+        }
+        return StudioProject.readWorkspace(draft);
+    }
+
+    private ObjectNode componentDraft() throws IOException {
         var draft = JSON.createObjectNode().put("format", selected.containsKey("mapping") ? selected.get("mapping").format : "obda");
         var documents = draft.putObject("documents");
         selected.forEach((role, candidate) -> {
@@ -223,7 +280,20 @@ final class StudioWorkspaceImport {
         if (selected.containsKey("business") && documents.has("jdbc") && documents.has("mapping")) {
             draft.set("business", StudioProject.cleanSettings(JSON.readTree(selected.get("business").text)));
         }
-        return StudioProject.readWorkspace(draft);
+        return draft;
+    }
+
+    private static boolean isGraph(String turtle) {
+        try {
+            var graph = Rio.parse(new StringReader(turtle), "https://example.org/source/", RDFFormat.TURTLE);
+            return !graph.isEmpty() && !graph.contains(null, RDF.TYPE, OWL.ONTOLOGY)
+                    && !graph.contains(null, RDF.TYPE, OWL.CLASS) && !graph.contains(null, RDF.TYPE, RDFS.CLASS)
+                    && !graph.contains(null, RDF.TYPE, OWL.OBJECTPROPERTY) && !graph.contains(null, RDF.TYPE, OWL.DATATYPEPROPERTY)
+                    && !graph.contains(null, RDFS.SUBCLASSOF, null) && !graph.contains(null, RDFS.DOMAIN, null)
+                    && !graph.contains(null, RDFS.RANGE, null) && !graph.contains(null, OWL.IMPORTS, null);
+        } catch (IOException | org.eclipse.rdf4j.rio.RDFParseException failure) {
+            return false; // The regular ontology validation reports malformed Turtle.
+        }
     }
 
     private static Properties readProperties(String input) throws IOException {

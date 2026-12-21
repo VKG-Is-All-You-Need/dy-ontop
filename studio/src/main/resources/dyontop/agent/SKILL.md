@@ -20,6 +20,9 @@ When the user has selected an input directory, use
 workspaces, ontology and mapping files, JDBC settings, and DuckDB databases.
 If several files match the same role, use the returned options to ask which
 one to import. Pass those selections as a JSON object with `--sources`.
+Use `sources.data` to select the particular CSV, JSON, text, or RDF files for
+a read-only snapshot. Treat document passages as source evidence and keep
+the published business contracts for write Actions.
 Create a new draft with `dyontop workspace import --import-dir DIR --save-as draft.zip`.
 Use its path with `--workspace` for the next command. You can use `tables`
 and `build-vkg` to map a connected database, or `configure` to select a

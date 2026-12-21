@@ -40,11 +40,11 @@ final class StudioObjectReader {
                     String iri = entity.getIRI().toString();
                     classes.put(iri, label(ontology, iri));
                 }));
-        if (classes.isEmpty()) {
+        if (classes.isEmpty() || !workspace.path("documents").path("facts").asText("").isBlank()) {
             for (var row : query(workspace, "SELECT DISTINCT ?class WHERE { ?object a ?class . "
                     + "FILTER(isIRI(?class)) } ORDER BY ?class LIMIT " + RESULT_LIMIT, trace)) {
                 String iri = value(row, 0);
-                classes.put(iri, label(ontology, iri));
+                classes.putIfAbsent(iri, label(ontology, iri));
             }
         }
         var output = JSON.createObjectNode().put("ok", true);

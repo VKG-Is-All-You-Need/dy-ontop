@@ -50,7 +50,7 @@ final class StudioCodexBot {
                     .put("endpoint", endpoint).put("actionToken", actionToken == null ? "" : actionToken)
                     .put("applicationData", applicationData.toAbsolutePath().normalize().toString());
             var scope = StudioProject.readWorkspace(workspace);
-            scope.withObjectProperty("documents").retain("ontology", "mapping", "jdbc");
+            scope.withObjectProperty("documents").retain("ontology", "mapping", "jdbc", "facts");
             payload.set("workspace", scope);
             if (project != null) payload.put("project", StudioAgentProject.root(project).toString());
             if (uiSession != null) payload.put("uiSession", uiSession.toString());
