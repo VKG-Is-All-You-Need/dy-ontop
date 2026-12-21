@@ -12,6 +12,7 @@ Orca Preview 14 bundles the desktop from Orca v1.4.316, including its native pro
 
 | System | Open Studio |
 | --- | --- |
+| Windows x64 | Extract the ZIP and open `Orca.exe` inside `Dy-Ontop Studio`. [Download the portable ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-orca-v0.1.0-preview.14/dyontop-studio-v0.1.0-preview.14-windows-x64.zip) |
 | Linux x64 | Install the Debian package and open **Dy-Ontop Studio** from your application menu. [Download the DEB installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-orca-v0.1.0-preview.14/dyontop-studio-v0.1.0-preview.14-linux-x64.deb) |
 
 [Release notes and SHA-256 checksums](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-orca-v0.1.0-preview.14)
