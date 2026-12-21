@@ -69,7 +69,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.stage-tested.outputs.source }}
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -141,7 +140,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: needs.stage-tested.outputs.apple-tested != 'true'
+        with:
           ref: ${{ needs.stage-tested.outputs.source }}
+          path: package-source
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -166,7 +170,7 @@ jobs:
           path: cli
       - name: Build the native Apple silicon archive
         if: needs.stage-tested.outputs.apple-tested != 'true'
-        run: python3 build/distribution/src/desktop/package.py cli/dyontop-*.zip --output out --release-tag "$DYONTOP_TEST_RELEASE_TAG"
+        run: python3 package-source/build/distribution/src/desktop/package.py cli/dyontop-*.zip --output out --release-tag "$DYONTOP_TEST_RELEASE_TAG"
       - name: Exercise the shipped launcher and native database examples
         run: python3 build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-macos-arm64.zip
       - name: Exercise the document review on Apple silicon

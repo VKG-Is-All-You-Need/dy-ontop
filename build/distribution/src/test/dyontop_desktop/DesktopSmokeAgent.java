@@ -116,6 +116,10 @@ public final class DesktopSmokeAgent {
         if (onEdt(() -> graphPoint("Atlas Services") != null)) {
             throw new AssertionError("Studio imported an unchecked suggestion.");
         }
+        await("the graph has finished loading before closing Studio", () -> {
+            var connect = find("studio.ontology.connect");
+            return connect != null && connect.isEnabled();
+        });
     }
 
     private static void verify() throws Exception {
