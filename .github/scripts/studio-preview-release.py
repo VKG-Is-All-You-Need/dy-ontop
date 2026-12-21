@@ -179,6 +179,7 @@ def stage(repository, tag, append_apple):
         require(assets()[checksum.name].get('digest') == digest(checksum), 'GitHub returned a different checksum list')
 
     output('apple_published', str(apple_name in current).lower())
+    output('primary_published', str(not release['isDraft']).lower())
     print(f'https://github.com/{repository}/releases/tag/{tag}')
 
 
@@ -192,7 +193,10 @@ def main():
     require(type(run_id) is int and run_id > 0, 'Expected a numeric Actions run ID')
     repository = os.environ['GITHUB_REPOSITORY']
     if args.operation == 'verify':
+        apple_runner = manifest.get('apple_runner', 'macos-26')
+        require(apple_runner in ('macos-26', 'macos-15'), 'Select an Apple silicon hosted runner')
         verify(repository, tag, run_id, manifest.get('source'))
+        output('apple_runner', apple_runner)
     elif args.operation == 'publish':
         release = release_info(repository, tag)
         require(release['isPrerelease'], 'Expected a staged Studio preview')

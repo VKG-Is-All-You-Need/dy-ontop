@@ -24,7 +24,9 @@ jobs:
       source: ${{ steps.verify.outputs.source }}
       tag: ${{ steps.verify.outputs.tag }}
       apple-tested: ${{ steps.verify.outputs.apple_tested }}
+      apple-runner: ${{ steps.verify.outputs.apple_runner }}
       apple-published: ${{ steps.stage.outputs.apple_published }}
+      primary-published: ${{ steps.stage.outputs.primary_published }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +50,7 @@ jobs:
 
   verify-release-download:
     needs: stage-tested
+    if: needs.stage-tested.outputs.primary-published != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -115,6 +118,7 @@ jobs:
 
   publish-tested:
     needs: [stage-tested, verify-release-download]
+    if: always() && needs.stage-tested.result == 'success' && (needs.stage-tested.outputs.primary-published == 'true' || needs.verify-release-download.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -131,7 +135,7 @@ jobs:
   test-apple-silicon:
     needs: stage-tested
     if: needs.stage-tested.outputs.apple-published != 'true'
-    runs-on: macos-26
+    runs-on: ${{ needs.stage-tested.outputs.apple-runner }}
     permissions:
       actions: read
       contents: read
