@@ -107,7 +107,7 @@ final class StudioDesktopWindow extends JFrame {
 
     private JPanel footer() {
         var row = panel(new BorderLayout(12, 0), PANEL);
-        row.setBorder(pad(9, 21));
+        row.setBorder(javax.swing.BorderFactory.createCompoundBorder(divider(1, 0, 0, 0, LINE), pad(6, 18)));
         status.setName("studio.status");
         status.setText(text.get("app.local"));
         progress.setPreferredSize(new Dimension(124, 7));
@@ -245,7 +245,8 @@ final class StudioDesktopWindow extends JFrame {
     JComponent view(StudioDockLayout.Tab tab) { return workspaces.get(tab.workspace).view(tab.view); }
 
     String tabTitle(StudioDockLayout.Tab tab) {
-        return workspaces.get(tab.workspace).name() + " · " + text.get(tab.view.equals("workbench") ? "nav.source" : "nav." + tab.view);
+        String view = text.get(tab.view.equals("workbench") ? "nav.source" : "nav." + tab.view);
+        return view + " · " + workspaces.get(tab.workspace).name();
     }
 
     boolean canClose(StudioDockLayout.Tab tab) { return workspaces.get(tab.workspace).canCloseTab(tab.view); }

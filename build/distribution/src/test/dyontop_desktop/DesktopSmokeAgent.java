@@ -478,6 +478,9 @@ public final class DesktopSmokeAgent {
         await("order receipt shows the actual change", () -> containsText(find("studio.ontology.receipt"),
                 "Order status · Pending → Approved"));
         String orderReceipt = onEdt(() -> text("studio.ontology.receipt.id").substring("Receipt · ".length()));
+        click("studio.ontology.receipt.toggle");
+        await("collapsed receipt keeps the audit entry available", () -> find("studio.ontology.receipt.id") == null
+                && find("studio.ontology.receipt.audit") instanceof AbstractButton);
         click("studio.ontology.receipt.audit");
         await("the graph opens the selected transaction in the audit timeline", () -> {
             var timeline = (JList<?>) find("studio.history.timeline");
@@ -1079,7 +1082,7 @@ public final class DesktopSmokeAgent {
 
     private static int tabIndex(JTabbedPane pane, String workspace, String view) {
         for (int index = 0; index < pane.getTabCount(); index++) {
-            if ((workspace + " · " + view).equals(pane.getTitleAt(index))) return index;
+            if ((view + " · " + workspace).equals(pane.getTitleAt(index))) return index;
         }
         return -1;
     }

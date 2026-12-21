@@ -4,6 +4,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.ui.FlatLineBorder;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.Theme;
 
@@ -43,23 +44,26 @@ import static it.unibz.inf.ontop.studio.StudioLook.Tone.*;
 
 final class StudioLook {
     enum Tone {
-        BASE(0xF5F7FA, 0x151B23),
-        PANEL(0xFFFFFF, 0x202934),
-        INSET(0xF7F9FC, 0x19222C),
-        SIDEBAR(0xE9EDF3, 0x1A232D),
-        ACTIVE(0xDDEBE7, 0x29403F),
-        LINE(0xD6DFE8, 0x33414F),
-        TEXT(0x182637, 0xEAF1F7),
-        MUTED(0x4D6176, 0xA6B5C5),
-        ACCENT(0x116B58, 0x78DFC1),
-        ACCENT_TEXT(0xFFFFFF, 0x122B28),
-        ACCENT_HOVER(0x0C5A4B, 0x9CE9D2),
-        ACCENT_PRESSED(0x084A3F, 0x65C4AA),
+        BASE(0xF8F9FD, 0x111520),
+        PANEL(0xFFFFFF, 0x1A202D),
+        INSET(0xF2F4FA, 0x151A27),
+        SIDEBAR(0xF0F2F8, 0x151A25),
+        ACTIVE(0xEAE6FF, 0x302951),
+        LINE(0xDFE3EE, 0x2C3445),
+        SCROLL_THUMB(0xBEC7D8, 0x45536C),
+        TEXT(0x192135, 0xEDF0FA),
+        MUTED(0x556279, 0xA9B3C8),
+        BRAND(0xF1EDFF, 0x24203B),
+        PRIMARY(0x5A42C8, 0xB4A5FF),
+        PRIMARY_TEXT(0xFFFFFF, 0x1E1444),
+        PRIMARY_HOVER(0x4E36B5, 0xCABFFF),
+        PRIMARY_PRESSED(0x432D9D, 0xA491F4),
+        ACCENT(0x13705B, 0x82DCBA),
         BLUE(0x235CAF, 0xA9BFFF),
         VIOLET(0x69449E, 0xD9BEFF),
         AMBER(0x814600, 0xFFD082),
         RED(0xA83142, 0xFFADB7),
-        RECEIPT(0xE3F3ED, 0x203D36),
+        RECEIPT(0xE8F6F0, 0x192F2B),
         EDGE(0x647A91, 0x8EA9C0);
 
         private final Color light;
@@ -125,16 +129,21 @@ final class StudioLook {
         if (appearance == StudioPreferences.Appearance.DARK) FlatDarkLaf.setup();
         else FlatLightLaf.setup();
         Map.ofEntries(
-                Map.entry("Component.arc", 8), Map.entry("Button.arc", 8), Map.entry("ScrollBar.width", 10),
-                Map.entry("Component.focusColor", BLUE.color()), Map.entry("Component.borderColor", LINE.color()),
+                Map.entry("Component.arc", 10), Map.entry("Button.arc", 10), Map.entry("ScrollBar.width", 9),
+                Map.entry("Component.focusColor", PRIMARY.color()), Map.entry("Component.borderColor", LINE.color()),
                 Map.entry("Panel.background", PANEL.color()), Map.entry("Label.foreground", TEXT.color()),
                 Map.entry("MenuBar.background", SIDEBAR.color()),
                 Map.entry("Button.background", PANEL.color()), Map.entry("Button.hoverBackground", INSET.color()),
-                Map.entry("Button.foreground", TEXT.color()),
+                Map.entry("Button.foreground", TEXT.color()), Map.entry("Button.borderColor", LINE.color()),
+                Map.entry("Button.disabledBorderColor", LINE.color()), Map.entry("Button.focusedBorderColor", PRIMARY.color()),
+                Map.entry("Button.margin", new Insets(4, 11, 4, 11)),
+                Map.entry("Button.toolbar.hoverBackground", ACTIVE.color()), Map.entry("Button.toolbar.pressedBackground", ACTIVE.color()),
                 Map.entry("ToggleButton.background", PANEL.color()), Map.entry("ToggleButton.foreground", TEXT.color()),
-                Map.entry("ToggleButton.selectedBackground", ACTIVE.color()), Map.entry("ToggleButton.selectedForeground", TEXT.color()),
+                Map.entry("ToggleButton.selectedBackground", ACTIVE.color()), Map.entry("ToggleButton.selectedForeground", PRIMARY.color()),
+                Map.entry("ToggleButton.toolbar.selectedBackground", ACTIVE.color()),
                 Map.entry("TextField.background", PANEL.color()), Map.entry("TextField.inactiveBackground", INSET.color()),
-                Map.entry("ComboBox.background", PANEL.color()),
+                Map.entry("ComboBox.background", PANEL.color()), Map.entry("ComboBox.buttonBackground", PANEL.color()),
+                Map.entry("ComboBox.buttonArrowColor", MUTED.color()),
                 Map.entry("Table.background", PANEL.color()), Map.entry("Table.alternateRowColor", INSET.color()),
                 Map.entry("Table.selectionBackground", ACTIVE.color()), Map.entry("Table.selectionForeground", TEXT.color()),
                 Map.entry("Table.selectionInactiveBackground", ACTIVE.color()),
@@ -143,17 +152,25 @@ final class StudioLook {
                 Map.entry("List.background", PANEL.color()), Map.entry("List.selectionBackground", ACTIVE.color()),
                 Map.entry("List.selectionForeground", TEXT.color()),
                 Map.entry("List.selectionInactiveBackground", ACTIVE.color()),
-                Map.entry("List.selectionInactiveForeground", TEXT.color()),
-                Map.entry("TabbedPane.background", INSET.color()), Map.entry("TabbedPane.underlineColor", ACCENT.color()),
-                Map.entry("TabbedPane.selectedBackground", PANEL.color()),
-                Map.entry("ProgressBar.foreground", ACCENT.color()), Map.entry("TextComponent.arc", 8),
+                Map.entry("List.selectionInactiveForeground", TEXT.color()), Map.entry("List.selectionArc", 10),
+                Map.entry("TabbedPane.background", SIDEBAR.color()), Map.entry("TabbedPane.underlineColor", PRIMARY.color()),
+                Map.entry("TabbedPane.inactiveUnderlineColor", PRIMARY.color()),
+                Map.entry("TabbedPane.hoverColor", INSET.color()), Map.entry("TabbedPane.selectedBackground", PANEL.color()),
+                Map.entry("TabbedPane.contentAreaColor", LINE.color()),
+                Map.entry("ProgressBar.foreground", PRIMARY.color()), Map.entry("TextComponent.arc", 10),
+                Map.entry("ScrollBar.track", INSET.color()), Map.entry("ScrollBar.thumb", SCROLL_THUMB.color()),
+                Map.entry("ScrollBar.thumbArc", 10), Map.entry("ScrollBar.thumbInsets", new Insets(2, 2, 2, 2)),
                 Map.entry("[style]Button.studioPrimary", Map.of(
-                        "background", ACCENT.color(), "foreground", ACCENT_TEXT.color(),
-                        "hoverBackground", ACCENT_HOVER.color(), "focusedBackground", ACCENT_HOVER.color(),
-                        "pressedBackground", ACCENT_PRESSED.color(),
+                        "background", PRIMARY.color(), "foreground", PRIMARY_TEXT.color(), "borderColor", PRIMARY.color(),
+                        "hoverBackground", PRIMARY_HOVER.color(), "focusedBackground", PRIMARY_HOVER.color(),
+                        "pressedBackground", PRIMARY_PRESSED.color(),
                         "disabledBackground", INSET.color(), "disabledText", MUTED.color())),
                 Map.entry("[style]Button.studioNavigation", Map.of(
-                        "arc", 8, "borderWidth", 0, "focusWidth", 1, "hoverBackground", ACTIVE.color()))
+                        "arc", 10, "borderWidth", 0, "focusWidth", 1, "hoverBackground", ACTIVE.color(),
+                        "pressedBackground", ACTIVE.color(), "margin", new Insets(4, 9, 4, 9))),
+                Map.entry("[style]Button.studioQuiet", Map.of(
+                        "arc", 10, "borderWidth", 0, "focusWidth", 1, "hoverBackground", ACTIVE.color(),
+                        "pressedBackground", ACTIVE.color(), "margin", new Insets(4, 8, 4, 8)))
         ).forEach((key, value) -> UIManager.getLookAndFeelDefaults().put(key,
                 value instanceof Color ? new ColorUIResource((Color) value) : value));
         UIManager.put("defaultFont", new FontUIResource(
@@ -215,6 +232,30 @@ final class StudioLook {
             button.setFont(button.getFont().deriveFont(Font.BOLD));
         }
         return button;
+    }
+
+    static JButton quietButton(String name, String title) {
+        var button = button(name, title, false);
+        button.putClientProperty(FlatClientProperties.STYLE_CLASS, "studioQuiet");
+        return button;
+    }
+
+    static JButton iconButton(String name, StudioIcon icon, String label) {
+        var button = quietButton(name, "");
+        button.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
+        button.setIcon(icon.icon());
+        button.setToolTipText(label);
+        button.getAccessibleContext().setAccessibleName(label);
+        button.putClientProperty(FlatClientProperties.MINIMUM_WIDTH, 30);
+        return button;
+    }
+
+    static void surface(JPanel panel, int vertical, int horizontal, Tone stroke) {
+        panel.putClientProperty(FlatClientProperties.STYLE, "arc: 16");
+        var frame = new FlatLineBorder(new Insets(1, 1, 1, 1), stroke.color(), 1, 16) {
+            @Override public Color getLineColor() { return stroke.color(); }
+        };
+        panel.setBorder(BorderFactory.createCompoundBorder(frame, pad(vertical, horizontal)));
     }
 
     static RSyntaxTextArea editor(boolean editable) {

@@ -36,7 +36,9 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Desktop;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridBagLayout;
 import java.awt.KeyboardFocusManager;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
@@ -67,22 +69,22 @@ final class StudioChrome {
     private final JScrollPane projectScroll = scroll(projects);
     private final JLabel context = label("", 13f, Font.BOLD, TEXT);
     private final JLabel workspace = label("", 12f, Font.PLAIN, MUTED);
-    private final JButton appearanceButton = button("studio.appearance", "", false);
+    private final JButton appearanceButton = quietButton("studio.appearance", "");
     private boolean updatingProjects;
 
     StudioChrome(StudioDesktopWindow owner) {
         this.owner = owner;
-        navigation("ontology", "◇", KeyEvent.VK_1);
-        navigation("business", "●", 0);
-        navigation("setup", "＋", KeyEvent.VK_2);
-        navigation("design", "≡", KeyEvent.VK_3);
-        navigation("agent", "›", KeyEvent.VK_4);
-        navigation("assistant", "✦", KeyEvent.VK_5);
-        navigation("history", "↶", KeyEvent.VK_6);
+        navigation("ontology", KeyEvent.VK_1);
+        navigation("business", 0);
+        navigation("setup", KeyEvent.VK_2);
+        navigation("design", KeyEvent.VK_3);
+        navigation("agent", KeyEvent.VK_4);
+        navigation("assistant", KeyEvent.VK_5);
+        navigation("history", KeyEvent.VK_6);
         command("nav.workbench", "nav.source", null, () -> owner.navigate("workbench"));
-        navigation("orders", "▤", 0);
-        navigation("inventory", "◇", 0);
-        navigation("automation", "↻", 0);
+        navigation("orders", 0);
+        navigation("inventory", 0);
+        navigation("automation", 0);
         command("open", "menu.open", shortcut(KeyEvent.VK_O), owner::openProject);
         command("new", "menu.newWorkspace", shortcut(KeyEvent.VK_N), owner::newWorkspace);
         command("newAgent", "menu.newAgent", KeyStroke.getKeyStroke(KeyEvent.VK_N, SHORTCUT | InputEvent.SHIFT_DOWN_MASK),
@@ -157,31 +159,52 @@ final class StudioChrome {
         sidebar.setBorder(BorderFactory.createCompoundBorder(divider(0, 0, 0, 1, LINE), pad(14, 12)));
 
         var head = vertical(SIDEBAR);
-        stacked(head, label(text("app.title"), 16f, Font.BOLD, TEXT), 14);
-        var search = rowButton("studio.sidebar.search", text("menu.search") + "    " + shortcutLabel(KeyEvent.VK_K));
+        var brand = panel(new BorderLayout(9, 0), SIDEBAR);
+        var mark = panel(new GridBagLayout(), BRAND);
+        mark.setPreferredSize(new Dimension(34, 34));
+        surface(mark, 0, 0, ACTIVE);
+        mark.add(new JLabel(StudioIcon.GRAPH.icon(18, PRIMARY)));
+        brand.add(mark, BorderLayout.WEST);
+        brand.add(label(text("app.title"), 16f, Font.BOLD, TEXT), BorderLayout.CENTER);
+        stacked(head, brand, 14);
+        var search = button("studio.sidebar.search", "", false);
+        search.setLayout(new BorderLayout(5, 0));
+        search.setPreferredSize(new Dimension(195, 35));
+        search.setMaximumSize(new Dimension(Integer.MAX_VALUE, 35));
+        search.getAccessibleContext().setAccessibleName(text("menu.search"));
+        search.setToolTipText(text("menu.search") + "  " + shortcutLabel(KeyEvent.VK_K));
+        var prompt = label(text("menu.search"), 12.5f, Font.PLAIN, MUTED);
+        prompt.setIcon(StudioIcon.SEARCH.icon(14, MUTED));
+        prompt.setIconTextGap(7);
+        search.add(prompt, BorderLayout.CENTER);
+        var key = label(shortcutLabel(KeyEvent.VK_K), 11f, Font.PLAIN, MUTED);
+        search.add(key, BorderLayout.EAST);
         search.addActionListener(event -> showPalette());
         stacked(head, search, 16);
         var heading = panel(new BorderLayout(), SIDEBAR);
         heading.add(label(text("sidebar.workspaces"), 12f, Font.BOLD, MUTED), BorderLayout.WEST);
-        var add = button("studio.sidebar.newWorkspace", "+", false);
-        add.setToolTipText(text("menu.newWorkspace"));
-        add.getAccessibleContext().setAccessibleName(text("menu.newWorkspace"));
+        var add = iconButton("studio.sidebar.newWorkspace", StudioIcon.ADD, text("menu.newWorkspace"));
+        background(add, SIDEBAR);
         add.addActionListener(event -> owner.newWorkspace());
         heading.add(add, BorderLayout.EAST);
         stacked(head, heading, 5);
         sidebar.add(head, BorderLayout.NORTH);
 
-        var sections = vertical(SIDEBAR);
+        var sections = new ScrollColumn(SIDEBAR);
         projects.setName("studio.sidebar.workspaces");
         projects.getAccessibleContext().setAccessibleName(text("sidebar.workspaces"));
         projects.setFixedCellHeight(34);
         background(projects, SIDEBAR);
         projects.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        var projectIcon = StudioIcon.FOLDER.icon(15, MUTED);
+        var activeProjectIcon = StudioIcon.FOLDER.icon(15, PRIMARY);
         projects.setCellRenderer(new DefaultListCellRenderer() {
             @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
                                                                     boolean selected, boolean focus) {
                 var profile = (StudioWorkspaceSession) value;
                 super.getListCellRendererComponent(list, profile.name(), index, selected, focus);
+                setIcon(selected ? activeProjectIcon : projectIcon);
+                setIconTextGap(9);
                 setBorder(pad(4, 9));
                 setToolTipText(profile.name());
                 return this;
@@ -193,7 +216,7 @@ final class StudioChrome {
         });
         background(projectScroll.getViewport(), SIDEBAR);
         stacked(sections, projectScroll, 13);
-        addNavigation(sections, "ontology", "business", "design", "setup", "assistant", "history", "agent");
+        addNavigation(sections, "assistant", "ontology", "business", "design", "history", "setup", "agent");
         stacked(sections, label(text("menu.samples"), 12f, Font.BOLD, MUTED), 7);
         addNavigation(sections, "orders", "inventory", "automation");
         var navigationScroll = scroll(sections);
@@ -202,7 +225,7 @@ final class StudioChrome {
         sidebar.add(navigationScroll, BorderLayout.CENTER);
 
         var foot = vertical(SIDEBAR);
-        var settings = rowButton("studio.sidebar.preferences", "⚙   " + text("menu.preferences"));
+        var settings = rowButton("studio.sidebar.preferences", text("menu.preferences"), StudioIcon.SETTINGS);
         settings.addActionListener(event -> commands.get("preferences").go());
         stacked(foot, settings, 0);
         sidebar.add(foot, BorderLayout.SOUTH);
@@ -213,16 +236,24 @@ final class StudioChrome {
         var bar = panel(new BorderLayout(16, 0), PANEL);
         bar.setBorder(BorderFactory.createCompoundBorder(divider(0, 0, 1, 0, LINE), pad(6, 12)));
         context.setName("studio.context");
-        var group = panel(new BorderLayout(12, 0), PANEL);
+        var group = panel(new BorderLayout(9, 0), PANEL);
         var toggle = new JToggleButton(commands.get("sidebar"));
-        toggle.setText(text("sidebar.toggle"));
+        toggle.setText("");
+        toggle.setIcon(StudioIcon.SIDEBAR.icon());
+        toggle.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
         toggle.setName("studio.sidebar.toggle");
         toggle.setToolTipText(text("menu.sidebar") + "  " + shortcutLabel(KeyEvent.VK_BACK_SLASH));
+        toggle.getAccessibleContext().setAccessibleName(text("menu.sidebar"));
         group.add(toggle, BorderLayout.WEST);
-        group.add(context, BorderLayout.CENTER);
+        var trail = panel(new FlowLayout(FlowLayout.LEADING, 8, 4), PANEL);
+        workspace.setIcon(StudioIcon.FOLDER.icon(14, MUTED));
+        workspace.setIconTextGap(7);
+        trail.add(workspace);
+        trail.add(new JLabel(StudioIcon.NEXT.icon(12, MUTED)));
+        trail.add(context);
+        group.add(trail, BorderLayout.CENTER);
         bar.add(group, BorderLayout.CENTER);
         var utilities = panel(new BorderLayout(12, 0), PANEL);
-        utilities.add(workspace, BorderLayout.CENTER);
         var appearanceMenu = new JPopupMenu();
         addAppearanceOptions(appearanceMenu, "studio.appearance.");
         appearanceButton.addActionListener(event -> {
@@ -251,18 +282,26 @@ final class StudioChrome {
         appearanceCommands.forEach((mode, command) ->
                 command.putValue(Action.SELECTED_KEY, mode == preferences.appearance));
         String title = appearanceCommands.get(preferences.appearance).title;
-        appearanceButton.setText(title + " ▾");
+        appearanceButton.setText(title);
+        var icon = preferences.appearance == Appearance.DARK ? StudioIcon.MOON
+                : preferences.appearance == Appearance.LIGHT ? StudioIcon.SUN : StudioIcon.MONITOR;
+        appearanceButton.setIcon(icon.icon(15, MUTED));
+        appearanceButton.setIconTextGap(6);
         appearanceButton.setToolTipText(text("preferences.appearance"));
         appearanceButton.getAccessibleContext().setAccessibleName(text("preferences.appearance") + " · " + title);
     }
 
     void active(String page, String projectName) {
         workspace.setText(projectName);
+        workspace.setToolTipText(projectName);
+        workspace.setPreferredSize(null);
+        var natural = workspace.getPreferredSize();
+        workspace.setPreferredSize(new Dimension(Math.min(220, natural.width), natural.height));
         context.setText(page == null ? "" : text(page.equals("workbench") ? "nav.source" : "nav." + page));
         navigation.forEach((id, button) -> {
             boolean selected = id.equals(page);
             background(button, selected ? ACTIVE : SIDEBAR);
-            foreground(button, selected ? TEXT : MUTED);
+            foreground(button, selected ? PRIMARY : TEXT);
             button.setFont(button.getFont().deriveFont(selected ? Font.BOLD : Font.PLAIN));
             button.getAccessibleContext().setAccessibleDescription(selected ? text("sidebar.active") : null);
         });
@@ -320,10 +359,11 @@ final class StudioChrome {
         return item;
     }
 
-    private void navigation(String page, String symbol, int key) {
+    private void navigation(String page, int key) {
         var command = command("nav." + page, "nav." + page, key == 0 ? null : shortcut(key), () -> owner.navigate(page));
-        var button = rowButton("studio.nav." + page, symbol + "   " + command.title);
+        var button = rowButton("studio.nav." + page, command.title, StudioIcon.view(page));
         button.getAccessibleContext().setAccessibleName(command.title);
+        if (key != 0) button.setToolTipText(command.title + "  " + shortcutLabel(key));
         button.addActionListener(event -> command.go());
         navigation.put(page, button);
     }
@@ -333,10 +373,12 @@ final class StudioChrome {
         group.add(Box.createVerticalStrut(12));
     }
 
-    private static JButton rowButton(String name, String title) {
+    private static JButton rowButton(String name, String title, StudioIcon icon) {
         var button = new JButton(title);
         button.setName(name);
         button.setHorizontalAlignment(SwingConstants.LEADING);
+        button.setIcon(icon.icon());
+        button.setIconTextGap(9);
         background(button, SIDEBAR);
         foreground(button, TEXT);
         button.putClientProperty(FlatClientProperties.STYLE_CLASS, "studioNavigation");

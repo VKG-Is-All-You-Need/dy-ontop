@@ -1,6 +1,7 @@
 package it.unibz.inf.ontop.studio;
 
-import javax.swing.JButton;
+import com.formdev.flatlaf.FlatClientProperties;
+
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JLayer;
@@ -17,6 +18,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Insets;
 import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -51,7 +53,7 @@ final class StudioDock extends JPanel {
                 var graphics2d = (Graphics2D) graphics.create();
                 try {
                     var bounds = preview.marker;
-                    Color accent = ACCENT.color();
+                    Color accent = PRIMARY.color();
                     graphics2d.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 55));
                     graphics2d.fill(bounds);
                     graphics2d.setColor(accent);
@@ -157,6 +159,9 @@ final class StudioDock extends JPanel {
         var tabs = new JTabbedPane(JTabbedPane.TOP, JTabbedPane.SCROLL_TAB_LAYOUT);
         tabs.setName("studio.dock.group");
         tabs.setMinimumSize(new Dimension(148, 112));
+        tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_HEIGHT, 34);
+        tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_INSETS, new Insets(3, 9, 3, 6));
+        tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_AREA_INSETS, new Insets(2, 6, 0, 6));
         panes.put(group.id, tabs);
         for (var tab : group.tabs) {
             tabs.addTab(owner.tabTitle(tab), owner.view(tab));
@@ -175,17 +180,17 @@ final class StudioDock extends JPanel {
     }
 
     private JPanel tabHeader(UUID group, StudioDockLayout.Tab tab) {
-        var header = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
+        var header = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 0));
         header.setOpaque(false);
-        var title = label(owner.tabTitle(tab), 12f, Font.PLAIN, TEXT);
+        var title = label(owner.tabTitle(tab), 12.5f, Font.PLAIN, TEXT);
+        title.setIcon(StudioIcon.view(tab.view).icon(14, MUTED));
+        title.setIconTextGap(7);
         title.setName("studio.dock.tab." + tab.view);
         tabText(title, title.getText());
-        var close = new JButton("×");
-        close.setName("studio.dock.close." + tab.view);
-        close.getAccessibleContext().setAccessibleName(owner.text.get("dock.closeTab"));
+        var close = iconButton("studio.dock.close." + tab.view, StudioIcon.CLOSE, owner.text.get("dock.closeTab"));
+        close.setIcon(StudioIcon.CLOSE.icon(12, MUTED));
+        close.setPreferredSize(new Dimension(22, 24));
         close.setFocusable(false);
-        close.setContentAreaFilled(false);
-        close.setBorder(pad(1, 4));
         close.addActionListener(event -> close(tab));
         var drag = new MouseAdapter() {
             private Point start;
@@ -228,7 +233,7 @@ final class StudioDock extends JPanel {
         label.setToolTipText(fullTitle);
         label.setPreferredSize(null);
         var natural = label.getPreferredSize();
-        label.setPreferredSize(new Dimension(Math.min(natural.width, 220), natural.height));
+        label.setPreferredSize(new Dimension(Math.min(natural.width, 250), natural.height));
     }
 
     private Point dockPoint(MouseEvent event) { return SwingUtilities.convertPoint(event.getComponent(), event.getPoint(), layer); }
@@ -243,8 +248,9 @@ final class StudioDock extends JPanel {
     }
 
     private void updateFocus() {
-        panes.forEach((id, pane) -> pane.setBorder(divider(1, 0, 0, 0,
-                id.equals(layout.activeGroup()) ? ACCENT : LINE)));
+        boolean split = panes.size() > 1;
+        panes.forEach((id, pane) -> pane.setBorder(split
+                ? divider(1, 0, 0, 0, id.equals(layout.activeGroup()) ? PRIMARY : LINE) : null));
     }
 
     private Target target(Point point) {

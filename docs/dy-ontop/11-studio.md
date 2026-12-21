@@ -55,6 +55,8 @@ Studio 移植了 Orca 的标签组拆分树、空组收拢、标签跨组移动�
 
 窗口顶部的 **侧栏** 按钮可以为图谱和分屏腾出空间。快捷键是 **Ctrl+反斜杠**，macOS 使用 **⌘+反斜杠**。Studio 会在下次打开时恢复主题和侧栏状态。外观设置参照了 Orca 的即时切换和独立侧栏层次。 [Orca 外观控件源码](https://github.com/stablyai/orca/blob/7922f6f77b9e7f284f32427bffdbfb2ac43133ff/src/renderer/src/components/settings/appearance/themes/AppearanceThemeControl.tsx)
 
+侧栏、工作区标签和图谱工具栏共用 Orca 也在使用的 Lucide 图标。侧栏采用常驻的命令入口，工作区和标签各自标明选中状态。Studio 通过 FlatLaf 绘制这些控件，随桌面缩放。安装包包含 Lucide 1.94.0 的图标子集及许可。 [Orca 侧栏源码](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/src/renderer/src/components/sidebar/chrome/SidebarHeader.tsx) · [Orca 标签组头部源码](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/src/renderer/src/components/tab-group/panel/TabGroupHeaderStrip.tsx) · [Lucide](https://lucide.dev/) · [FlatLaf](https://www.formdev.com/flatlaf/)
+
 图谱右侧先显示当前对象，再显示动作结果和关联影响。在回执里点 **查看审计回执**，即可打开同一次操作的执行人、对象版本和行数。也可以复制完整执行 ID，稍后到 **版本与审计** 查找。
 
 | 浅色 | 深色 |
