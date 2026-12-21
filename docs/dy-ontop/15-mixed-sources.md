@@ -26,10 +26,13 @@
 
 ```mermaid
 flowchart LR
-    Files[CSV、JSON、文本和外部 RDF] --> Review[选择并预览来源]
-    Review --> Facts[带来源的 RDF 快照]
+    Documents[PDF 与 Word] --> Review[审阅对象、关系和来源证据]
+    External[SPARQL 端点与 Neo4j] --> Review
+    OWL[OWL 本体] --> Review
+    Review -->|确认对齐建议| Facts[带来源的 RDF 快照]
+    Files[CSV、JSON、文本和 RDF 文件] -->|确认文件| Facts
     Facts --> Query[Ontop 查询]
-    OWL[OWL 本体] --> Query
+    OWL --> Query
     OBDA[JDBC 与 OBDA 映射] --> Query
     Query --> Graph[业务图谱与 Agent]
     Graph --> Action[已发布 Action 的预检与审阅]
@@ -67,6 +70,6 @@ CLI 从 `DYONTOP_GRAPH_PASSWORD` 读取图谱凭据。指定 `--out` 时附上�
 
 - **分开保存输入、对象和动作。** Foundry 的公开 SDK 分别提供媒体项、含数据源的对象类型和版本化 Action。Studio 将文件证据保存为项目事实，将业务对象放进可查询的本体。写入继续由已发布 Action 处理。 [Foundry 媒体集](https://github.com/palantir/foundry-platform-python/blob/00689d4ef4b067438694b2f273ed33927012b357/foundry_sdk/v2/media_sets/media_set.py) · [Foundry 对象类型](https://github.com/palantir/foundry-platform-python/blob/00689d4ef4b067438694b2f273ed33927012b357/foundry_sdk/v2/ontologies/object_type.py) · [Foundry Action](https://github.com/palantir/foundry-platform-python/blob/00689d4ef4b067438694b2f273ed33927012b357/foundry_sdk/v2/ontologies/action.py)
 - **把异构来源变成可复现的映射。** RML 用逻辑来源、记录迭代和字段规则描述 CSV、JSON、XML 等数据的 RDF 映射。这里用 OpenCSV、Jackson 和 RDF4J 实现本地文件的确定性映射，生成 N-Quads 后复用 Ontop 的事实加载器。 [RML 论文](https://ceur-ws.org/Vol-1184/ldow2014_paper_01.pdf) · [RMLMapper 来源适配器](https://github.com/RMLio/rmlmapper-java/tree/ce5494f7f730aa2d1d3e9892945dffac15f2f746) · [Ontop 事实加载](../../mapping/owlapi/src/main/java/it/unibz/inf/ontop/injection/impl/OntopMappingOntologyConfigurationImpl.java)
-- **先保留证据，再对齐领域语义。** EDC 把文本知识图谱构建拆成抽取、定义和规范化。当前版本提供有行号的文本证据与确定性字段转换。领域映射可以在 Studio 中审阅，再决定哪些业务关系和规则应发布。 [Extract, Define, Canonicalize](https://arxiv.org/abs/2404.03868) · [JSON-LD 1.1](https://www.w3.org/TR/json-ld11/)
+- **先保留证据，再对齐领域语义。** EDC 把文本知识图谱构建拆成抽取、定义和规范化。Studio 用本体提出对象与关系建议，每项附文档位置及摘录。用户可以审阅建议、选择要入图的事实，来源证据随工作区保存。 [Extract, Define, Canonicalize](https://arxiv.org/abs/2404.03868) · [JSON-LD 1.1](https://www.w3.org/TR/json-ld11/)
 
 本地快照适用于可审阅、可复制的数据片段，每个工作区最多 1 MiB、每次导入最多 6,000 条 RDF 事实。刷新文件数据时重新导入并保存项目版本。持续变化的大数据使用 JDBC 映射，其他图谱可通过 RDF 快照接入。命名图可以使用 SPARQL 的 `GRAPH` 查询。
