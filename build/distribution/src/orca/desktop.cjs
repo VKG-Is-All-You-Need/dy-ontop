@@ -57,5 +57,5 @@ createOnce(() => writeFileSync(join(registry, 'bot-tools.json'), JSON.stringify(
   mode: 0o600
 }));
 
-registerOntologyWorkbench({ engine, profile, sample: example });
+registerOntologyWorkbench({ engine, profile, dataHome, sample: example });
 require('./out/main/index.js');

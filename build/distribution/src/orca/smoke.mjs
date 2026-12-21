@@ -155,6 +155,7 @@ try {
   await ontology.getByLabel('Riverside Plant', { exact: true }).click();
   await ontology.getByRole('heading', { name: 'Riverside Plant', exact: true }).waitFor();
   await ontology.getByRole('button', { name: 'Explore neighbors' }).click();
+  await ontology.getByText('Reading the ontology…', { exact: true }).waitFor({ state: 'hidden' });
   await ontology.getByLabel('Pump P-17', { exact: true }).waitFor();
   await ontology.getByText('Actions on this object', { exact: true }).waitFor();
   if (process.env.DYONTOP_SMOKE_SCREENSHOT) await desktop.page.screenshot({ path: process.env.DYONTOP_SMOKE_SCREENSHOT });
@@ -166,7 +167,9 @@ try {
   await ontology.getByRole('tab', { name: 'Services' }).click();
   await ontology.getByRole('button', { name: 'Start SPARQL endpoint' }).click();
   const address = ontology.getByLabel('SPARQL endpoint URL');
-  await address.waitFor({ timeout: 70000 });
+  const startupError = ontology.getByRole('alert').filter({ hasText: /\S/ });
+  await address.or(startupError).first().waitFor({ timeout: 70000 });
+  if (!await address.isVisible()) assert.fail(await startupError.first().textContent());
   const endpoint = new URL(await address.inputValue());
   endpoint.searchParams.set('query', 'ASK { <https://example.org/maintenance/pump-p17> a <https://example.org/maintenance/Equipment> }');
   const reply = await fetch(endpoint, { headers: { Accept: 'application/sparql-results+json' }, signal: AbortSignal.timeout(10000) });

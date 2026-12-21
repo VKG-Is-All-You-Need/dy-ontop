@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowDownRight, CircleCheck, FolderOpen, Play, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -53,6 +53,8 @@ declare global {
 }
 
 const empty: Scene = { nodes: [], edges: [] }
+const isEvidence = (node: ObjectNode): boolean =>
+  node.type.startsWith('https://example.org/dy-ontop/source/model/')
 const displayName = (identifier: string): string =>
   identifier.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/^./, first => first.toUpperCase())
 
@@ -76,7 +78,16 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
   const [service, setService] = useState(0)
   const [graphKey, setGraphKey] = useState(0)
   const [active, setActive] = useState('graph')
-  const selected = scene.nodes.find(node => node.iri === selection)
+  const [showEvidence, setShowEvidence] = useState(false)
+  const hasEvidence = scene.nodes.some(isEvidence)
+  const visible = useMemo(() => {
+    if (showEvidence || !hasEvidence) return scene
+    const nodes = scene.nodes.filter(node => !isEvidence(node))
+    if (nodes.length === 0) return scene
+    const ids = new Set(nodes.map(node => node.iri))
+    return { ...scene, nodes, edges: scene.edges.filter(edge => ids.has(edge.source) && ids.has(edge.target)) }
+  }, [scene, showEvidence, hasEvidence])
+  const selected = visible.nodes.find(node => node.iri === selection)
 
   const refresh = useCallback(async (query = '', preserveSelection = false) => {
     setPending(true)
@@ -87,7 +98,7 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
     if (result.ok && result.nodes && result.edges) {
       setService(current => result.connected ? Math.max(1, current) : 0)
       setScene({ nodes: result.nodes, edges: result.edges, limited: result.limited })
-      const first = result.nodes.find(node => node.type)?.iri ?? null
+      const first = (result.nodes.find(node => node.type && !isEvidence(node)) ?? result.nodes[0])?.iri ?? null
       select(previous => preserveSelection && result.nodes?.some(node => node.iri === previous) ? previous : first)
       setGraphKey(key => key + 1)
     } else {
@@ -148,19 +159,29 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
           {failure && <p role="alert" className="border-b border-destructive/40 px-4 py-2 text-sm text-destructive">{failure}</p>}
           <div className="grid min-h-0 flex-1 grid-cols-1 overflow-auto md:grid-cols-[minmax(0,1fr)_minmax(290px,340px)] md:overflow-hidden">
         <section aria-label={t('Business relationships', '业务关系')} className="relative min-h-[310px] overflow-hidden md:min-h-0">
-          {scene.nodes.length ? <OntologyGraph key={graphKey} scene={scene} selected={selection} onSelect={select} />
+          {visible.nodes.length ? <OntologyGraph key={`${graphKey}-${showEvidence}`} scene={visible} selected={selection} onSelect={select} />
             : !pending && <p className="absolute inset-x-5 top-16 text-center text-sm text-muted-foreground">{t('No objects matched. Clear the search to see the workspace.', '没有匹配的对象。清空搜索可查看整个工作区。')}</p>}
           {pending && <span role="status" className="absolute left-4 top-4 rounded-md border border-border bg-card px-3 py-1.5 text-xs">{t('Reading the ontology…', '正在读取本体…')}</span>}
-          {scene.nodes.length > 0 && (
+          {hasEvidence && <Button
+            size="sm" variant="outline" aria-pressed={showEvidence}
+            className="absolute right-4 top-4 bg-card"
+            onClick={() => {
+              if (showEvidence && selected && isEvidence(selected)) {
+                select(scene.nodes.find(node => !isEvidence(node))?.iri ?? null)
+              }
+              setShowEvidence(value => !value)
+            }}
+          >{t('Source evidence', '来源证据')}</Button>}
+          {visible.nodes.length > 0 && (
             <div className="pointer-events-none absolute bottom-3 right-3 rounded-md border border-border bg-card px-2 py-1 text-xs text-muted-foreground">
-              {scene.nodes.length} {t('objects', '个对象')} · {scene.edges.length} {t('relationships', '条关系')}{scene.limited && t(' · partial view', ' · 部分结果')}
+              {visible.nodes.length} {t('objects', '个对象')} · {visible.edges.length} {t('relationships', '条关系')}{visible.limited && t(' · partial view', ' · 部分结果')}
             </div>
           )}
         </section>
         <aside className="min-w-0 space-y-5 overflow-auto border-t border-border bg-card/55 p-4 md:border-l md:border-t-0">
           {selected && <ObjectInspector key={selected.iri} node={selected} chinese={chinese} service={service}
-            related={scene.edges.filter(edge => edge.source === selection || edge.target === selection)
-              .map(edge => ({ label: edge.label, node: scene.nodes.find(node => node.iri === (edge.source === selection ? edge.target : edge.source)) }))}
+            related={visible.edges.filter(edge => edge.source === selection || edge.target === selection)
+              .map(edge => ({ label: edge.label, node: visible.nodes.find(node => node.iri === (edge.source === selection ? edge.target : edge.source)) }))}
             onFollow={() => void follow(selected)} onSelect={select} onApplied={() => void refresh(search, true)} />}
           <ActionConnection chinese={chinese} connected={service > 0} onConnect={() => setService(current => current + 1)} />
           {!example && <DatabaseAccess chinese={chinese} onConnect={() => void refresh(search, true)} />}
@@ -256,6 +277,7 @@ function ObjectInspector({ node, related, service, chinese, onFollow, onSelect, 
   const [receipt, setReceipt] = useState('')
   const [revision, setRevision] = useState(0)
   const t = (en: string, zh: string): string => chinese ? zh : en
+  const connected = service > 0
 
   useEffect(() => {
     let current = true
@@ -280,10 +302,10 @@ function ObjectInspector({ node, related, service, chinese, onFollow, onSelect, 
       {receipt && <p role="status" className="break-words rounded-lg border border-emerald-600/40 p-3 text-sm"><CircleCheck size={15} className="mr-1 inline text-emerald-600" />{t('Action applied. Receipt', '动作已执行。回执')} {receipt}</p>}
       <section className="space-y-2">
         <h4 className="text-sm font-semibold">{t('Actions on this object', '此对象的动作')}</h4>
-        {!service && <p className="text-sm text-muted-foreground">{t('Connect a published Action service to check what can run here.', '连接已发布的 Action 服务，查看此对象可执行的动作。')}</p>}
-        {service && !actions && <p role="status" className="text-sm">{t('Checking permissions and conditions…', '正在检查权限和前置条件…')}</p>}
-        {service && actions?.ok && !actions.response?.suggestions?.length && <p className="text-sm text-muted-foreground">{t('No published Actions for this object.', '这个对象没有已发布的动作。')}</p>}
-        {service && actions && !actions.ok && <p role="alert" className="text-sm text-destructive">{actions.message ?? t('Action availability could not be checked.', '无法检查动作可用性。')}</p>}
+        {!connected && <p className="text-sm text-muted-foreground">{t('Connect a published Action service to check what can run here.', '连接已发布的 Action 服务，查看此对象可执行的动作。')}</p>}
+        {connected && !actions && <p role="status" className="text-sm">{t('Checking permissions and conditions…', '正在检查权限和前置条件…')}</p>}
+        {connected && actions?.ok && !actions.response?.suggestions?.length && <p className="text-sm text-muted-foreground">{t('No published Actions for this object.', '这个对象没有已发布的动作。')}</p>}
+        {connected && actions && !actions.ok && <p role="alert" className="text-sm text-destructive">{actions.message ?? t('Action availability could not be checked.', '无法检查动作可用性。')}</p>}
         {actions?.response?.suggestions?.map(item => (
           <div key={item.actionType.apiName} className="space-y-1 rounded-lg border border-border p-2.5">
             <Button variant="ghost" size="sm" className="max-w-full" disabled={item.status === 'BLOCKED'} onClick={() => setAction(item)}>

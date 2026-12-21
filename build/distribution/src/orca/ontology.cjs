@@ -1,6 +1,6 @@
 const { BrowserWindow, dialog, ipcMain } = require('electron');
 const { execFile } = require('node:child_process');
-const { mkdtemp, rm, writeFile } = require('node:fs/promises');
+const { mkdir, mkdtemp, rm, writeFile } = require('node:fs/promises');
 const { basename, delimiter, extname, isAbsolute, join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { promisify } = require('node:util');
@@ -8,7 +8,7 @@ const { deploymentKey, launch } = require('./runtime.cjs');
 
 const runProcess = promisify(execFile);
 
-function registerOntologyWorkbench({ engine, profile, sample }) {
+function registerOntologyWorkbench({ engine, profile, dataHome, sample }) {
   const java = join(engine, 'runtime', 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
   const launcher = join(engine, 'workspace-cli.jar');
   const studioUrl = pathToFileURL(join(__dirname, 'out', 'renderer', 'index.html')).href;
@@ -16,6 +16,12 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
   const initial = process.argv.find(arg => arg.startsWith(workspaceFlag))?.slice(workspaceFlag.length);
   const sessions = new WeakMap();
   const sampleWorkspace = join(sample, 'Maintenance graph.zip');
+  const runtimeData = join(dataHome, 'runtime');
+
+  async function runtimeFolder(prefix) {
+    await mkdir(runtimeData, { recursive: true, mode: 0o700 });
+    return mkdtemp(join(runtimeData, prefix));
+  }
 
   function sessionFor(contents) {
     if (!sessions.has(contents)) {
@@ -172,7 +178,7 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
         state.startingSparql = true;
         let folder;
         try {
-          folder = await mkdtemp(join(profile, 'sparql-'));
+          folder = await runtimeFolder('sparql-');
           const archive = state.archive;
           const files = await workspace(state, 'portal-files', ['--out-dir', folder]);
           if (!files.ok || archive !== state.archive || event.sender.isDestroyed()) {
@@ -269,7 +275,7 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
               (state.review.reviewedVersion ? `\nReviewed object version: ${state.review.reviewedVersion}` : '')
           });
           if (decision.response !== 1) return { ok: true, canceled: true };
-          temporary = await mkdtemp(join(profile, 'action-review-'));
+          temporary = await runtimeFolder('action-review-');
           const file = join(temporary, 'review.json');
           await writeFile(file, JSON.stringify(state.review), { mode: 0o600, flag: 'wx' });
           const result = await workspace(state, 'apply', ['--review', file, '--confirm'], state.service);
