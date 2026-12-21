@@ -1,0 +1,89 @@
+name: Orca desktop Windows verification
+
+on:
+  push:
+    branches: [dy-ontop/studio]
+    paths:
+      - '.github/orca-windows-verification.json'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  desktop:
+    name: desktop (retest, windows-x64, zip)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Select the already built Windows package
+        id: build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $config = Get-Content .github/orca-windows-verification.json | ConvertFrom-Json
+          $run = gh run view $config.build_run --json headSha,workflowName | ConvertFrom-Json
+          if ($run.headSha -ne $config.source -or $run.workflowName -ne 'Orca desktop') {
+            throw 'The Windows package must come from the recorded Orca desktop build.'
+          }
+          git fetch --no-tags --depth 1 origin $config.source
+          git diff --exit-code $config.source HEAD -- . ':!README.md' ':!.github/**' ':!build/distribution/src/orca/smoke.mjs'
+          if ($LASTEXITCODE -ne 0) { throw 'Release inputs changed after the Windows build.' }
+          "run=$($config.build_run)" >> $env:GITHUB_OUTPUT
+      - uses: actions/download-artifact@v4
+        with:
+          name: orca-desktop-windows-x64
+          run-id: ${{ steps.build.outputs.run }}
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Verify the Windows application in a separate process
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'orca-windows-qa'
+          $agent = Join-Path $root 'provider'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          npm install --prefix $agent --ignore-scripts --no-audit @openai/codex@0.177.4
+          if ($LASTEXITCODE -ne 0) { throw 'Codex fixture installation failed.' }
+          $env:Path = (Join-Path $agent 'node_modules/.bin') + ';' + $env:Path
+          $archive = Get-ChildItem candidate -Filter '*.zip' | Select-Object -First 1
+          $installed = Join-Path $root 'installed'
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $installed
+          $app = Join-Path $installed 'Dy-Ontop Studio/Orca.exe'
+          $script = Join-Path $PWD 'build/distribution/src/orca/smoke.mjs'
+          npm ci --prefix (Split-Path $script) --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop test dependencies could not be installed.' }
+          $log = Join-Path $root 'test.log'
+          $diagnostics = Join-Path $root 'test-error.log'
+          $process = Start-Process -FilePath (Get-Command node.exe).Source `
+            -ArgumentList @("`"$script`"", "`"$app`"") -PassThru -WindowStyle Hidden `
+            -RedirectStandardOutput $log -RedirectStandardError $diagnostics
+          $passed = 'Orca desktop, native Bot persistence, real Dy-Ontop tools, and CLI profile isolation passed.'
+          try {
+            for ($i = 0; $i -lt 180; $i++) {
+              if ($process.HasExited -or (Select-String -LiteralPath $log -SimpleMatch -Quiet -Pattern $passed)) { break }
+              Start-Sleep -Seconds 1
+            }
+            Get-Content -LiteralPath $log
+            Get-Content -LiteralPath $diagnostics
+            if (!(Select-String -LiteralPath $log -SimpleMatch -Quiet -Pattern $passed) -or
+                ($process.HasExited -and $process.ExitCode -ne 0)) {
+              throw 'The native desktop checks did not pass.'
+            }
+          } finally {
+            if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
+            Get-CimInstance Win32_Process |
+              Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase) } |
+              ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orca-desktop-windows-x64
+          path: candidate/*.zip
+          if-no-files-found: error
+          compression-level: 0

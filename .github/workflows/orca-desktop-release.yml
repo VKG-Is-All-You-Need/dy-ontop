@@ -27,13 +27,20 @@ jobs:
           manifest=.github/orca-desktop-preview.json
           run=$(jq -er '.tested_run' "$manifest")
           source=$(jq -er '.source' "$manifest")
+          tested_source=$(jq -er '.tested_source // .source' "$manifest")
           tag=$(jq -er '.tag' "$manifest")
           run_info=$(gh run view "$run" --json headSha,headBranch,workflowName,jobs)
-          jq -e --arg source "$source" '
-            .workflowName == "Orca desktop" and .headBranch == "dy-ontop/studio" and .headSha == $source
+          jq -e --arg source "$tested_source" '
+            (.workflowName == "Orca desktop" or .workflowName == "Orca desktop Windows verification")
+            and .headBranch == "dy-ontop/studio" and .headSha == $source
           ' <<< "$run_info" >/dev/null
           gh release view "$tag" --json targetCommitish |
             jq -e --arg source "$source" '.targetCommitish == $source' >/dev/null
+          if [ "$source" != "$tested_source" ]; then
+            git fetch --no-tags --depth 1 origin "$source" "$tested_source"
+            git diff --exit-code "$source" "$tested_source" -- . \
+              ':(exclude).github/**' ':(exclude)README.md' ':(exclude)build/distribution/src/orca/smoke.mjs'
+          fi
 
           work="$RUNNER_TEMP/desktop"
           mkdir -p "$work/downloaded"
