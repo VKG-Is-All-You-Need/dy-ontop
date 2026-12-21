@@ -40,12 +40,13 @@ def require(condition, message):
         raise SystemExit(message)
 
 
-def verify(repository, tag, run_id):
+def verify(repository, tag, run_id, expected_source=None):
     run = api(f'repos/{repository}/actions/runs/{run_id}')
     require(run['head_branch'] in ('dy-ontop/studio', tag) and run['event'] == 'push'
             and run['path'] == '.github/workflows/dy-ontop.yml',
             'Select a Studio test run from the development branch or the matching tag')
     source = run['head_sha']
+    require(expected_source is None or expected_source == source, 'The workflow run does not match the release manifest commit')
     jobs = api(f'repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100')['jobs']
 
     def passed(name, *steps, prefix=False):
@@ -71,10 +72,7 @@ def verify(repository, tag, run_id):
     reference = f'refs/tags/{tag}'
     matches = api(f'repos/{repository}/git/matching-refs/tags/{tag}')
     existing = next((match['object'] for match in matches if match['ref'] == reference), None)
-    if existing is None:
-        # Use the workflow identity so creating this tag doesn't start the separate tag-push publisher.
-        existing = json.loads(gh('api', '--method', 'POST', f'repos/{repository}/git/refs',
-                                 '-f', f'ref={reference}', '-f', f'sha={source}'))['object']
+    require(existing is not None, f'Create {tag} on the verified commit using repository release credentials.')
     if existing['type'] == 'tag':
         existing = api(f'repos/{repository}/git/tags/{existing["sha"]}')['object']
     require(existing['type'] == 'commit' and existing['sha'] == source, f'{tag} does not point to the tested commit')
@@ -96,7 +94,7 @@ def wait_for_ci(repository, tag, run_id):
     source = tested['head_sha']
     require(ref['type'] == 'commit' and ref['sha'] == source, 'The release tag no longer points to the tested commit')
     path = f'repos/{repository}/actions/workflows/main.yml/runs?head_sha={source}&event=push&per_page=20'
-    deadline = time.monotonic() + 20 * 60
+    deadline = time.monotonic() + 45 * 60
     print(f'Waiting for CI on {source} before publishing the draft', flush=True)
     while time.monotonic() < deadline:
         runs = api(path)['workflow_runs']
@@ -105,7 +103,7 @@ def wait_for_ci(repository, tag, run_id):
         if runs and all(run['status'] == 'completed' for run in runs):
             require(False, f'CI did not pass for {source}: {runs[0]["html_url"]}')
         time.sleep(25)
-    require(False, f'CI did not finish for {source} within 20 minutes. Retry publication after CI passes.')
+    require(False, f'CI did not finish for {source} within 45 minutes. Retry publication after CI passes.')
 
 
 def digest(path):
@@ -194,7 +192,7 @@ def main():
     require(type(run_id) is int and run_id > 0, 'Expected a numeric Actions run ID')
     repository = os.environ['GITHUB_REPOSITORY']
     if args.operation == 'verify':
-        verify(repository, tag, run_id)
+        verify(repository, tag, run_id, manifest.get('source'))
     elif args.operation == 'publish':
         release = release_info(repository, tag)
         require(release['isPrerelease'], 'Expected a staged Studio preview')

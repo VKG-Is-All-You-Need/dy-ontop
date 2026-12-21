@@ -41,7 +41,7 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 - Agent 界面命令通过显式工具调用发起。复用 Studio 注册的菜单命令和可见业务控件，绑定当前工作区及标签页，在切换后重新发现命令。业务变更保留正常表单、预检和确认。截图由用户选择捕获业务视图并预览，用官方 CLI 附件选项发送。项目 Wiki 使用项目内 Markdown 和版本检测，链接与截图均视为上下文数据。 [操作与协议](docs/dy-ontop/14-agent-workspace.md#从-agent-调用-studio-命令)
 - Studio 默认在所选项目目录内保存版本。快照复用凭据清理逻辑，恢复生成带来源的新配置草稿并保留未保存配置。Git 镜像由用户启用，使用项目内独立仓库。原生审计通过现有 Action 服务读取事务回执，继续遵循租户与调用者授权。
 - Studio 预览版使用 `dyontop-studio-v<版本>-preview.<序号>` 标签发布。GitHub Actions 验证实际桌面启动、内置数据库示例、CLI 和 Action 后发布同次运行的文件及 SHA-256 校验。桌面示例使用独立本地数据库，托管驱动从固定目录下载并校验后加载。
-- 分平台发布时，在 `.github/studio-preview-release.json` 指定标签和验收运行编号。发布工作流核对成功的原生测试与构建产物，再创建缺失的标签或核对已有标签指向同一提交。Windows、Linux 和 Intel Mac 从同一个 Draft Release 下载验收后一起公开，Apple 芯片包通过相同版本的原生验收后补到同一 Release，并更新校验清单。
+- 分平台发布时，用仓库发布凭据将标签指向通过验收的提交。采用分批发布流程时，取消该标签产生的自动发布任务，再在 `.github/studio-preview-release.json` 指定标签和验收运行编号。发布工作流核对标签、成功的原生测试与构建产物。Windows、Linux 和 Intel Mac 从同一个 Draft Release 下载验收后一起公开，Apple 芯片包通过相同版本的原生验收后补到同一 Release，并更新校验清单。
 - Studio 从官方 GitHub Releases 检查平台更新，按发布记录核对文件大小和 SHA-256。安装前沿用正常的工作区退出检查。Windows 安装版复用 MSI 升级，便携包保留升级前的应用目录。
 
 ## 测试要求

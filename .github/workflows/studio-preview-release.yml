@@ -129,7 +129,7 @@ jobs:
         run: python3 .github/scripts/studio-preview-release.py publish
 
   test-apple-silicon:
-    needs: [stage-tested, publish-tested]
+    needs: stage-tested
     if: needs.stage-tested.outputs.apple-published != 'true'
     runs-on: macos-26
     permissions:
@@ -183,7 +183,7 @@ jobs:
           if-no-files-found: error
 
   publish-apple-silicon:
-    needs: test-apple-silicon
+    needs: [test-apple-silicon, publish-tested]
     runs-on: ubuntu-latest
     permissions:
       contents: write
