@@ -3,12 +3,20 @@ package it.unibz.inf.ontop.studio;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** Local intent routing for common workspace tasks, with an optional AI CLI classifier. */
 enum StudioAgentGoal {
     CREATE_PROJECT, OPEN_PROJECT, VERSIONS, SAVE_VERSION, RESTORE_VERSION, GIT_VERSION, SKILLS,
     IMPORT, CONNECT_GRAPH, KNOWLEDGE_EXAMPLE, BUILD, GRAPH, OBJECTS, REVIEW, HISTORY, VALIDATE, DRAFT, AUTOMATION, GUIDE, UNKNOWN;
+
+    private static final Pattern GREETING = Pattern.compile("(?:hi(?: there)?|hello(?: there)?|hey|你好|您好|哈喽|嗨)[ !！.。?？,，]*",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    static boolean isGreeting(String goal) {
+        return GREETING.matcher(goal.strip()).matches();
+    }
 
     static StudioAgentGoal local(String goal) {
         String input = goal.toLowerCase(Locale.ROOT);
@@ -40,7 +48,7 @@ enum StudioAgentGoal {
     static StudioAgentGoal classify(String goal, StudioAiCli.Provider provider, String executable) throws Exception {
         if (provider == null) return local(goal);
         var command = StudioAiCli.find(provider, executable);
-        if (command.isEmpty()) throw new IllegalArgumentException("Choose an installed AI CLI in Settings.");
+        if (command.isEmpty()) throw new StudioAiCli.Failure("missing");
         String allowed = Arrays.stream(values()).map(Enum::name).collect(Collectors.joining(", "));
         var answer = StudioAiCli.generate(provider, command,
                 "Classify the user's Dy-Ontop Studio goal into one of " + allowed

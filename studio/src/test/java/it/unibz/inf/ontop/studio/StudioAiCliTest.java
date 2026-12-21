@@ -53,7 +53,7 @@ public class StudioAiCliTest {
     @Test
     public void requiresOptionsInThePublicExecHelpBeforeSendingAPrompt() {
         String help = "  -s, --sandbox <MODE>\n      --skip-git-repo-check\n      --ignore-user-config\n      --ephemeral\n"
-                + "  -o, --output-last-message <FILE>\n";
+                + "      --json\n";
         assertTrue(StudioCodexCli.supportsExec(help, false));
         assertFalse(StudioCodexCli.supportsExec(help, true));
         assertTrue(StudioCodexCli.supportsExec(help + "      --output-schema <FILE>\n", true));

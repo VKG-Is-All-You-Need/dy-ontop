@@ -19,7 +19,7 @@ final class StudioCodexCli {
     private static final Pattern PUBLIC_OPTION = Pattern.compile("(?m)^[ \\t]*(?:-[A-Za-z],\\s+)?(--[a-z][a-z-]+)(?=\\s|$)");
     private static final int PROBE_TIMEOUT = 6;
     private static final List<String> SESSION_OPTIONS = List.of("--sandbox", "--skip-git-repo-check", "--ignore-user-config",
-            "--ephemeral", "--output-last-message");
+            "--ephemeral", "--json");
 
     private StudioCodexCli() {}
 
@@ -56,6 +56,18 @@ final class StudioCodexCli {
         return PUBLIC_OPTION.matcher(help).results().map(match -> match.group(1)).collect(Collectors.toSet());
     }
 
+    static void requireSignIn(List<String> executable, Path directory) throws Exception {
+        // The account probe checks saved login. An inherited API key can be used independently.
+        if (!System.getenv().getOrDefault("OPENAI_API_KEY", "").isBlank()) return;
+        String state;
+        try {
+            state = loginState(executable, directory);
+        } catch (StudioAiCli.Failure unavailable) {
+            return;
+        }
+        if (state.equals("signedOut")) throw new StudioAiCli.Failure(state);
+    }
+
     static ObjectNode inspect(String override) throws Exception {
         var executable = StudioAiCli.find(CODEX, override);
         var result = JSON.createObjectNode().put("ok", true).put("provider", "codex");
@@ -67,15 +79,19 @@ final class StudioCodexCli {
             if (version.exit != 0 || !name.find()) return result.put("state", "unrecognized");
             result.put("version", name.group(1));
             requireExec(executable, directory, true);
-            var status = probe(executable, directory, "-c", "model_provider=\"openai\"",
-                    "-c", "cli_auth_credentials_store=\"auto\"", "login", "status");
-            if (status.exit == 0) return result.put("state", "ready");
-            return result.put("state", status.output.contains("Not logged in") ? "signedOut" : "unknown");
+            return result.put("state", loginState(executable, directory));
         } catch (StudioAiCli.Failure failure) {
             return result.put("state", failure.reason.equals("upgrade") ? "upgrade" : "unknown");
         } finally {
             StudioAiCli.clean(directory);
         }
+    }
+
+    private static String loginState(List<String> executable, Path directory) throws Exception {
+        var status = probe(executable, directory, "-c", "model_provider=\"openai\"",
+                "-c", "cli_auth_credentials_store=\"auto\"", "login", "status");
+        if (status.exit == 0) return "ready";
+        return status.output.lines().anyMatch(line -> line.strip().equals("Not logged in")) ? "signedOut" : "unknown";
     }
 
     private static StudioAiCli.ProcessOutput probe(List<String> executable, Path directory, String... arguments) throws Exception {

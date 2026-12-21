@@ -15,7 +15,7 @@ def rpc(identifier, method, **parameters):
 
 
 def bot(args):
-    assert {"--ignore-user-config", "--ephemeral", "--output-schema", "--output-last-message",
+    assert {"--ignore-user-config", "--ephemeral", "--output-schema", "--json",
             "model_provider=\"openai\"", "features.shell_tool=false"} <= set(args)
     assert not any(value.startswith(("features.unified_exec", "features.image_generation", "features.plugins")) for value in args)
     assert not {"--remote", "--trust", "app-server"} & set(args)
@@ -83,8 +83,9 @@ def bot(args):
         ])
         assert not response(actions, 11)["ok"] and response(actions, 12)["state"] == "awaitingReview"
         answer["summary"] += "\n\nSee [[Room policy]] for context."
-    Path(args[args.index("--output-last-message") + 1]).write_text(json.dumps(answer))
-    print("Codex progress is separate from the final answer file.")
+    print(json.dumps({"type": "thread.started", "thread_id": "test-thread"}))
+    print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(answer)}}))
+    print(json.dumps({"type": "turn.completed", "usage": {"output_tokens": 1}}))
 
 
 if __name__ == "__main__":
@@ -94,7 +95,7 @@ if __name__ == "__main__":
     elif options == ["exec", "--help"]:
         print("  -s, --sandbox <MODE>\n      --skip-git-repo-check\n      --ignore-user-config\n      --ephemeral\n      --output-schema <FILE>")
         if Path(sys.argv[0]).name != "codex-old":
-            print("  -o, --output-last-message <FILE>\n  -i, --image <FILE>...")
+            print("      --json\n  -i, --image <FILE>...")
     elif options[-2:] == ["login", "status"]:
         print("Logged in using ChatGPT", file=sys.stderr)
     else:

@@ -375,11 +375,16 @@ final class StudioTaskAssistant extends JPanel {
         }
         goal.setText("");
         append(t("role.user"), request, false);
-        var local = StudioAgentGoal.local(request);
         if (image != null) {
             runBot(StudioAgentGoal.UNKNOWN, request);
             return;
         }
+        if (StudioAgentGoal.isGreeting(request)) {
+            reply(t("greeting"), false);
+            offer("knowledge", owner.window()::openKnowledgeExample);
+            return;
+        }
+        var local = StudioAgentGoal.local(request);
         if (local == StudioAgentGoal.SKILLS) { showSkills(); return; }
         if (mode.getSelectedIndex() == 0 || List.of(StudioAgentGoal.GUIDE, StudioAgentGoal.CONNECT_GRAPH,
                 StudioAgentGoal.KNOWLEDGE_EXAMPLE).contains(local)) {
@@ -393,9 +398,29 @@ final class StudioTaskAssistant extends JPanel {
         var preferences = owner.window().preferences();
         var provider = preferences.aiProvider;
         var executable = preferences.aiPaths.getOrDefault(provider, "");
-        owner.work(t("working"), () -> JSON.createObjectNode().put("ok", true)
-                .put("intent", StudioAgentGoal.classify(request, provider, executable).name()), false, result -> {
-            if (succeeded(result)) advance(StudioAgentGoal.valueOf(result.path("intent").asText()), request);
+        owner.work(t("working"), () -> {
+            try {
+                return JSON.createObjectNode().put("ok", true)
+                        .put("intent", StudioAgentGoal.classify(request, provider, executable).name());
+            } catch (StudioAiCli.Failure failure) {
+                var result = JSON.createObjectNode().put("ok", false).put("code", failure.reason);
+                if (failure.exitCode != null) result.put("exitCode", failure.exitCode);
+                return result;
+            }
+        }, false, result -> {
+            if (result.path("ok").asBoolean()) {
+                advance(StudioAgentGoal.valueOf(result.path("intent").asText()), request);
+                return;
+            }
+            String key = "ai.error." + result.path("code").asText("provider");
+            String detail = t(words.containsKey(key) ? key : "ai.error.provider", provider.label);
+            if (result.has("exitCode")) detail += " " + t("ai.error.exit", result.path("exitCode").asInt());
+            reply(detail, true);
+            if (local == StudioAgentGoal.UNKNOWN) offer("openCli", owner::openAgentLauncher);
+            else offer("useLocal", () -> {
+                mode.setSelectedIndex(0);
+                advance(local, request);
+            });
         });
     }
 
@@ -1287,7 +1312,7 @@ final class StudioTaskAssistant extends JPanel {
             link.addActionListener(event -> openWiki(reference.target, null));
             stacked(card, link, 3);
         }
-        if (assistant) {
+        if (assistant && !error) {
             var saveNote = quietButton("studio.assistant.saveNote", t("wiki.saveReply"));
             saveNote.addActionListener(event -> openWiki(null, content));
             stacked(card, saveNote, 4);

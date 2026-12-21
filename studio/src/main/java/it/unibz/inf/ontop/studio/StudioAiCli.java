@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -52,6 +51,11 @@ final class StudioAiCli {
             Provider.CLAUDE, Set.of("CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"),
             Provider.GEMINI, Set.of("GEMINI_CLI_HOME", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_CLOUD_PROJECT",
                     "GOOGLE_CLOUD_LOCATION", "GOOGLE_APPLICATION_CREDENTIALS"));
+
+    static {
+        // Preserve the quotes in TOML and JSON arguments through Windows' native argument parser.
+        if (WINDOWS) System.setProperty("jdk.lang.Process.allowAmbiguousCommands", "false");
+    }
 
     enum Provider {
         CODEX("Codex", "codex", "@openai/codex", "https://github.com/openai/codex#readme"),
@@ -96,15 +100,23 @@ final class StudioAiCli {
 
     static final class Failure extends IOException {
         final String reason;
-        Failure(String reason) {
+        final Integer exitCode;
+
+        Failure(String reason) { this(reason, null); }
+
+        Failure(String reason, Integer exitCode) {
             super(failureMessage(reason));
             this.reason = reason;
+            this.exitCode = exitCode;
         }
 
         private static String failureMessage(String reason) {
             switch (reason) {
+                case "missing": return "Choose an installed AI CLI in Settings.";
+                case "runtime": return "Open an official Studio desktop package with the bundled Agent runtime.";
+                case "signedOut": return "Sign in to the official Codex CLI with codex login.";
                 case "upgrade": return "Update the official Codex CLI to a version with the required exec options.";
-                case "provider": return "The local AI CLI did not complete the request. Check its sign-in and version.";
+                case "provider": return "The local AI CLI reported a failure. Open it in a terminal to check its status.";
                 default: return reason;
             }
         }
@@ -240,27 +252,15 @@ final class StudioAiCli {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         if (!Provider.DRAFTING.contains(provider)) throw new Failure("provider");
         boolean codex = provider == Provider.CODEX;
-        if (codex) StudioCodexCli.requireExec(executable, directory, options.contains("--output-schema"), options.contains("--image"));
+        if (codex) {
+            StudioCodexCli.requireExec(executable, directory, options.contains("--output-schema"), options.contains("--image"));
+            StudioCodexCli.requireSignIn(executable, directory);
+        }
         var command = new ArrayList<>(executable);
         command.addAll(provider.arguments());
         command.addAll(options);
-        var finalMessage = directory.resolve("final-message.json");
-        if (codex) command.addAll(List.of("--output-last-message", finalMessage.toString(), "-"));
-        var input = Files.writeString(directory.resolve("request.txt"), prompt, StandardCharsets.UTF_8);
-        var builder = process(provider, command, directory).redirectInput(input.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
-        if (codex) builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
-        var result = execute(builder, TIMEOUT_SECONDS, MAX_RESPONSE);
-        if (result.exit != 0) throw new Failure("provider");
-        return decode(provider, codex ? readFinalMessage(finalMessage) : result.output);
-    }
-
-    private static String readFinalMessage(Path file) throws IOException {
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw new Failure("format");
-        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-            byte[] bytes = input.readNBytes(MAX_RESPONSE + 1);
-            if (bytes.length > MAX_RESPONSE) throw new Failure("output");
-            return new String(bytes, StandardCharsets.UTF_8);
-        }
+        if (codex) command.addAll(List.of("--json", "-"));
+        return decode(provider, StudioOrcaAgent.run(provider, command, prompt, directory, TIMEOUT_SECONDS, MAX_RESPONSE));
     }
 
     static ProcessBuilder process(Provider provider, List<String> command, Path directory) {

@@ -111,6 +111,9 @@ jobs:
       - name: Verify the document review from the downloaded release
         shell: bash
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1600x1000x24"' || '' }} python build/distribution/src/test/dyontop_desktop_smoke.py "download/$DYONTOP_TEST_RELEASE_TAG-${{ matrix.target }}.${{ matrix.suffix }}" --knowledge
+      - name: Verify Agent recovery from the downloaded release
+        shell: bash
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} python build/distribution/src/test/dyontop_desktop_smoke.py "download/$DYONTOP_TEST_RELEASE_TAG-${{ matrix.target }}.${{ matrix.suffix }}" --agent-recovery
       - name: Install and open the downloaded Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
@@ -172,6 +175,10 @@ jobs:
           run-id: ${{ needs.stage-tested.outputs.tested-run }}
           name: dyontop-cli
           path: cli
+      - uses: actions/setup-node@v4
+        if: needs.stage-tested.outputs.apple-tested != 'true'
+        with:
+          node-version: '24.24.0'
       - name: Build the native Apple silicon archive
         if: needs.stage-tested.outputs.apple-tested != 'true'
         run: python3 package-source/build/distribution/src/desktop/package.py cli/dyontop-*.zip --output out --release-tag "$DYONTOP_TEST_RELEASE_TAG"
@@ -179,6 +186,8 @@ jobs:
         run: python3 build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-macos-arm64.zip
       - name: Exercise the document review on Apple silicon
         run: python3 build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-macos-arm64.zip --knowledge
+      - name: Exercise Agent recovery on Apple silicon
+        run: python3 build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-macos-arm64.zip --agent-recovery
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-macos-arm64

@@ -46,15 +46,17 @@ def compile_agent(folder):
     return jar
 
 
-def verify_release_stamp(launcher, installed):
+def app_bundle(launcher):
     target = platform.system()
     if target == 'Darwin':
-        bundle = launcher.parent.parent / 'app'
-    elif target == 'Windows':
-        bundle = launcher.parent / 'app'
-    else:
-        bundle = launcher.parent.parent / 'lib/app'
-    release = dict(line.split('=', 1) for line in (bundle / 'studio-release.properties').read_text().splitlines())
+        return launcher.parent.parent / 'app'
+    if target == 'Windows':
+        return launcher.parent / 'app'
+    return launcher.parent.parent / 'lib/app'
+
+
+def verify_release_stamp(launcher, installed):
+    release = dict(line.split('=', 1) for line in (app_bundle(launcher) / 'studio-release.properties').read_text().splitlines())
     assert release['tag'] == os.environ['DYONTOP_TEST_RELEASE_TAG'], release
     assert release['kind'] == ('msi' if installed else 'portable'), release
 
@@ -103,6 +105,28 @@ def terminal_workspace(_launcher, folder):
                              "XDG_CACHE_HOME": str(folder / "terminal-cache")}, "agent-launcher"))
 
 
+def agent_recovery_workspace(launcher, folder):
+    tools = folder / "CLI fixtures"
+    tools.mkdir()
+    source = Path(__file__).with_name("dyontop_desktop") / "codex_recovery.cjs"
+    if platform.system() == "Windows":
+        npm = tools / "node_modules" / "@openai" / "codex"
+        npm.mkdir(parents=True)
+        (npm / "package.json").write_text('{"bin":{"codex":"codex.cjs"}}', encoding="utf-8")
+        shutil.copyfile(source, npm / "codex.cjs")
+    else:
+        shutil.copyfile(source, tools / "codex")
+        (tools / "codex").chmod(0o700)
+    home = folder / "isolated Codex home"
+    home.mkdir()
+    (home / "fixture-state").write_text("signed-out", encoding="utf-8")
+    runtime = app_bundle(launcher) / "lib" / "agent-runtime"
+    return nullcontext(([], {"PATH": os.pathsep.join([str(tools), str(runtime), os.environ["PATH"]]),
+                             "CODEX_HOME": str(home), "OPENAI_API_KEY": "",
+                             "OPENAI_BASE_URL": "https://fixture.invalid/v1",
+                             "HTTPS_PROXY": "http://fixture.invalid:1"}, "agent-recovery"))
+
+
 def run(package, test_drivers, workspace=None, restart=False, scenario="sample"):
     installed = platform.system() == "Windows" and package.suffix == ".exe"
     temp_root = os.environ.get("RUNNER_TEMP", package.parent) if installed else package.parent
@@ -148,7 +172,8 @@ def run(package, test_drivers, workspace=None, restart=False, scenario="sample")
 def launch(launcher, folder, env, arguments, scenario, report, stream, data):
     options = env["JAVA_TOOL_OPTIONS"] + f' "-Ddesktop.smoke.scenario={scenario}"'
     report.unlink(missing_ok=True)
-    app = subprocess.Popen([launcher, "--language", "en", *arguments], cwd=folder,
+    language = "zh" if scenario == "agent-recovery" else "en"
+    app = subprocess.Popen([launcher, "--language", language, *arguments], cwd=folder,
                            env={**env, "JAVA_TOOL_OPTIONS": options}, stdout=stream, stderr=subprocess.STDOUT)
     try:
         app.wait(timeout=240)
@@ -181,11 +206,13 @@ if __name__ == "__main__":
     scenario.add_argument("--knowledge", action="store_true")
     scenario.add_argument("--agent", action="store_true")
     scenario.add_argument("--agent-launcher", action="store_true")
+    scenario.add_argument("--agent-recovery", action="store_true")
     args = parser.parse_args()
     if args.agent_launcher and platform.system() != "Linux":
         parser.error("The interactive terminal fixture uses Linux shell programs.")
     selected = "ontology" if args.ontology else "knowledge" if args.knowledge else "project-agent" if args.agent else "sample"
-    workspace = agent_workspace if args.agent else terminal_workspace if args.agent_launcher else None
+    workspace = (agent_workspace if args.agent else terminal_workspace if args.agent_launcher
+                 else agent_recovery_workspace if args.agent_recovery else None)
     run(args.package.resolve(), args.test_drivers, workspace=workspace,
         restart=args.agent, scenario=selected)
     if args.ontology:
@@ -196,5 +223,7 @@ if __name__ == "__main__":
         print("The native launcher verified Agent import, guided help, local versions, restart and project skills.")
     elif args.agent_launcher:
         print("The desktop opened all advertised Agent CLIs and a chosen binary in real terminals using local fixtures.")
+    elif args.agent_recovery:
+        print("The native desktop greeted locally, recovered from sign-out and provider errors, and read an Orca Bot reply.")
     else:
         print("The native launcher passed the Swing approval, inventory and automation checks.")

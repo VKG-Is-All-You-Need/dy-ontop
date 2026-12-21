@@ -64,6 +64,7 @@ public final class DesktopSmokeAgent {
                 case "business-skill-restart": verifyReusedBusinessSkill(); break;
                 case "assistant": verifyAssistant(); break;
                 case "codex-bot": verifyCodexBot(); break;
+                case "agent-recovery": verifyAgentRecovery(); break;
                 case "workspaces": verifyWorkspaces(); break;
                 case "workspaces-restart": verifyRestoredWorkspaces(); break;
                 case "ontology": verifyOntology(); break;
@@ -89,6 +90,43 @@ public final class DesktopSmokeAgent {
             failure.printStackTrace();
             System.exit(1);
         }
+    }
+
+    private static void verifyAgentRecovery() throws Exception {
+        await("Studio menu", () -> find("studio.window") != null);
+        click("studio.nav.assistant");
+        onEdt(() -> {
+            ((javax.swing.JComboBox<?>) find("studio.assistant.mode")).setSelectedIndex(1);
+            return null;
+        });
+        var home = Path.of(System.getenv("CODEX_HOME"));
+        var executions = home.resolve("exec-count");
+        var state = home.resolve("fixture-state");
+        sendAgentGoal("hi");
+        await("hello gets a direct answer", () -> text("studio.assistant.reply").contains("你好")
+                && find("studio.assistant.next.knowledge") != null);
+        sendAgentGoal("Consult the records");
+        await("signed out is explained before sending a prompt", () -> text("studio.assistant.reply").contains("codex login")
+                && find("studio.assistant.next.openCli") != null);
+        if (Files.exists(executions)) throw new AssertionError("Signed out request reached the model CLI");
+        Files.writeString(state, "provider-error");
+        sendAgentGoal("Consult the records");
+        await("signed-in provider exit is distinct from login", () -> text("studio.assistant.reply").contains("退出码 42")
+                && !text("studio.assistant.reply").contains("登录") && find("studio.assistant.next.openCli") != null);
+        if (text("studio.assistant.reply").contains("Synthetic private diagnostic"))
+            throw new AssertionError("The provider's stderr reached the chat");
+        Files.writeString(state, "ready");
+        sendAgentGoal("Consult the records");
+        await("Orca parsed the provider's successful reply", () -> text("studio.assistant.reply").contains("可以让我导入资料"));
+        if (Files.readAllLines(executions).size() != 2) throw new AssertionError("Wrong number of CLI executions");
+    }
+
+    private static void sendAgentGoal(String request) throws Exception {
+        onEdt(() -> {
+            ((JTextComponent) find("studio.assistant.goal")).setText(request);
+            return null;
+        });
+        click("studio.assistant.send");
     }
 
     private static void verifyKnowledge() throws Exception {

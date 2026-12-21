@@ -70,14 +70,7 @@ final class StudioCodexBot {
                 var reported = StudioAiCli.generate(CODEX, executable, prompt, working, arguments);
                 return result(reported);
             } catch (StudioAiCli.Failure failure) {
-                if (failure.reason.equals("upgrade")) return problem(failure.reason, failure.getMessage());
-                if (!failure.reason.equals("provider")) return problem(failure.reason, "Codex could not return a valid Bot result.");
-                var status = StudioCodexCli.inspect(override).path("state").asText();
-                switch (status) {
-                    case "signedOut": return problem(status, "Sign in using the official codex login command and try again.");
-                    case "upgrade": return problem(status, "Update the official Codex CLI to use isolated Bot sessions.");
-                    default: return problem("provider", "Codex could not complete this run. Check the connection, account limits and CLI status.");
-                }
+                return problem(failure.reason, failure.getMessage());
             }
         } finally {
             StudioAiCli.clean(run);

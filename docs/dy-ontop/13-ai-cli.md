@@ -34,7 +34,7 @@ Studio 根据已校验的表与本体字段生成 SELECT 绑定、ASK、参数�
 
 | 提供者 | 会话调用 | 读取响应 |
 | --- | --- | --- |
-| Codex | 本地 `codex exec`，以只读配置从 stdin 接收请求 | `--output-last-message` 生成的最终响应文件 |
+| Codex | 本地 `codex exec --json`，以只读配置从 stdin 接收请求 | Orca Bot 消息解析器读取最后一条已完成的 Agent 消息 |
 | Claude Code | 本地 `claude --print`，使用 JSON 输出和空工具集 | JSON 的 `result` |
 | Gemini CLI | 本地非交互模式，使用计划模式和 JSON 输出 | JSON 的 `response` |
 | JSON stdio | 用户选定的本地可执行文件，从 stdin 接收 UTF-8 文本 | stdout 上的单个 UTF-8 JSON 对象 |
@@ -43,9 +43,11 @@ VKG 响应使用 `schemaVersion: 1`、`name` 和 `labels`。每项标签包含�
 
 每次生成在临时目录中调用 CLI，页面可取消，也能在生成失败后改写需求并重试。传给提供者的是输入需求、选中的本体词汇，以及 Action 所需的表结构。数据库读取、权限与写入由 Studio 和已部署的服务处理。 [Codex 非交互模式](https://developers.openai.com/codex/noninteractive/) · [Claude Code CLI 引用](https://code.claude.com/docs/en/cli-reference) · [Gemini CLI 命令引用](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/cli-reference.md) · [Gemini CLI 非交互模式](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/headless.md)
 
-Codex 由本机 `codex exec` 使用内置 OpenAI 提供者直接发起模型请求。Studio 调用时过滤 `OPENAI_BASE_URL` 和代理环境变量，通过 `--ignore-user-config` 隔离模型和工具配置，认证仍由 CLI 使用已有的 `codex login`。Studio 在提交请求前用 `exec --help` 核验隔离和响应文件选项。版本缺少所需选项时提示升级。`dyontop agent codex-status` 通过公开的 `--version`、`exec --help` 和 `login status` 报告版本与状态。 [Codex CLI 命令引用](https://developers.openai.com/codex/cli/reference/) · [项目 Bot 与会话 Skill](14-agent-workspace.md#codex-项目-bot)
+Codex 由本机 `codex exec` 使用内置 OpenAI 提供者直接发起模型请求。Studio 过滤 `OPENAI_BASE_URL` 和代理环境变量，通过 `--ignore-user-config` 隔离模型和工具配置，认证沿用 CLI 已有的 `codex login`。Studio 在提交请求前用 `exec --help` 核验隔离和 JSON 事件选项，并用 `login status` 判断可确认的登录状态。`dyontop agent codex-status` 还会报告 CLI 版本。 [Codex CLI 命令引用](https://developers.openai.com/codex/cli/reference/) · [项目 Bot 与会话 Skill](14-agent-workspace.md#codex-项目-bot)
 
-命令执行、Hook 和连接器控制采用公开的 `config.toml` 配置键。浏览器和桌面交互采用文档中的默认拒绝策略。Codex Bot 的模型输出由 `--output-schema` 约束，Studio 从会话内的最终响应文件读取。 [Codex 配置引用](https://developers.openai.com/codex/config-reference/) · [Codex 非交互输出](https://developers.openai.com/codex/noninteractive/)
+命令执行、Hook 和连接器控制采用公开的 `config.toml` 配置键。浏览器和桌面交互采用文档中的默认拒绝策略。Codex Bot 的模型输出由 `--output-schema` 约束，最终答复由 Orca 的事件解析器从 `--json` 输出中提取。问候语直接在 Studio 中回复。外部 CLI 的启动失败、确认未登录、超时和进程退出会在回复中分别显示。 [Codex 配置引用](https://developers.openai.com/codex/config-reference/) · [Codex 非交互输出](https://developers.openai.com/codex/noninteractive/)
+
+Studio 原生包内含 Node.js，直接运行从 Orca 移植的子进程管理和 Bot 事件解析。仅使用独立 CLI ZIP 时，AI 相关命令使用系统上的 Node.js 22 或更高版本。Studio 负责向 Orca 运行层提供任务、已发现的 CLI 与项目范围，再校验业务回复和审阅入口。上游版本锁定在 `a7598f09b34db8dd3cad55acf69f08fe23e69cb0`，仓库包含生成脚本与 MIT 许可。 [Orca Process Host](https://github.com/stablyai/orca/tree/a7598f09b34db8dd3cad55acf69f08fe23e69cb0/src/packages/process-host) · [Orca Bot CLI 事件解析](https://github.com/stablyai/orca/blob/a7598f09b34db8dd3cad55acf69f08fe23e69cb0/src/cli/bot-orchestration-eval/bot-orchestration-eval-agent-stream.ts) · [Studio 构建脚本](../../studio/src/main/orca-agent/build-bundle.sh)
 
 ## 与 Orca 接口的对应
 

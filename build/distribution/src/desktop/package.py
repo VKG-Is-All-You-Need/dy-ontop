@@ -21,7 +21,7 @@ MAIN = "it.unibz.inf.ontop.studio.StudioDesktop"
 CLI = "it.unibz.inf.ontop.studio.StudioAgentCli"
 DESKTOP_SOURCES = Path(__file__).resolve().parent
 PG_VERSION = "14.25.0"
-RELEASE_TAG = "dyontop-studio-v0.1.0-preview.12"
+RELEASE_TAG = "dyontop-studio-v0.1.0-preview.13"
 CENTRAL = "https://repo.maven.apache.org/maven2/"
 TARGETS = {
     ("Linux", "x64"): ("linux-x64", "linux-amd64",
@@ -97,6 +97,28 @@ def make_runtime(runtime, java_home, system):
                     "--no-header-files", "--compress=2", "--output", str(runtime)], check=True)
 
 
+def install_agent_runtime(destination, target):
+    name = "node.exe" if platform.system() == "Windows" else "node"
+    executable = shutil.which(name)
+    if executable is None:
+        raise ValueError("Node.js 22 or newer is required to assemble the bundled Agent runtime")
+    node = Path(executable).resolve()
+    architecture, version = subprocess.check_output([node, "-p", "process.arch + ' ' + process.version"],
+                                                   text=True).split()
+    match = re.fullmatch(r"v(\d+)\.\d+\.\d+", version)
+    if match is None or int(match.group(1)) < 22 or architecture != target.rsplit("-", 1)[1]:
+        raise ValueError(f"Use a native Node.js 22 or newer runtime for {target}")
+    destination.mkdir(parents=True)
+    shutil.copy2(node, destination / name)
+    for license_file in (node.parent / "LICENSE", node.parent.parent / "LICENSE"):
+        if license_file.is_file():
+            shutil.copy2(license_file, destination / "LICENSE")
+            break
+    else:
+        with urlopen(f"https://raw.githubusercontent.com/nodejs/node/{version}/LICENSE", timeout=30) as license_file:
+            (destination / "LICENSE").write_bytes(license_file.read())
+
+
 def build_uninstaller_actions(work):
     source = DESKTOP_SOURCES / "windows"
     build = work / "uninstaller"
@@ -160,6 +182,7 @@ def package(args):
                     if entry.external_attr >> 16 & 0o111:
                         (app / entry.filename).chmod(0o755)
         install_postgres(app / "postgres", postgres, expected, args.postgres_archive)
+        install_agent_runtime(app / "lib" / "agent-runtime", target)
         stamp_image(app / "studio-release.properties", args.release_tag, target, "portable")
         shutil.copy2(Path(__file__).with_name("studio-icon.png"), app / "studio-icon.png")
         prepare_launcher(app)
