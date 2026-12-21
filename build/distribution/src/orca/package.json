@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@electron/asar": "4.2.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

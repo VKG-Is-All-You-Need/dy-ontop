@@ -1,0 +1,245 @@
+diff --git a/src/main/agent-hooks/installation/managed-agent-hook-controls.ts b/src/main/agent-hooks/installation/managed-agent-hook-controls.ts
+index eaa2a3a6..f13f08b6 100644
+--- a/src/main/agent-hooks/installation/managed-agent-hook-controls.ts
++++ b/src/main/agent-hooks/installation/managed-agent-hook-controls.ts
+@@ -144,6 +144,9 @@ export async function installManagedAgentHooks(
+   settings: ManagedHookSettings = null,
+   options: InstallOptions = {}
+ ): Promise<AgentHookInstallStatus[]> {
++  if (process.env.DYONTOP_STUDIO === '1') {
++    return []
++  }
+   await refreshExistingManagedScripts(options)
+   const installers = selectedInstallers(options)
+   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
+@@ -217,6 +220,9 @@ export async function installManagedAgentHooks(
+ export async function removeManagedAgentHooks(
+   options: RemoveOptions = {}
+ ): Promise<AgentHookInstallStatus[]> {
++  if (process.env.DYONTOP_STUDIO === '1') {
++    return []
++  }
+   clearManagedAgentHookOutcomes(options.agents)
+   const allowed = options.agents ? new Set(options.agents) : null
+   const results: AgentHookInstallStatus[] = []
+@@ -236,6 +242,9 @@ export async function removeManagedAgentHooks(
+ export async function removeManagedAgentHooksAsync(
+   options: RemoveOptions = {}
+ ): Promise<AgentHookInstallStatus[]> {
++  if (process.env.DYONTOP_STUDIO === '1') {
++    return []
++  }
+   const allowed = options.agents ? new Set(options.agents) : null
+   return await Promise.all(
+     MANAGED_AGENT_HOOK_ASYNC_REMOVERS.filter(
+diff --git a/src/main/agent-launch/trust/execution-host-workspace-trust.ts b/src/main/agent-launch/trust/execution-host-workspace-trust.ts
+index 01bdac0e..b3ec906a 100644
+--- a/src/main/agent-launch/trust/execution-host-workspace-trust.ts
++++ b/src/main/agent-launch/trust/execution-host-workspace-trust.ts
+@@ -152,6 +152,9 @@ export async function applyWorkspaceTrustOnThisHost(
+   workspacePath: string,
+   describeHost: () => WorkspaceTrustHost
+ ): Promise<void> {
++  if (process.env.DYONTOP_STUDIO === '1') {
++    return
++  }
+   try {
+     const host = describeHost()
+     const homes = host.homes.filter((home): home is string => Boolean(home))
+diff --git a/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts b/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
+index be473d80..5da8458c 100644
+--- a/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
++++ b/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
+@@ -287,6 +287,9 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
+     contents: string,
+     options?: { expectedContents: string | null }
+   ): boolean {
++    if (process.env.DYONTOP_STUDIO === '1') {
++      return false
++    }
+     const systemDefaultAuthPath = join(getSystemCodexHomePath(), 'auth.json')
+     mkdirSync(dirname(systemDefaultAuthPath), { recursive: true })
+     if (!options) {
+diff --git a/src/main/codex/configuration/settings/codex-config-mirror.ts b/src/main/codex/configuration/settings/codex-config-mirror.ts
+index b8b51c0c..213aec0d 100644
+--- a/src/main/codex/configuration/settings/codex-config-mirror.ts
++++ b/src/main/codex/configuration/settings/codex-config-mirror.ts
+@@ -37,6 +37,10 @@ export function syncSystemConfigIntoManagedCodexHome(
+     systemHomePath: getSystemCodexHomePath()
+   }
+ ): boolean {
++  if (process.env.DYONTOP_STUDIO === '1') {
++    ensureCodexDaemonSocketGuard(homes.runtimeHomePath)
++    return true
++  }
+   const result = mirrorSystemConfigIntoManagedCodexHome(homes)
+   if (!result.ran) {
+     // Apply the daemon guard even on mirror stalls so long home paths can still launch Codex.
+diff --git a/src/main/core-desktop/desktop-core-composition.ts b/src/main/core-desktop/desktop-core-composition.ts
+index 039322f1..772c1779 100644
+--- a/src/main/core-desktop/desktop-core-composition.ts
++++ b/src/main/core-desktop/desktop-core-composition.ts
+@@ -314,6 +314,8 @@ export async function composeDesktopCore(
+   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
+   await repairDuplicatePtyPanesOnStart(store, runtime)
+   registerAgentCliConsent(runtime, store)
+-  runtime.agentCliAutoUpdate().activate()
++  if (process.env.DYONTOP_STUDIO !== '1') {
++    runtime.agentCliAutoUpdate().activate()
++  }
+   logStartupMilestone('services-initialized')
+ }
+diff --git a/src/main/runtime/repositories/default-create-project-parent.ts b/src/main/runtime/repositories/default-create-project-parent.ts
+index d89a4230..cdb3c57a 100644
+--- a/src/main/runtime/repositories/default-create-project-parent.ts
++++ b/src/main/runtime/repositories/default-create-project-parent.ts
+@@ -27,5 +27,6 @@ export function getDefaultCreateProjectParent(
+ }
+ 
+ export function defaultProjectsDirectory(home: string): string {
+-  return join(home, 'orca', 'projects')
++  const studioData = process.env.DYONTOP_STUDIO_DATA
++  return studioData ? join(studioData, 'projects') : join(home, 'orca', 'projects')
+ }
+diff --git a/src/main/startup/main-process-ready-foundation.ts b/src/main/startup/main-process-ready-foundation.ts
+index 79f0de56..f3e499b9 100644
+--- a/src/main/startup/main-process-ready-foundation.ts
++++ b/src/main/startup/main-process-ready-foundation.ts
+@@ -96,9 +96,13 @@ export async function initializeReadyFoundation(): Promise<void> {
+     throw new Error('Development identity is unavailable')
+   }
+   if (process.platform === 'win32') {
+-    app.setAppUserModelId(getWindowsNotificationAppUserModelId())
++    app.setAppUserModelId(
++      process.env.DYONTOP_STUDIO === '1' ? 'DyOntop.Studio' : getWindowsNotificationAppUserModelId()
++    )
++  }
++  if (process.env.DYONTOP_STUDIO !== '1') {
++    scheduleWindowsToastActivatorRegistration()
+   }
+-  scheduleWindowsToastActivatorRegistration()
+   // Post-ready naming preserves packaged Keychain identity; dev already renamed before ready.
+   app.setName(identity.appName)
+   // Older builds put an unread count on the dock icon; clear any that is still showing.
+@@ -114,7 +118,7 @@ export async function initializeReadyFoundation(): Promise<void> {
+     })
+   }
+   // Managed WSL launchers live outside the bundle; reconcile launcher/bridge compatibility after app updates.
+-  if (process.platform === 'win32' && app.isPackaged) {
++  if (process.env.DYONTOP_STUDIO !== '1' && process.platform === 'win32' && app.isPackaged) {
+     state.managedWslCliReconciliationStatus = 'pending'
+     state.managedWslCliReconciliationReady =
+       import('../cli/wsl/wsl-cli-registration-reconciliation')
+diff --git a/src/main/startup/main-process-ready.ts b/src/main/startup/main-process-ready.ts
+index c3a233e6..43b33192 100644
+--- a/src/main/startup/main-process-ready.ts
++++ b/src/main/startup/main-process-ready.ts
+@@ -38,7 +38,7 @@ export async function initializeMainProcessReady(
+     await state.wslMoveStartupRewriteReady
+     // COMPAT(win-onehop-bridge): remove once SignPath->Azure switch completes and bridge release B is retired.
+     // Note: ORCA_DESKTOP_CORE_OWNER=backend returns above; mirror this hook there if backend mode becomes default before B.
+-    if (process.platform === 'win32' && !state.isServeMode) {
++    if (process.env.DYONTOP_STUDIO !== '1' && process.platform === 'win32' && !state.isServeMode) {
+       try {
+         const { app } = await import('electron')
+         const { isWindowsBridgeOneHopEnabled, readPreBridgeUpdateOrigin } =
+diff --git a/src/main/startup/open-routing/orca-protocol-registration.ts b/src/main/startup/open-routing/orca-protocol-registration.ts
+index 5adace83..86ee89f2 100644
+--- a/src/main/startup/open-routing/orca-protocol-registration.ts
++++ b/src/main/startup/open-routing/orca-protocol-registration.ts
+@@ -9,7 +9,12 @@ export function registerOrcaProtocolClient(
+   app: Pick<App, 'isPackaged' | 'isDefaultProtocolClient' | 'setAsDefaultProtocolClient'>,
+   options: { platform: NodeJS.Platform; desktopLaunch: boolean }
+ ): boolean {
+-  if (options.platform !== 'win32' || !app.isPackaged || !options.desktopLaunch) {
++  if (
++    process.env.DYONTOP_STUDIO === '1' ||
++    options.platform !== 'win32' ||
++    !app.isPackaged ||
++    !options.desktopLaunch
++  ) {
+     return false
+   }
+   if (app.isDefaultProtocolClient('orca')) {
+diff --git a/src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts b/src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts
+index 64b47b2e..0206e760 100644
+--- a/src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts
++++ b/src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts
+@@ -48,7 +48,7 @@ export async function removeAgentHooksForUninstall(
+  * only; no window or shell.
+  */
+ export function runAgentHooksUninstallPreflight(argv: readonly string[] = process.argv): boolean {
+-  if (!argv.includes(AGENT_HOOKS_UNINSTALL_FLAG)) {
++  if (process.env.DYONTOP_STUDIO === '1' || !argv.includes(AGENT_HOOKS_UNINSTALL_FLAG)) {
+     return false
+   }
+   // Armed first: nothing below may leave the uninstaller waiting on an error box.
+diff --git a/src/main/updater/lifecycle/updater-menu-checks.ts b/src/main/updater/lifecycle/updater-menu-checks.ts
+index 8f77546e..0a67636a 100644
+--- a/src/main/updater/lifecycle/updater-menu-checks.ts
++++ b/src/main/updater/lifecycle/updater-menu-checks.ts
+@@ -24,7 +24,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
+     ) {
+       return
+     }
+-    if (!app.isPackaged) {
++    if (process.env.DYONTOP_STUDIO === '1' || !app.isPackaged) {
+       this.sendStatus({ state: 'not-available', userInitiated: true })
+       return
+     }
+diff --git a/src/main/updater/lifecycle/updater-scheduling.ts b/src/main/updater/lifecycle/updater-scheduling.ts
+index 9c43e336..b792668e 100644
+--- a/src/main/updater/lifecycle/updater-scheduling.ts
++++ b/src/main/updater/lifecycle/updater-scheduling.ts
+@@ -82,7 +82,7 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
+     ) {
+       return false
+     }
+-    if (!app.isPackaged) {
++    if (process.env.DYONTOP_STUDIO === '1' || !app.isPackaged) {
+       this.sendStatus({ state: 'not-available' })
+       return false
+     }
+diff --git a/src/main/updater/lifecycle/updater-setup.ts b/src/main/updater/lifecycle/updater-setup.ts
+index c89093b3..82f05968 100644
+--- a/src/main/updater/lifecycle/updater-setup.ts
++++ b/src/main/updater/lifecycle/updater-setup.ts
+@@ -196,7 +196,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
+       })
+     }
+ 
+-    if (!app.isPackaged) {
++    if (process.env.DYONTOP_STUDIO === '1' || !app.isPackaged) {
+       return
+     }
+ 
+diff --git a/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts b/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts
+index 3d3a75bb..db97ad03 100644
+--- a/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts
++++ b/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts
+@@ -11,7 +11,7 @@ export type AgentStatusHooksSettings =
+ export function isAgentStatusHooksEnabled(
+   settings: Partial<Pick<GlobalSettings, 'agentStatusHooksEnabled'>> | null | undefined
+ ): boolean {
+-  return settings?.agentStatusHooksEnabled !== false
++  return process.env.DYONTOP_STUDIO !== '1' && settings?.agentStatusHooksEnabled !== false
+ }
+ 
+ // Why: turning an agent off removes its hooks, so any install that reads only the global switch writes them back.
+diff --git a/src/shared/orca-profiles/constants.ts b/src/shared/orca-profiles/constants.ts
+index bc22bb0d..f2ab32e5 100644
+--- a/src/shared/orca-profiles/constants.ts
++++ b/src/shared/orca-profiles/constants.ts
+@@ -43,8 +43,11 @@ export const SCHEMA_VERSION = 1
+ /** Expose the stock root so callers can distinguish an untouched default from a user-selected directory. */
+ export function getDefaultWorkspaceDir(homeDir: string): string {
+   const separator = homeDir.includes('\\') ? '\\' : '/'
++  const studioData = typeof process !== 'undefined' && process.env.DYONTOP_STUDIO_DATA
+   const trimmedHomeDir = homeDir.replace(/[\\/]+$/, '')
+-  return [trimmedHomeDir, 'orca', 'workspaces'].join(separator)
++  return studioData
++    ? [studioData, 'workspaces'].join(separator)
++    : [trimmedHomeDir, 'orca', 'workspaces'].join(separator)
+ }
+ 
+ export function getDefaultSettings(homedir: string): GlobalSettings {

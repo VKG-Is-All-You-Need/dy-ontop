@@ -67,9 +67,9 @@ def manifest_line(key, value):
     return b"\r\n".join(lines) + b"\r\n"
 
 
-def prepare_launcher(app):
+def prepare_launcher(app, entry_points=(("desktop.jar", MAIN), ("workspace-cli.jar", CLI))):
     jars = " ".join(path.relative_to(app).as_posix() for path in sorted((app / "lib").glob("*.jar")))
-    for name, main in [("desktop.jar", MAIN), ("workspace-cli.jar", CLI)]:
+    for name, main in entry_points:
         manifest = manifest_line("Manifest-Version", "1.0") + manifest_line("Main-Class", main) + manifest_line("Class-Path", jars)
         with ZipFile(app / name, "w") as launcher:
             launcher.writestr("META-INF/MANIFEST.MF", manifest + b"\r\n")

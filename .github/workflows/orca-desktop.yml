@@ -1,0 +1,114 @@
+name: Orca desktop
+
+on:
+  push:
+    branches: [dy-ontop/studio]
+    paths:
+      - 'build/distribution/src/orca/**'
+      - '.github/workflows/orca-desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orca-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: '11'
+          cache: maven
+      - uses: ./.github/actions/setup-maven-wrapper
+      - run: ./mvnw -B -ntp -Pdy-ontop -pl build/distribution -am -Dmaven.test.skip=true package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orca-dyontop-engine
+          path: build/distribution/target/dyontop-*.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  desktop:
+    needs: engine
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x64
+            extension: deb
+          - runner: windows-2022
+            target: windows-x64
+            extension: zip
+    runs-on: ${{ matrix.runner }}
+    env:
+      DESKTOP_SOURCE: build/distribution/src/orca
+      DESKTOP_TARGET: ${{ matrix.target }}
+      DESKTOP_EXTENSION: ${{ matrix.extension }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: orca-dyontop-engine
+          path: engine
+      - name: Build the pinned Orca main process
+        shell: bash
+        run: |
+          tag=$(node -p "require('./$DESKTOP_SOURCE/upstream.json').tag")
+          git clone --depth 1 --branch "$tag" https://github.com/stablyai/orca.git "$RUNNER_TEMP/orca-source"
+          git -C "$RUNNER_TEMP/orca-source" apply "$PWD/$DESKTOP_SOURCE/orca-desktop.patch"
+          npm ci --prefix "$DESKTOP_SOURCE" --ignore-scripts
+          cd "$RUNNER_TEMP/orca-source"
+          npm exec --yes --package=pnpm@12.18.0 -- pnpm install --frozen-lockfile --ignore-scripts
+          ORCA_ELECTRON_VITE_TARGET=main npm exec --yes --package=pnpm@12.18.0 -- pnpm run build:electron-vite --mode production
+      - name: Package the native application
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(node -p "require('./$DESKTOP_SOURCE/upstream.json').tag")
+          asset=$(node -p "require('./$DESKTOP_SOURCE/upstream.json').assets[process.env.DESKTOP_TARGET].filename")
+          gh release download "$tag" --repo stablyai/orca --pattern "$asset" --dir "$RUNNER_TEMP"
+          python -B "$DESKTOP_SOURCE/package-desktop.py" --orca-asset "$RUNNER_TEMP/$asset" \
+            --source "$RUNNER_TEMP/orca-source" --distribution engine/dyontop-*.zip \
+            --jdk "$JAVA_HOME" --version '0.1.0~preview.14' \
+            --output "out/dyontop-studio-v0.1.0-preview.14-$DESKTOP_TARGET.$DESKTOP_EXTENSION"
+      - name: Install Linux test display dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgtk-3-0 libnss3 libxss1 libgbm1 libasound2t64 libsecret-1-0
+      - name: Open the packaged app and verify Orca and Dy-Ontop together
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/desktop-test-agent" --ignore-scripts --no-audit @openai/codex@0.177.4
+          export PATH="$RUNNER_TEMP/desktop-test-agent/node_modules/.bin:$PATH"
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -m zipfile -e out/dyontop-studio-*.zip "$RUNNER_TEMP/desktop-test"
+            node "$DESKTOP_SOURCE/smoke.mjs" "$RUNNER_TEMP/desktop-test/Dy-Ontop Studio/Orca.exe"
+          else
+            dpkg-deb -x out/dyontop-studio-*.deb "$RUNNER_TEMP/desktop-test"
+            xvfb-run -a -s '-screen 0 1440x1000x24' node "$DESKTOP_SOURCE/smoke.mjs" "$RUNNER_TEMP/desktop-test/opt/dyontop-studio-orca/orca-ide"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orca-desktop-${{ matrix.target }}
+          path: out/dyontop-studio-*
+          if-no-files-found: error
+          compression-level: 0
