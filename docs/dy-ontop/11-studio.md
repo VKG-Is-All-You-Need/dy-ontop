@@ -1,6 +1,6 @@
 # Dy-Ontop Studio
 
-Preview 12 首次启动会打开 **问 Agent**。可以导入 PDF、Word，也可以直接连接 SPARQL 和 Neo4j 图谱。打开 **示例 → 设备维保文档**，用内置资料试用提取、对齐和审阅。原生包内置 Java、JDBC 驱动和示例专用 PostgreSQL。 [桌面版发布页](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.12) · [多源接入指南](15-mixed-sources.md)
+Preview 13 的 **问 Agent** 使用 Orca 进程管理和 Bot 事件解析，沿用本机 CLI 的登录。可以导入 PDF、Word，也可以直接连接 SPARQL 和 Neo4j 图谱。打开 **示例 → 设备维保文档**，用内置资料试用提取、对齐和审阅。原生包内置 Java、Agent 运行环境、JDBC 驱动和示例专用 PostgreSQL。 [桌面版发布页](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.13) · [多源接入指南](15-mixed-sources.md)
 
 功能导览使用中文桌面实录，按章节演示本体图谱、数据库接入、Action、执行回执、表单建模、自动化和分屏工作区。中文说明和轻量界面音效与实际操作对齐，播放器还可切换英文字幕。 [下载 1 分 25 秒功能导览](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-guide-zh.mp4)
 
@@ -12,10 +12,10 @@ Preview 12 首次启动会打开 **问 Agent**。可以导入 PDF、Word，也�
 
 | 平台 | 打开方式 |
 | --- | --- |
-| Windows x64 | 安装后从开始菜单启动 **Dy-Ontop Studio**。便携 ZIP 解压后可直接打开 `Dy-Ontop Studio.exe`。 [安装包](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.12/dyontop-studio-v0.1.0-preview.12-windows-x64.msi) · [便携 ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.12/dyontop-studio-v0.1.0-preview.12-windows-x64.zip) |
+| Windows x64 | 安装后从开始菜单启动 **Dy-Ontop Studio**。便携 ZIP 解压后可直接打开 `Dy-Ontop Studio.exe`。 [安装包](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.13/dyontop-studio-v0.1.0-preview.13-windows-x64.msi) · [便携 ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.13/dyontop-studio-v0.1.0-preview.13-windows-x64.zip) |
 | Apple 芯片 Mac | 解压并打开 `Dy-Ontop Studio.app`。 [Apple 芯片版 ZIP（Preview 11）](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.11/dyontop-studio-v0.1.0-preview.11-macos-arm64.zip) |
-| Intel Mac | 解压并打开 `Dy-Ontop Studio.app`。 [Intel Mac ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.12/dyontop-studio-v0.1.0-preview.12-macos-x64.zip) |
-| Linux x64 | 解压后打开包内 `bin/Dy-Ontop Studio`。 [Linux 下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.12/dyontop-studio-v0.1.0-preview.12-linux-x64.tar.gz) |
+| Intel Mac | 解压并打开 `Dy-Ontop Studio.app`。 [Intel Mac ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.13/dyontop-studio-v0.1.0-preview.13-macos-x64.zip) |
+| Linux x64 | 解压后打开包内 `bin/Dy-Ontop Studio`。 [Linux 下载](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.13/dyontop-studio-v0.1.0-preview.13-linux-x64.tar.gz) |
 
 可使用发布页提供的 SHA-256 文件校验下载。Windows 或 macOS 可能在首次打开时要求系统确认。退出 Studio 后可删除便携版的解压目录。
 
