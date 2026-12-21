@@ -60,6 +60,8 @@ public final class DesktopSmokeAgent {
         try {
             switch (System.getProperty("desktop.smoke.scenario", "sample")) {
                 case "booking": verifyBooking(); break;
+                case "business-skill": verifySavedBusinessSkill(); break;
+                case "business-skill-restart": verifyReusedBusinessSkill(); break;
                 case "assistant": verifyAssistant(); break;
                 case "codex-bot": verifyCodexBot(); break;
                 case "workspaces": verifyWorkspaces(); break;
@@ -782,6 +784,66 @@ public final class DesktopSmokeAgent {
         throw new AssertionError(title + " did not display " + text + " on the card");
     }
 
+    private static void verifySavedBusinessSkill() throws Exception {
+        String queue = "studio.business.queue";
+        await("booking to design the business skill", () -> row(queue, "Panel rehearsal") >= 0);
+        onEdt(() -> {
+            ((JTable) find(queue)).changeSelection(row(queue, "Panel rehearsal"), 0, false, false);
+            return null;
+        });
+        click("studio.business.openAction");
+        await("booking form opened", () -> find("studio.business.action.field.duration") instanceof JTextComponent);
+        onEdt(() -> { ((JTextComponent) find("studio.business.action.field.duration")).setText("7319"); return null; });
+        click("studio.business.action.saveSkill");
+        persistSkillDialog("Confirm booking", "Booking review playbook", "Rehearsal Playbooks");
+        await("original form input stays in the current session", () -> text("studio.business.action.field.duration").equals("7319"));
+        click("studio.business.action.cancel");
+    }
+
+    private static void persistSkillDialog(String suggested, String title, String project) throws Exception {
+        await("skill title suggested from the Action", () -> text("studio.skills.title").equals(suggested));
+        onEdt(() -> { ((JTextComponent) find("studio.skills.title")).setText(title); return null; });
+        click("studio.skills.save.confirm");
+        await("folder prompt to save the business skill in a project", () -> find("studio.assistant.projectFolder") instanceof JFileChooser);
+        onEdt(() -> { ((JTextComponent) find("studio.assistant.projectName")).setText(project); return null; });
+        selectAgentLaunchFile("studio.assistant.projectFolder", Path.of(System.getProperty("dyontop.data")).getParent());
+        await("business skill saved", () -> text("studio.status").contains(title));
+    }
+
+    private static void verifyReusedBusinessSkill() throws Exception {
+        invokeMenu("studio.menu.businessSkills");
+        await("saved skill visible after restart", () -> selectedChoice("studio.skills.list", "Booking review playbook"));
+        click("studio.skills.use");
+        await("session credential prompt", () -> find("studio.project.databasePassword") instanceof JTextComponent);
+        onEdt(() -> {
+            ((JTextComponent) find("studio.project.databasePassword")).setText(System.getenv("STUDIO_TEST_REHEARSAL_PASSWORD"));
+            return null;
+        });
+        click("studio.project.connect");
+        chooseSkillObject("Closed rehearsal");
+        await("the current rule blocks the cancelled object before the form", () ->
+                text("studio.assistant.reply").contains("Action precondition failed: requested")
+                        && find("studio.business.action.form") == null);
+        invokeMenu("studio.menu.businessSkills");
+        click("studio.skills.use");
+        chooseSkillObject("Panel rehearsal");
+        String duration = "studio.business.action.field.duration";
+        await("a current form without the old request value", () -> find(duration) instanceof JTextComponent && text(duration).isEmpty());
+        onEdt(() -> { ((JTextComponent) find(duration)).setText("45"); return null; });
+        click("studio.business.action.submit");
+        click("studio.business.action.confirm");
+        await("the reused skill returns a real receipt", () -> find("studio.assistant.receipt.details") instanceof AbstractButton);
+        click("studio.assistant.receipt.details");
+        await("the matching committed transaction is audited", () -> text("studio.history.detail").contains("confirmBooking")
+                && text("studio.history.detail").contains("studio-smoke"));
+    }
+
+    private static void chooseSkillObject(String name) throws Exception {
+        String picker = "studio.assistant.object";
+        await("current object picker", () -> hasChoice(picker, name, true));
+        click(picker + ".confirm");
+    }
+
     private static void verifyBooking() throws Exception {
         String queue = "studio.business.queue";
         await("eligible booking in the configured worklist", () -> row(queue, "Panel rehearsal") >= 0);
@@ -970,6 +1032,8 @@ public final class DesktopSmokeAgent {
         await("readable Action review with the chosen role and transition", () ->
                 text("studio.ai.summary").contains("REQUESTED  →  CONFIRMED")
                         && text("studio.ai.summary").contains("booking_editor"));
+        click("studio.ai.saveSkill");
+        persistSkillDialog("Confirm rehearsal", "Draft rehearsal skill", "Draft Playbooks");
         click("studio.ai.apply");
         await("Action staged for export", () -> text("studio.status").contains("Action draft"));
         invokeMenu("studio.menu.export");

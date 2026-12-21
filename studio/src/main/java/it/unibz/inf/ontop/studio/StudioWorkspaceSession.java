@@ -180,6 +180,15 @@ final class StudioWorkspaceSession {
     void openHistoryProject() { assistant.openProject(); }
     void historyChanged() { history.versionChanged(); }
 
+    void showBusinessSkills() {
+        navigate("assistant");
+        assistant.showSkills();
+    }
+
+    void saveBusinessSkill(StudioBusinessSkill.Binding action, String title, ObjectNode workspace) {
+        assistant.saveSkill(action, title, workspace);
+    }
+
     void showHistory(boolean audit, String execution) {
         history.select(audit, execution);
         navigate("history");

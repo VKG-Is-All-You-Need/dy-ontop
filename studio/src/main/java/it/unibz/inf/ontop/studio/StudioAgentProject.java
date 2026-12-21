@@ -136,10 +136,7 @@ final class StudioAgentProject {
                 create(root, MANIFEST, JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(record), created);
             }
         } catch (Exception failure) {
-            for (int i = created.size() - 1; i >= 0; i--) {
-                try { Files.deleteIfExists(local(root, root.relativize(created.get(i)).toString())); }
-                catch (Exception cleanup) { failure.addSuppressed(cleanup); }
-            }
+            rollbackCreated(root, created, failure);
             throw failure;
         }
         return status(root);
@@ -250,7 +247,7 @@ final class StudioAgentProject {
         }
     }
 
-    private static void create(Path root, String name, byte[] bytes, List<Path> created) throws IOException {
+    static void create(Path root, String name, byte[] bytes, List<Path> created) throws IOException {
         Path relative = Path.of(name);
         Path parent = relative.getParent();
         if (parent != null) {
@@ -264,6 +261,13 @@ final class StudioAgentProject {
         try (var output = Files.newOutputStream(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
             created.add(path);
             output.write(bytes);
+        }
+    }
+
+    static void rollbackCreated(Path root, List<Path> created, Exception failure) {
+        for (int i = created.size() - 1; i >= 0; i--) {
+            try { Files.deleteIfExists(local(root, root.relativize(created.get(i)).toString())); }
+            catch (Exception cleanup) { failure.addSuppressed(cleanup); }
         }
     }
 

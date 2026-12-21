@@ -159,6 +159,28 @@ def booking_workspace(launcher, folder):
 
 
 @contextmanager
+def business_skill_workspace(launcher, folder):
+    with booking_data(launcher, folder, history_access=True) as (archive, port, token, password):
+        yield (["--workspace", archive, "--action-port", port], {
+            "DYONTOP_STUDIO_ACTION_TOKEN": token,
+            "STUDIO_TEST_REHEARSAL_PASSWORD": password,
+        }, "business-skill")
+        verify_skill_files(launcher, folder / "Rehearsal Playbooks", "Booking review playbook", "confirmBooking",
+                           (token, password, "7319", "Panel rehearsal", "actionRevision"))
+
+
+def verify_skill_files(launcher, project, title, action, excluded_values):
+    executable = launcher.with_name("dyontop")
+    result = subprocess.run([executable, "agent", "business-skills", "--project", project],
+                            capture_output=True, text=True, check=True, timeout=25)
+    skill, = json.loads(result.stdout)["skills"]
+    assert skill["title"] == title and skill["action"] == action and skill["action-version"] == "1.0.0"
+    source = (project / ".agents/skills" / skill["name"] / "SKILL.md").read_text(encoding="utf-8")
+    assert source == (project / ".claude/skills" / skill["name"] / "SKILL.md").read_text(encoding="utf-8")
+    assert all(value not in source for value in excluded_values)
+
+
+@contextmanager
 def multiple_workspaces(launcher, folder):
     with booking_data(launcher, folder / "rehearsals") as first, booking_data(launcher, folder / "equipment", True) as second:
         archive, port, token, password = first
@@ -189,6 +211,8 @@ def assistant_workspace(launcher, folder):
             "STUDIO_TEST_AI_CLI": str(executable),
             "STUDIO_TEST_REHEARSAL_PASSWORD": password,
         }, "assistant")
+        verify_skill_files(launcher, folder / "Draft Playbooks", "Draft rehearsal skill", "confirmRehearsal",
+                           (token, password, "jdbc:", "UPDATE app."))
         _, profiles = saved_catalogue(folder, [token, password])
         assert profiles["AI scheduling graph"][0]["readOnly"] is True
         assert profiles["Rehearsal scheduling"][0]["action"] == "confirmBooking"
@@ -480,19 +504,22 @@ if __name__ == "__main__":
     scenario.add_argument("--assistant", action="store_true")
     scenario.add_argument("--codex-bot", action="store_true")
     scenario.add_argument("--project-agent", action="store_true")
+    scenario.add_argument("--business-skill", action="store_true")
     args = parser.parse_args()
     if args.project_agent:
         project_agent(args.package.resolve())
         print("The bundled CLI and MCP explored a PostgreSQL ontology and verified project attachment, review, commit and audit.")
     else:
         fixture = (multiple_workspaces if args.multi else assistant_workspace if args.assistant else codex_bot_workspace
-                   if args.codex_bot else booking_workspace)
-        run(args.package.resolve(), False, fixture, restart=args.multi)
+                   if args.codex_bot else business_skill_workspace if args.business_skill else booking_workspace)
+        run(args.package.resolve(), False, fixture, restart=args.multi or args.business_skill)
         if args.multi:
             print("The native launcher restored dragged split tabs and verified separate PostgreSQL Action commits and audits.")
         elif args.assistant:
             print("The native assistant built a live VKG and exported a validated Action. A separate deployment verified the commit and audit.")
         elif args.codex_bot:
             print("The native Codex Bot discovered the CLI, read PostgreSQL over scoped stdio, and handed off review without a database write.")
+        elif args.business_skill:
+            print("The desktop saved a business Skill, reopened it after restart, and verified a new PostgreSQL Action and audit.")
         else:
             print("The native launcher ran the booking Action and verified the committed booking and audit.")

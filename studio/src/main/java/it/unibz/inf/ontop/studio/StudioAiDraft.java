@@ -22,6 +22,7 @@ import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 final class StudioAiDraft {
     private static final String DY = "https://example.org/dy-ontop/action#";
     private static final String XSD = "http://www.w3.org/2001/XMLSchema#";
+    private static final String ACTION_VERSION = "1.0.0";
     private static final Set<Integer> TEXT_COLUMNS = Set.of(Types.CHAR, Types.VARCHAR, Types.LONGVARCHAR,
             Types.NCHAR, Types.NVARCHAR, Types.LONGNVARCHAR);
     private static final Set<Integer> INTEGER_COLUMNS = Set.of(Types.SMALLINT, Types.INTEGER, Types.BIGINT);
@@ -33,12 +34,14 @@ final class StudioAiDraft {
         final List<String> details;
         final ObjectNode workspace;
         final String primary;
+        final StudioBusinessSkill.Binding businessSkill;
 
-        Proposal(String name, List<String> details, ObjectNode workspace, String primary) {
+        Proposal(String name, List<String> details, ObjectNode workspace, String primary, StudioBusinessSkill.Binding businessSkill) {
             this.name = name;
             this.details = List.copyOf(details);
             this.workspace = workspace;
             this.primary = primary;
+            this.businessSkill = businessSkill;
         }
     }
 
@@ -83,7 +86,7 @@ final class StudioAiDraft {
         }
         var candidate = draft.deepCopy();
         candidate.withObjectProperty("documents").put("ontology", StudioModelDraft.rename(draft, updates, locale));
-        return new Proposal(name, summary, candidate, primary);
+        return new Proposal(name, summary, candidate, primary, null);
     }
 
     static Proposal action(List<String> command, StudioAiCli.Provider provider, String request, ObjectNode draft,
@@ -162,7 +165,7 @@ final class StudioAiDraft {
         String keyDatatype = INTEGER_COLUMNS.contains(keyType) ? "integer" : "string";
         String definitions = "@prefix dy: <" + DY + "> .\n@prefix xsd: <" + XSD + "> .\n"
                 + iri(action + "/v1") + " a dy:Action ; dy:actionIri " + iri(action)
-                + " ; dy:version \"1.0.0\" ; dy:target [ dy:class " + iri(target) + " ; dy:mode dy:Existing ; "
+                + " ; dy:version " + literal(ACTION_VERSION) + " ; dy:target [ dy:class " + iri(target) + " ; dy:mode dy:Existing ; "
                 + "dy:tenantPredicate " + tenantProperty + " ; dy:keyPredicate " + keyProperty + " ; dy:keyParameter \"rowKey\" ; "
                 + "dy:versionPredicate " + versionProperty + " ; dy:versionParameter \"rowVersion\" ] ; "
                 + "dy:policy " + iri(policy) + " ; dy:parameter "
@@ -187,7 +190,7 @@ final class StudioAiDraft {
         if (policies.has(policy)) invalid("That Action already exists. Choose a different API name.");
         policies.putObject(policy).putArray("roles").add(role);
         var mapping = writes.withArrayProperty("mappings").addObject().put("actionIri", action)
-                .put("actionVersion", "1.0.0").put("dataSource", dataSource).put("dialect", "postgresql");
+                .put("actionVersion", ACTION_VERSION).put("dataSource", dataSource).put("dialect", "postgresql");
         var bindings = mapping.putObject("bindings").put("select", select);
         bindings.putArray("inputs").add("target").add("tenant");
         bindings.putObject("outputs").put("rowKey", "rowKey").put("rowVersion", "rowVersion");
@@ -199,17 +202,17 @@ final class StudioAiDraft {
         step.putObject("expectedRows").put("min", 1).put("max", 1);
         document.put("definitions", previousDefinitions + "\n" + definitions)
                 .put("writes", YAML.writeValueAsString(writes));
-        if (generatedMapping && tenant.equals(primary.path(0).asText()) && key.equals(primary.path(1).asText())) {
-            registerWorkflow(document, dataSource, target, table, action, name);
-        }
+        String ontology = generatedMapping && tenant.equals(primary.path(0).asText()) && key.equals(primary.path(1).asText())
+                ? registerWorkflow(document, dataSource, target, table, action, name) : "";
         var workspace = StudioWorkspace.read(candidate);
         StudioQuery.validateActions(workspace, workspace.properties("jdbc"));
         String statusName = entity(context.path("entities"), text(reply, "statusProperty", 2048)).path("name").asText(status);
         return new Proposal(label, List.of(targetEntity.path("name").asText() + "  ·  " + table,
-                statusName + "  ·  " + from + "  →  " + to, role), candidate, target);
+                statusName + "  ·  " + from + "  →  " + to, role), candidate, target,
+                new StudioBusinessSkill.Binding(ontology, name, target, ACTION_VERSION));
     }
 
-    private static void registerWorkflow(ObjectNode documents, String dataSource, String target, String table,
+    private static String registerWorkflow(ObjectNode documents, String dataSource, String target, String table,
                                          String action, String name) throws Exception {
         String previous = documents.path("workflows").asText();
         var workflows = previous.isBlank() ? JSON.createObjectNode().put("schemaVersion", 1)
@@ -219,10 +222,12 @@ final class StudioAiDraft {
         if (actions.has(name)) invalid("An Action with that API name is already registered.");
         String objectType = table.substring(table.indexOf('.') + 1);
         if (objectType.startsWith("_")) objectType = "O" + objectType;
-        actions.putObject(name).put("actionIri", action).put("actionVersion", "1.0.0")
+        actions.putObject(name).put("actionIri", action).put("actionVersion", ACTION_VERSION)
                 .put("objectType", objectType).put("targetParameter", "object")
                 .put("targetIriTemplate", target + "/row/{tenant}/{key}");
         documents.put("workflows", YAML.writeValueAsString(workflows));
+        String ontology = workflows.path("ontology").asText();
+        return ontology.matches("[A-Za-z][A-Za-z0-9_-]{0,63}") ? ontology : "";
     }
 
     static ObjectNode model(ObjectNode draft, boolean fields) throws Exception {

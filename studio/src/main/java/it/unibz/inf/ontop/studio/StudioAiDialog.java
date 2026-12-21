@@ -58,6 +58,7 @@ final class StudioAiDialog {
     private final JButton browse;
     private final JButton generate;
     private final JButton apply;
+    private final JButton saveSkill;
     private final JButton cancel;
     private SwingWorker<StudioAiDraft.Proposal, Void> worker;
     private StudioAiDraft.Proposal proposal;
@@ -115,6 +116,13 @@ final class StudioAiDialog {
             modal.dispose();
             applyDraft.accept(proposal);
         });
+        saveSkill = quietButton("studio.ai.saveSkill", owner.text.get("skill.saveAction"));
+        saveSkill.setVisible(false);
+        saveSkill.addActionListener(event -> {
+            if (proposal != null && proposal.businessSkill != null) {
+                owner.saveBusinessSkill(proposal.businessSkill, proposal.name, proposal.workspace);
+            }
+        });
         cancel = button("studio.ai.cancel", t("close"), false);
         cancel.addActionListener(event -> cancel());
         modal.addWindowListener(new WindowAdapter() {
@@ -151,6 +159,7 @@ final class StudioAiDialog {
         stacked(task, example, 0);
 
         var controls = panel(new FlowLayout(FlowLayout.TRAILING, 8, 0), PANEL);
+        controls.add(saveSkill);
         controls.add(cancel);
         controls.add(generate);
         controls.add(apply);
@@ -218,6 +227,7 @@ final class StudioAiDialog {
         review.removeAll();
         review.addTab(t("review"), paragraph(t("review.empty"), MUTED));
         apply.setEnabled(false);
+        saveSkill.setVisible(false);
         modal.getRootPane().setDefaultButton(generate);
     }
 
@@ -285,6 +295,7 @@ final class StudioAiDialog {
             review.addTab(t("workflows"), source(documents.path("workflows").asText()));
         }
         apply.setEnabled(true);
+        saveSkill.setVisible(proposal.businessSkill != null);
         modal.getRootPane().setDefaultButton(apply);
         message(t(graph ? "graph.ready" : "action.ready"), false);
     }

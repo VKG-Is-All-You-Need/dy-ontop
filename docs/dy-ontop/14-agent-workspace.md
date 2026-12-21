@@ -39,6 +39,16 @@ dyontop agent bot --project . --goal '找出不能审批的采购单，并说明
 
 Studio 让 Codex 自然发现临时会话目录中的 `.agents/skills/dyontop-bot/SKILL.md`，由单次 `-c` 参数登记本地 stdio 工具。全局 `config.toml`、个人 Skill 和其他项目保留原有设置。桌面会话沿用当前数据库连接与 Action 授权，本地工具进程读取会话上下文，Codex 收到任务和工具结果。请求完成后清理会话目录。接入沿用 Orca 按工作区限制 Skill 范围、核验提供者能力和交还人工判断的做法。启动只使用官方 CLI 文档提供的会话选项、配置项和 stdio MCP。 [Codex Skill 发现规则](https://developers.openai.com/codex/skills/) · [Codex MCP 配置](https://developers.openai.com/codex/mcp/) · [Orca 项目配置隔离](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/src/main/codex/structured/catalog/codex-project-config-isolation.ts) · [Orca Bots](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/docs/site/content/docs/bots/index.mdx)
 
+## 保存和复用业务 Skill
+
+在 **AI Action 草稿审阅** 或已发布 Action 的表单里点 **保存为业务 Skill**。Studio 从当前 Action 带出名称、对象类型和版本，并填一个可编辑的使用场景。第一次保存时选择目录创建 Studio 项目。勾选 Claude Code 后，同一个 Skill 也会写到此项目的 `.claude/skills/`。
+
+下次打开同一项目，在 **问 Agent** 中点 **业务 Skill**，也可以说「使用业务 Skill」或从 **工具** 菜单打开。选中 Skill 后，Studio 检查当前发布目录，再让你选择这次要处理的对象。输入本次参数后，常规表单会重新预检规则并等待确认。提交后的业务变化和审计回执沿用当前工作区的 Action 服务。由草稿保存的 Skill 可在对应 Action 发布后使用。Action 版本变化时，可以从新表单保存一份新 Skill。
+
+Skill 使用项目内 `.agents/skills/dyontop-business-…/SKILL.md`。文件的 `description` 描述使用时机，`metadata` 保存本体别名、Action API 名、对象类和预期版本。当次对象、参数、凭据和执行 ID 由正常业务会话处理。用 `dyontop agent business-skills --project .` 可读取项目目录。通过 **打开 Agent CLI** 从该项目启动时，支持 Agent Skills 的客户端可按其项目发现规则读取文件。 [打开 Agent CLI](13-ai-cli.md#打开-agent-cli)
+
+格式沿用 Agent Skills 规范。使用场景和业务步骤参考 Anthropic 的 Skill Creator。项目范围、冲突保护和写入路径沿用 Studio 已接入的 Orca 项目 Skill 机制。Foundry SDK 把 Action 参数、验证选项和提交结果纳入同一个 Action 契约，Studio 复用自己的发布目录和预检入口。 [Agent Skills 规范](https://github.com/agentskills/agentskills/blob/83021e2be457a9b6679148719c1f6074f0ad975e/docs/specification.mdx) · [Anthropic Skill Creator](https://github.com/anthropics/skills/blob/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/skill-creator/SKILL.md) · [Orca 安装预览](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/src/main/skills/install/skill-install-preview.ts) · [Foundry Python SDK](https://github.com/palantir/foundry-platform-python/blob/00689d4ef4b067438694b2f273ed33927012b357/foundry_sdk/v2/ontologies/action.py)
+
 ## 连接自己的 Agent
 
 在 Studio 侧栏打开 **Agent 工作区**，或按 **Ctrl+4**（macOS 用 **⌘4**）。选择你打开 AI CLI 时所在的项目目录，选择 Skill 安装位置，预览文件，再点 **接入项目 Skill**。可以从同一页复制可运行的终端命令、草拟 Action，或从数据库生成 VKG。工作区顶部的外观菜单可以即时切换浅色、深色和跟随系统。

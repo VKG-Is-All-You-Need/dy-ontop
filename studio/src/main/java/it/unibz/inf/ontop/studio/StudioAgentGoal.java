@@ -7,11 +7,12 @@ import java.util.stream.Collectors;
 
 /** Local intent routing for common workspace tasks, with an optional AI CLI classifier. */
 enum StudioAgentGoal {
-    CREATE_PROJECT, OPEN_PROJECT, VERSIONS, SAVE_VERSION, RESTORE_VERSION, GIT_VERSION,
+    CREATE_PROJECT, OPEN_PROJECT, VERSIONS, SAVE_VERSION, RESTORE_VERSION, GIT_VERSION, SKILLS,
     IMPORT, BUILD, GRAPH, OBJECTS, REVIEW, HISTORY, VALIDATE, DRAFT, AUTOMATION, GUIDE, UNKNOWN;
 
     static StudioAgentGoal local(String goal) {
         String input = goal.toLowerCase(Locale.ROOT);
+        if (contains(input, "使用业务 skill", "打开业务 skill", "我的业务 skill", "open business skills", "my business skills")) return SKILLS;
         if (contains(input, "在哪里", "在哪看", "指给我", "提示", "气泡", "导览", "怎么用", "怎么导入",
                 "show me where", "point to", "walkthrough", "highlight", "guide me", "where is")) return GUIDE;
         if (input.contains("项目") && contains(input, "新建", "创建", "建立")

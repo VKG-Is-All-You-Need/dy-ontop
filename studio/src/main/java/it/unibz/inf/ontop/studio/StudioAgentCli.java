@@ -82,6 +82,9 @@ public final class StudioAgentCli {
             var input = options(args, Set.of("codex"));
             return print(output, StudioCodexCli.inspect(input.path("codex").asText("")));
         }
+        if (command.equals("business-skills")) {
+            return print(output, StudioBusinessSkill.list(project(options(args, Set.of("project")))));
+        }
         if (command.equals("bot")) {
             var input = options(args, Set.of("project", "workspace", "endpoint", "codex", "goal"));
             try (var workspace = context(input, false)) {
@@ -279,6 +282,7 @@ public final class StudioAgentCli {
             output.println("dyontop agent preview|install|status|detach [--project DIR] [--provider shared|claude|both]"
                     + "\n    install takes --workspace PROJECT_RELATIVE_ZIP"
                     + "\n    skill prints the project skill"
+                    + "\n    business-skills [--project DIR] lists saved business Action skills"
                     + "\n    mcp starts a local stdio tool server [--project DIR | --workspace ZIP] [--import-dir DIR] [--endpoint URL]"
                     + "\n    codex-status [--codex EXECUTABLE]"
                     + "\n    bot [--project DIR | --workspace ZIP] [--endpoint URL] [--codex EXECUTABLE] --goal TEXT"

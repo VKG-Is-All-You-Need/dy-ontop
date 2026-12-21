@@ -212,6 +212,7 @@ final class StudioTaskAssistant extends JPanel {
             startButton(project, key, true, () -> runStep(key));
             stacked(start, project, 10);
             startButton(start, "versions", false, this::versions).setIcon(StudioIcon.HISTORY.icon(15, MUTED));
+            startButton(start, "skills", false, this::showSkills).setIcon(StudioIcon.DOCUMENT.icon(15, MUTED));
         }
         stacked(messages, start, 8);
         updateControls();
@@ -309,6 +310,7 @@ final class StudioTaskAssistant extends JPanel {
         goal.setText("");
         append(t("role.user"), request, false);
         var local = StudioAgentGoal.local(request);
+        if (local == StudioAgentGoal.SKILLS) { showSkills(); return; }
         if (mode.getSelectedIndex() == 0 || local == StudioAgentGoal.GUIDE) {
             advance(local, request);
             return;
@@ -383,6 +385,7 @@ final class StudioTaskAssistant extends JPanel {
             case SAVE_VERSION: saveVersion(); break;
             case RESTORE_VERSION: restoreVersion(request); break;
             case GIT_VERSION: enableGit(); break;
+            case SKILLS: showSkills(); break;
             case IMPORT: chooseSource(); break;
             case BUILD: build(request); break;
             case GRAPH: graph(request); break;
@@ -407,7 +410,11 @@ final class StudioTaskAssistant extends JPanel {
     }
 
     void createProject(String request, ObjectNode initial) {
-        if (!owner.canReplaceAgentDraft()) return;
+        createProject(request, initial, null);
+    }
+
+    private void createProject(String request, ObjectNode initial, Runnable afterLink) {
+        if (afterLink == null && !owner.canReplaceAgentDraft()) return;
         var picker = new JFileChooser();
         picker.setName("studio.assistant.projectFolder");
         picker.setDialogTitle(t("projectParent"));
@@ -425,7 +432,7 @@ final class StudioTaskAssistant extends JPanel {
         if (picker.showDialog(owner.window(), t("createProject")) != JFileChooser.APPROVE_OPTION) return;
         String chosen = name.getText().strip();
         var parent = picker.getSelectedFile().toPath();
-        openProject(parent, chosen, initial);
+        openProject(parent, chosen, initial, afterLink);
     }
 
     void openProject() {
@@ -435,11 +442,11 @@ final class StudioTaskAssistant extends JPanel {
         picker.setDialogTitle(t("openProject"));
         picker.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
         if (picker.showOpenDialog(owner.window()) == JFileChooser.APPROVE_OPTION) {
-            openProject(picker.getSelectedFile().toPath(), null, null);
+            openProject(picker.getSelectedFile().toPath(), null, null, null);
         }
     }
 
-    private void openProject(Path directory, String name, ObjectNode seed) {
+    private void openProject(Path directory, String name, ObjectNode seed, Runnable afterLink) {
         var history = new StudioAgentHistory[1];
         var initial = new ObjectNode[1];
         owner.work(t("projectWorking"), () -> {
@@ -449,6 +456,14 @@ final class StudioTaskAssistant extends JPanel {
             return JSON.createObjectNode().put("ok", true);
         }, false, result -> {
             if (!succeeded(result)) return;
+            if (afterLink != null) {
+                prepared = project();
+                if (draft == null) draft = prepared == null ? initial[0] : prepared.workspace();
+                linkProject(history[0]);
+                owner.window().changed(owner);
+                afterLink.run();
+                return;
+            }
             adoptProject(history[0], initial[0]);
             reply(t(name == null ? "projectOpened" : "projectCreated", projectHistory.name()), false);
             if (name != null && seed == null) offer("import", this::chooseSource);
@@ -462,12 +477,120 @@ final class StudioTaskAssistant extends JPanel {
         prepared = null;
         draft = configuration;
         owner.adoptAgentDraft(draft, history.name());
+        linkProject(history);
+    }
+
+    private void linkProject(StudioAgentHistory history) {
+        projectHistory = history;
         source.setText(history.name());
         source.setToolTipText(history.project().toString());
         if (start != null) showStart();
     }
 
     StudioAgentHistory historyProject() { return projectHistory; }
+
+    void saveSkill(StudioBusinessSkill.Binding action, String label, ObjectNode workspace) {
+        if (owner.busy()) return;
+        var title = new javax.swing.JTextField(label, 32);
+        title.setName("studio.skills.title");
+        var usage = new javax.swing.JTextField(t("skill.usageDefault", label), 32);
+        usage.setName("studio.skills.usage");
+        var claude = new javax.swing.JCheckBox(t("skill.claude"), true);
+        claude.setName("studio.skills.claude");
+        claude.setOpaque(false);
+        var body = vertical(PANEL);
+        stacked(body, paragraph(t("skill.capture"), MUTED), 10);
+        var titleCaption = label(t("skill.name"), 13f, Font.BOLD, TEXT);
+        titleCaption.setLabelFor(title);
+        stacked(body, titleCaption, 4);
+        stacked(body, title, 10);
+        var usageCaption = label(t("skill.usage"), 13f, Font.BOLD, TEXT);
+        usageCaption.setLabelFor(usage);
+        stacked(body, usageCaption, 4);
+        stacked(body, usage, 9);
+        stacked(body, claude, 8);
+        stacked(body, paragraph(projectHistory == null ? t("skill.chooseProject")
+                : t("skill.destination", projectHistory.name()), MUTED), 0);
+        if (!owner.confirm(t("skill.save"), body, "studio.skills.save.confirm", t("skill.save"))) return;
+        StudioBusinessSkill skill;
+        try { skill = StudioBusinessSkill.prepare(title.getText(), usage.getText(), action); }
+        catch (IllegalArgumentException invalid) {
+            var message = t("skill.invalid");
+            owner.message(message, true);
+            reply(message, true);
+            return;
+        }
+        boolean mirror = claude.isSelected();
+        boolean creatingProject = projectHistory == null;
+        Runnable save = () -> {
+            var root = projectHistory.project();
+            owner.work(t("skill.saving"), () -> skill.save(root, mirror), false,
+                    result -> {
+                        if (succeeded(result)) {
+                            String saved = t("skill.saved", skill.title);
+                            reply(saved, false);
+                            owner.message(saved, false);
+                        }
+                        if (creatingProject) owner.historyChanged();
+                    });
+        };
+        if (creatingProject) createProject("", workspace, save);
+        else save.run();
+    }
+
+    void showSkills() {
+        if (owner.busy()) return;
+        if (projectHistory == null) { reply(t("skill.needProject"), false); return; }
+        var root = projectHistory.project();
+        owner.work(t("skill.loading"), () -> StudioBusinessSkill.list(root), false, result -> {
+            if (!succeeded(result)) return;
+            var choices = new ArrayList<Choice>();
+            result.path("skills").forEach(skill -> choices.add(new Choice(skill.path("title").asText(), skill)));
+            if (choices.isEmpty()) { reply(t("skill.empty"), false); return; }
+            var selector = new JComboBox<>(choices.toArray(Choice[]::new));
+            selector.setName("studio.skills.list");
+            var details = paragraph("", MUTED);
+            details.setColumns(44);
+            details.setRows(3);
+            var body = vertical(PANEL);
+            stacked(body, selector, 9);
+            stacked(body, details, 0);
+            Runnable describe = () -> {
+                var skill = ((Choice) selector.getSelectedItem()).value;
+                details.setText(skill.path("usage").asText() + "\n" + t("skill.version", skill.path("action-version").asText()));
+            };
+            selector.addActionListener(event -> describe.run());
+            describe.run();
+            if (owner.confirm(t("start.skills"), body, "studio.skills.use", t("skill.use"))) {
+                useSkill(StudioBusinessSkill.fromInfo(((Choice) selector.getSelectedItem()).value));
+            }
+        });
+    }
+
+    private void useSkill(StudioBusinessSkill skill) {
+        var active = connectedProject();
+        if (active == null) return;
+        var binding = skill.action;
+        if (active.readOnly() || !binding.belongsTo(active.ontology())) { reply(t("skill.unavailable"), false); return; }
+        var project = active.forObjectAction(binding.classIri, StudioObjectReader.humanize(binding.classIri), binding.apiName, skill.title);
+        var target = active.classIri().equals(binding.classIri) ? project : project.withTitleProperty("");
+        owner.work(t("checkingRules"), trace -> {
+            var catalog = owner.agentClient().catalog(target.endpoint(), target.token(), trace);
+            if (!catalog.path("ok").asBoolean()) return catalog;
+            var published = catalog.path("response");
+            if (target.ontology().equals(published.path("ontology").asText())) {
+                for (var type : published.path("actionTypes")) if (binding.matches(type)) return readObjects(target, trace);
+            }
+            return JSON.createObjectNode().put("ok", true).put("missingAction", true);
+        }, false, result -> {
+            if (!succeeded(result)) return;
+            if (result.path("missingAction").asBoolean()) { reply(t("skill.unavailable"), false); return; }
+            var choices = new ArrayList<Choice>();
+            result.path("rows").forEach(row -> choices.add(new Choice(row.path("title").asText(), row)));
+            var chosen = choose(t("chooseObject"), choices, "studio.assistant.object");
+            if (chosen != null) reviewTarget(target, chosen, "", skill);
+        });
+    }
 
     void configurationApplied(StudioProject project) {
         prepared = project;
@@ -753,16 +876,21 @@ final class StudioTaskAssistant extends JPanel {
     }
 
     private void reviewTarget(StudioProject project, JsonNode row, String request) {
+        reviewTarget(project, row, request, null);
+    }
+
+    private void reviewTarget(StudioProject project, JsonNode row, String request, StudioBusinessSkill skill) {
         String iri = row.path("iri").asText();
         owner.work(t("checkingRules"), trace -> JSON.createObjectNode().put("ok", true)
                 .set("suggestions", owner.agentClient().suggestions(project, iri, trace)), false, result -> {
             if (!succeeded(result)) return;
             var choices = new ArrayList<Choice>();
             for (var suggestion : result.path("suggestions")) {
-                String name = suggestion.path("actionType").path("apiName").asText();
-                if (!name.isBlank()) choices.add(new Choice(name, suggestion));
+                var type = suggestion.path("actionType");
+                String name = type.path("apiName").asText();
+                if (!name.isBlank() && (skill == null || skill.action.matches(type))) choices.add(new Choice(name, suggestion));
             }
-            if (choices.isEmpty()) { reply(t("noAction"), false); return; }
+            if (choices.isEmpty()) { reply(t(skill == null ? "noAction" : "skill.unavailable"), false); return; }
             var matching = choices.stream().filter(item -> mentions(request, item.label)).collect(java.util.stream.Collectors.toList());
             JsonNode selected = matching.size() == 1 ? matching.get(0).value
                     : choices.size() == 1 ? choices.get(0).value : choose(t("chooseAction"), choices, "studio.assistant.action");
@@ -772,7 +900,7 @@ final class StudioTaskAssistant extends JPanel {
                 return;
             }
             String name = selected.path("actionType").path("apiName").asText();
-            var reviewed = project.forObjectAction(project.classIri(), project.objectLabel(), name, name);
+            var reviewed = skill == null ? project.forObjectAction(project.classIri(), project.objectLabel(), name, name) : project;
             var proposed = (ObjectNode) selected.deepCopy();
             var minutes = MINUTES.matcher(request);
             if (minutes.find()) {

@@ -86,6 +86,7 @@ final class StudioBusinessAction {
         private final JButton review = button(ID + "submit", t("review"), true);
         private final JButton retry = button(ID + "retry", t("retry"), true);
         private final JButton cancel = button(ID + "cancel", t("cancel"), false);
+        private final JButton saveSkill = quietButton(ID + "saveSkill", owner.text.get("skill.saveAction"));
         private final ArrayList<Field> fields = new ArrayList<>();
         private ObjectNode pending;
         private boolean running;
@@ -122,6 +123,8 @@ final class StudioBusinessAction {
             feedback.setRows(3);
             retry.setVisible(false);
             var commands = panel(new FlowLayout(FlowLayout.TRAILING, 8, 0), PANEL);
+            saveSkill.setVisible(!type.path("actionVersion").asText().isBlank());
+            commands.add(saveSkill);
             commands.add(cancel);
             commands.add(review);
             commands.add(retry);
@@ -142,6 +145,12 @@ final class StudioBusinessAction {
             review.addActionListener(event -> validate());
             retry.addActionListener(event -> execute());
             cancel.addActionListener(event -> close());
+            saveSkill.addActionListener(event -> {
+                try {
+                    owner.saveBusinessSkill(StudioBusinessSkill.Binding.published(project, type), project.actionLabel(),
+                            owner.profile() == null ? project.workspace() : owner.workspaceDraft());
+                } catch (IllegalArgumentException invalid) { feedback(t("unavailable")); }
+            });
         }
 
         private void close() {
@@ -163,6 +172,7 @@ final class StudioBusinessAction {
             review.setVisible(pending == null);
             review.setEnabled(editable);
             cancel.setEnabled(editable);
+            saveSkill.setEnabled(editable);
             retry.setVisible(!running && pending != null);
             dialog.getRootPane().setDefaultButton(pending == null ? review : retry);
         }

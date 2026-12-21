@@ -178,6 +178,11 @@ final class StudioDesktopWindow extends JFrame {
         if (active() == null) newAgentWorkspace();
         active().openAgentLauncher();
     }
+
+    void showBusinessSkills() {
+        if (active() == null) newAgentWorkspace();
+        active().showBusinessSkills();
+    }
     void openOntologyExample() { navigate(create(UUID.randomUUID()), "ontology"); }
 
     void openGeneratedGraph(StudioProject project) {
