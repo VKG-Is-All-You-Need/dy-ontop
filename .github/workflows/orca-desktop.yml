@@ -89,6 +89,12 @@ jobs:
             --source "$RUNNER_TEMP/orca-source" --distribution engine/dyontop-*.zip \
             --jdk "$JAVA_HOME" --version '0.1.0~preview.14' \
             --output "out/dyontop-studio-v0.1.0-preview.14-$DESKTOP_TARGET.$DESKTOP_EXTENSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orca-desktop-${{ matrix.target }}
+          path: out/dyontop-studio-*
+          if-no-files-found: error
+          compression-level: 0
       - name: Install Linux test display dependencies
         if: runner.os == 'Linux'
         run: |
@@ -112,9 +118,3 @@ jobs:
             dpkg-deb -x out/dyontop-studio-*.deb "$RUNNER_TEMP/desktop-test"
             xvfb-run -a -s '-screen 0 1440x1000x24' node "$DESKTOP_SOURCE/smoke.mjs" "$RUNNER_TEMP/desktop-test/opt/dyontop-studio-orca/orca-ide"
           fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: orca-desktop-${{ matrix.target }}
-          path: out/dyontop-studio-*
-          if-no-files-found: error
-          compression-level: 0

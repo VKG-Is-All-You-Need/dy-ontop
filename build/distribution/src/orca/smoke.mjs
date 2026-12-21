@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -15,6 +15,7 @@ const home = join(scratch, 'home');
 const config = join(scratch, 'config');
 const profile = join(config, 'Dy-Ontop Studio');
 const registry = join(profile, 'mcp-servers', '.orca', 'bot-tools.json');
+const desktopLog = join(scratch, 'desktop.log');
 const personal = join(home, '.codex', 'config.toml');
 const savedConfig = '# Existing Codex preferences\nmodel = "gpt-5"\n';
 const environment = {
@@ -74,9 +75,15 @@ async function openDesktop() {
   await once(portReservation, 'listening');
   const { port } = portReservation.address();
   await new Promise(resolve => portReservation.close(resolve));
-  const child = spawn(app, [
-    `--remote-debugging-port=${port}`, '--lang=en-US', ...(linux ? ['--ozone-platform=x11', '--no-sandbox'] : [])
-  ], { cwd: dirname(app), env: environment, stdio: ['ignore', 'ignore', 'inherit'] });
+  const output = await open(desktopLog, 'a');
+  let child;
+  try {
+    child = spawn(app, [
+      `--remote-debugging-port=${port}`, '--lang=en-US', ...(linux ? ['--ozone-platform=x11', '--no-sandbox'] : [])
+    ], { cwd: dirname(app), env: environment, stdio: ['ignore', output.fd, output.fd] });
+  } finally {
+    await output.close();
+  }
   try {
     const deadline = Date.now() + 60000;
     for (;;) {
@@ -141,8 +148,17 @@ try {
   await desktop.page.getByText('Dy-Ontop test bot', { exact: true }).first().waitFor();
   assert.equal(await readFile(registry, 'utf8'), initialRegistry);
   assert.equal(await readFile(personal, 'utf8'), savedConfig);
-  console.log('Orca desktop, native Bot persistence, real Dy-Ontop tools, and CLI profile isolation passed.');
+} catch (error) {
+  const log = await readFile(desktopLog, 'utf8').catch(() => '');
+  if (log) console.error(log.slice(-6000));
+  throw error;
 } finally {
   if (desktop && running(desktop.child)) await closeDesktop(desktop);
   await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }
+await new Promise(resolve => process.stdout.write(
+  'Orca desktop, native Bot persistence, real Dy-Ontop tools, and CLI profile isolation passed.\n',
+  resolve
+));
+// A detached native Agent daemon may keep a renderer connection open across app quits.
+process.exit(0);
