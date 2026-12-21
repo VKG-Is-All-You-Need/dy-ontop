@@ -8,16 +8,16 @@ Dy-Ontop 以 Ontop 为底座，把业务本体、数据查询、动作和自动�
 
 ## Download Studio
 
-Preview 11 opens in **Ask Agent**. Start a project, import business sources, review configuration versions, and open Action audit receipts in Studio. The native package includes Java, JDBC drivers, and a local PostgreSQL example. It checks for updates at startup and can verify, install, and restart from **Help → Check for Updates**. [Release page](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.11)
+Preview 12 imports PDF and Word documents and connects to SPARQL and Neo4j. Open **Samples → Maintenance documents** to preview objects and relationships from the built-in files. Studio includes Java, JDBC drivers, and a local PostgreSQL example. Check for updates from **Help → Check for Updates**. [Release page](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.12) · [Knowledge import guide](docs/dy-ontop/15-mixed-sources.md)
 
 | System | Open Studio |
 | --- | --- |
-| Windows x64 | Launch Dy-Ontop Studio from Start after running the installer, or open `Dy-Ontop Studio.exe` from the portable package. [Installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.11/dyontop-studio-v0.1.0-preview.11-windows-x64.msi) · [Portable ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.11/dyontop-studio-v0.1.0-preview.11-windows-x64.zip) |
-| macOS (Apple silicon) | Extract the ZIP and open `Dy-Ontop Studio.app`. [Apple silicon ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.11/dyontop-studio-v0.1.0-preview.11-macos-arm64.zip) |
-| macOS (Intel) | Extract the ZIP and open `Dy-Ontop Studio.app`. [Intel Mac ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.11/dyontop-studio-v0.1.0-preview.11-macos-x64.zip) |
-| Linux x64 | Extract the archive and open `Dy-Ontop Studio/bin/Dy-Ontop Studio`. [Linux archive](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.11/dyontop-studio-v0.1.0-preview.11-linux-x64.tar.gz) |
+| Windows x64 | Launch Dy-Ontop Studio from Start after running the installer, or open `Dy-Ontop Studio.exe` from the portable package. [Installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.12/dyontop-studio-v0.1.0-preview.12-windows-x64.msi) · [Portable ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.12/dyontop-studio-v0.1.0-preview.12-windows-x64.zip) |
+| macOS (Apple silicon) | Extract the ZIP and open `Dy-Ontop Studio.app`. [Apple silicon ZIP (Preview 11)](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.11/dyontop-studio-v0.1.0-preview.11-macos-arm64.zip) |
+| macOS (Intel) | Extract the ZIP and open `Dy-Ontop Studio.app`. [Intel Mac ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.12/dyontop-studio-v0.1.0-preview.12-macos-x64.zip) |
+| Linux x64 | Extract the archive and open `Dy-Ontop Studio/bin/Dy-Ontop Studio`. [Linux archive](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.12/dyontop-studio-v0.1.0-preview.12-linux-x64.tar.gz) |
 
-[Preview 11 release and checksums](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.11)
+[Preview 12 release and checksums](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.12)
 
 ## Why a business ontology
 
