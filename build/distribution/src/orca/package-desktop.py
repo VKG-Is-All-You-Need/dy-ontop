@@ -40,18 +40,16 @@ def stage_engine(engine, distribution, jdk, system):
         f"-Dlogback.configurationFile={engine / 'log/logback.xml'}", "-jar",
         str(engine / "workspace-cli.jar"), "workspace",
     ]
-    result = subprocess.check_output(command + [
-        "import", "--import-dir", str(sample),
-        "--sources", json.dumps(sources), "--save-as", "Maintenance.zip"
-    ], encoding="utf-8")
-    if not (sample / "Maintenance.zip").is_file():
-        raise RuntimeError(f"The bundled workspace import did not create Maintenance.zip.\n{result}")
-    draft = ["--workspace", str(sample / "Maintenance.zip")]
-    review = json.loads(subprocess.check_output(command + ["document-review", *draft], encoding="utf-8"))
-    subprocess.run(command + [
-        "document-accept", *draft, "--review-id", review["reviewId"], "--confirm",
-        "--out", str(sample / "Maintenance graph.zip"),
-    ], check=True, stdout=subprocess.DEVNULL)
+    reviewed = "maintenance-relationships.ttl"
+    shutil.copy2(HERE / reviewed, sample)
+    for name, data in (("Maintenance.zip", sources["data"]),
+                       ("Maintenance graph.zip", [*sources["data"], reviewed])):
+        result = subprocess.run(command + [
+            "import", "--import-dir", str(sample),
+            "--sources", json.dumps({"ontology": sources["ontology"], "data": data}), "--save-as", name,
+        ], encoding="utf-8", stdout=subprocess.PIPE)
+        if result.returncode or not (sample / name).is_file():
+            raise RuntimeError(f"The bundled workspace import did not create {name}.\n{result.stdout}")
 
 
 def stage_desktop(package, upstream_asset, native_app, version):
@@ -153,6 +151,9 @@ def main():
         resources = native_app / "resources"
         (resources / "app-update.yml").unlink()
         shutil.copy2(args.source / "LICENSE", native_app / "LICENSE.orca.txt")
+        for dependency in ("@dagrejs/dagre", "@xyflow/react"):
+            license_file = args.source / "node_modules" / dependency / "LICENSE"
+            shutil.copy2(license_file, native_app / f"LICENSE.{dependency.split('/')[0][1:]}.txt")
         subprocess.run(["node", str(HERE / "pack-app.mjs"), str(resources), str((args.source / "out").resolve()),
                         upstream["tag"].removeprefix("v")], check=True)
         stage_engine(resources / "dyontop-engine", args.distribution, args.jdk, system)

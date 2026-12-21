@@ -1,0 +1,13 @@
+@prefix ex: <https://example.org/maintenance/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+# Reviewed statements from the bundled Site installation.pdf.
+ex:pump-p17 ex:installedAt ex:riverside .
+ex:cooling-unit-c3 a ex:Equipment ;
+    rdfs:label "Cooling Unit C-3" ;
+    ex:installedAt ex:riverside .
+
+# Reviewed statement from the bundled Service handover.docx.
+ex:atlas-services a ex:Contractor ;
+    rdfs:label "Atlas Services" ;
+    ex:maintains ex:pump-p17 .

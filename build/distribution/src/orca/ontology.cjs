@@ -19,15 +19,15 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
   function sessionFor(contents) {
     if (!sessions.has(contents)) {
       sessions.set(contents, {
-        archive: initial && isAbsolute(initial) && extname(initial).toLowerCase() === '.zip'
+          archive: initial && isAbsolute(initial) && extname(initial).toLowerCase() === '.zip'
           ? initial : sampleWorkspace,
-        service: null, review: null, applying: false
+        service: null, review: null, applying: false, reads: new Map(), jdbcPassword: undefined
       });
     }
     return sessions.get(contents);
   }
 
-  async function workspace(state, command, options = [], service = null) {
+  async function workspace(state, command, options = [], service = null, signal) {
     const argv = [
       `-Ddyontop.home=${engine}`, `-Ddyontop.data=${join(profile, 'engine-data')}`,
       `-Dlogback.configurationFile=${join(engine, 'log', 'logback.xml')}`, '-jar', launcher,
@@ -37,9 +37,10 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
     const env = { ...process.env };
     delete env.DYONTOP_ACTION_TOKEN;
     if (service) env.DYONTOP_ACTION_TOKEN = service.token;
+    if (state.jdbcPassword !== undefined) env.DYONTOP_JDBC_PASSWORD = state.jdbcPassword;
     try {
       const { stdout } = await runProcess(java, argv, {
-        env, windowsHide: true, timeout: 45000, maxBuffer: 2 * 1024 * 1024, encoding: 'utf8'
+        env, signal, windowsHide: true, timeout: 45000, maxBuffer: 2 * 1024 * 1024, encoding: 'utf8'
       });
       return JSON.parse(stdout);
     } catch (error) {
@@ -48,6 +49,17 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
       } catch {
         return { ok: false, message: 'The Dy-Ontop engine could not finish this request.' };
       }
+    }
+  }
+
+  async function readLatest(state, command, options, service) {
+    state.reads.get(command)?.abort();
+    const controller = new AbortController();
+    state.reads.set(command, controller);
+    try {
+      return await workspace(state, command, options, service, controller.signal);
+    } finally {
+      if (state.reads.get(command) === controller) state.reads.delete(command);
     }
   }
 
@@ -71,6 +83,7 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
           const checked = await workspace({ archive }, 'info');
           if (!checked.ok) return checked;
           state.archive = archive;
+          state.jdbcPassword = undefined;
           state.service = null;
           state.review = null;
         }
@@ -78,19 +91,27 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
       }
       case 'sample':
         state.archive = sampleWorkspace;
+        state.jdbcPassword = undefined;
         state.service = null;
+        state.review = null;
+        return { ok: true };
+      case 'database-password':
+        if (typeof input.password !== 'string' || input.password.length > 4096 || input.password.includes('\0')) {
+          return { ok: false, message: 'Enter a valid database password.' };
+        }
+        state.jdbcPassword = input.password;
         state.review = null;
         return { ok: true };
       case 'graph': {
         const search = typeof input.search === 'string' ? input.search.trim().slice(0, 256) : '';
         if (search.startsWith('--')) return { ok: false, message: 'Search for an object name or IRI.' };
-        const result = await workspace(state, 'graph', search ? ['--search', search] : []);
+        const result = await readLatest(state, 'graph', search ? ['--search', search] : []);
         return { ...result, name: basename(state.archive, '.zip'), sample: state.archive === sampleWorkspace,
           connected: state.service !== null };
       }
       case 'object':
       case 'neighbors':
-        return workspace(state, operation, ['--class', input.type, '--iri', input.iri]);
+        return readLatest(state, operation, ['--class', input.type, '--iri', input.iri]);
       case 'connect': {
         const service = { endpoint: input.endpoint, token: input.token };
         const result = await workspace(state, 'catalog', [], service);
@@ -101,7 +122,7 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
         return result;
       }
       case 'suggest':
-        return state.service ? workspace(state, 'suggest', ['--iri', input.iri], state.service)
+        return state.service ? readLatest(state, 'suggest', ['--iri', input.iri], state.service)
           : { ok: false, message: 'Connect the published Action service for this workspace.' };
       case 'preflight': {
         state.review = null;
@@ -112,20 +133,24 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
         ], service);
         if (result.ok && result.review && service === state.service) {
           state.review = result.review;
+          // The form must apply exactly the review it displayed, even if another review finishes late.
+          const { review, ...feedback } = result;
+          return { ...feedback, reviewId: review.key };
         }
-        // The issued review and its idempotency key stay in the native process.
-        const { review, ...feedback } = result;
-        return feedback;
+        return { ...result, review: undefined, ok: false };
       }
       case 'apply': {
-        if (!state.review || !state.service) return { ok: false, message: 'Review the Action before applying it.' };
+        if (!state.review || !state.service || input.reviewId !== state.review.key) {
+          return { ok: false, message: 'Review the current Action before applying it.' };
+        }
         state.applying = true;
         let temporary;
         try {
           const decision = await dialog.showMessageBox(window, {
             type: 'question', buttons: ['Cancel', 'Apply Action'], defaultId: 0, cancelId: 0,
             title: 'Dy-Ontop Studio', message: 'Apply the reviewed Action?',
-            detail: `${state.review.action} · ${state.review.ontology}\n${state.review.endpoint}`
+            detail: `${state.review.action} · ${state.review.ontology}\n${state.review.endpoint}` +
+              (state.review.reviewedVersion ? `\nReviewed object version: ${state.review.reviewedVersion}` : '')
           });
           if (decision.response !== 1) return { ok: true, canceled: true };
           temporary = await mkdtemp(join(profile, 'action-review-'));

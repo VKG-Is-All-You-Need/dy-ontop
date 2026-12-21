@@ -21,12 +21,13 @@ type Result = Partial<Scene> & {
   sample?: boolean
   connected?: boolean
   fields?: Field[]
+  reviewId?: string
   reviewedVersion?: string
   validationCode?: string
   executionId?: string
   response?: { ontology?: string; suggestions?: Suggestion[]; message?: string }
 }
-type Operation = 'open' | 'sample' | 'graph' | 'object' | 'neighbors' | 'connect' | 'suggest' | 'preflight' | 'apply'
+type Operation = 'open' | 'sample' | 'graph' | 'object' | 'neighbors' | 'database-password' | 'connect' | 'suggest' | 'preflight' | 'apply'
 
 declare global {
   interface Window {
@@ -51,10 +52,11 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
   const [scene, setScene] = useState<Scene>(empty)
   const [selection, select] = useState<string | null>(null)
   const [workspace, setWorkspace] = useState('')
+  const [example, setExample] = useState(true)
   const [search, setSearch] = useState('')
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState('')
-  const [service, setService] = useState(false)
+  const [service, setService] = useState(0)
   const [graphKey, setGraphKey] = useState(0)
   const selected = scene.nodes.find(node => node.iri === selection)
 
@@ -62,9 +64,10 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
     setPending(true)
     setFailure('')
     const result = await ask('graph', { search: query })
+    setWorkspace(result.name ?? '')
+    setExample(result.sample === true)
     if (result.ok && result.nodes && result.edges) {
-      setWorkspace(result.name ?? '')
-      setService(result.connected === true)
+      setService(current => result.connected ? Math.max(1, current) : 0)
       setScene({ nodes: result.nodes, edges: result.edges, limited: result.limited })
       const first = result.nodes.find(node => node.type)?.iri ?? null
       select(previous => preserveSelection && result.nodes?.some(node => node.iri === previous) ? previous : first)
@@ -131,10 +134,32 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
             related={scene.edges.filter(edge => edge.source === selection || edge.target === selection)
               .map(edge => ({ label: edge.label, node: scene.nodes.find(node => node.iri === (edge.source === selection ? edge.target : edge.source)) }))}
             onFollow={() => void follow(selected)} onSelect={select} onApplied={() => void refresh(search, true)} />}
-          <ActionConnection chinese={chinese} connected={service} onConnect={() => setService(true)} />
+          <ActionConnection chinese={chinese} connected={service > 0} onConnect={() => setService(current => current + 1)} />
+          {!example && <DatabaseAccess chinese={chinese} onConnect={() => void refresh(search, true)} />}
         </aside>
       </div>
     </div>
+  )
+}
+
+function DatabaseAccess({ chinese, onConnect }: { chinese: boolean; onConnect: () => void }): React.JSX.Element {
+  const [password, setPassword] = useState('')
+  return (
+    <details className="rounded-lg border border-border px-3 py-2">
+      <summary className="cursor-pointer text-sm font-medium">{chinese ? '数据库密码' : 'Database password'}</summary>
+      <form className="mt-3 space-y-2" onSubmit={async event => {
+        event.preventDefault()
+        const result = await ask('database-password', { password })
+        if (result.ok) {
+          setPassword('')
+          onConnect()
+        }
+      }}>
+        <Input value={password} type="password" autoComplete="off" aria-label={chinese ? '数据库密码' : 'Database password'}
+          onChange={event => setPassword(event.target.value)} />
+        <Button type="submit" size="sm" variant="outline">{chinese ? '重新连接' : 'Reconnect'}</Button>
+      </form>
+    </details>
   )
 }
 
@@ -180,7 +205,7 @@ function ActionConnection({ chinese, connected, onConnect }: {
 function ObjectInspector({ node, related, service, chinese, onFollow, onSelect, onApplied }: {
   node: ObjectNode
   related: { label: string; node?: ObjectNode }[]
-  service: boolean
+  service: number
   chinese: boolean
   onFollow: () => void
   onSelect: (iri: string) => void
@@ -195,6 +220,8 @@ function ObjectInspector({ node, related, service, chinese, onFollow, onSelect, 
 
   useEffect(() => {
     let current = true
+    setActions(undefined)
+    setAction(undefined)
     if (node.type) void ask('object', { type: node.type, iri: node.iri }).then(result => {
       if (current) setDetails(result)
     })
@@ -299,7 +326,7 @@ function ActionForm({ action, ontology, chinese, onApplied }: {
         : review.message ?? review.response?.message ?? review.validationCode ?? t('Checks failed', '预检未通过')}</p>}
       {review?.ok && <Button type="button" size="sm" disabled={busy} onClick={async () => {
         setBusy(true)
-        const result = await ask('apply')
+        const result = await ask('apply', { reviewId: review.reviewId })
         setBusy(false)
         if (result.ok && result.executionId) onApplied(result.executionId)
         else if (!result.canceled) setFeedback(result.message ?? result.response?.message ?? result.validationCode ?? t('Action failed to finish.', '动作未执行完成。'))

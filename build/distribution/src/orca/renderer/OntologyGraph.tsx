@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { graphlib, layout } from '@dagrejs/dagre'
 import { Background, Controls, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
+import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import '@xyflow/react/dist/style.css'
 
 export type ObjectNode = { iri: string; type: string; typeLabel?: string; label: string; state?: string }
@@ -32,6 +33,7 @@ export function OntologyGraph({
   selected: string | null
   onSelect: (iri: string) => void
 }): React.JSX.Element {
+  const dark = useDocumentDarkTheme()
   const positions = useMemo(() => {
     const graph = new graphlib.Graph({ multigraph: true }).setGraph({
       rankdir: 'LR', ranksep: 148, nodesep: 35
@@ -62,9 +64,7 @@ export function OntologyGraph({
       nodeTypes={nodeTypes} nodes={nodes} edges={edges} fitView fitViewOptions={{ maxZoom: 1.15, padding: 0.2 }}
       nodesDraggable={false} nodesConnectable={false} edgesFocusable={false}
       onNodeClick={(_event, node) => onSelect(node.id)}
-      onSelectionChange={({ nodes: selectedNodes }) => {
-        if (selectedNodes[0] && selectedNodes[0].id !== selected) onSelect(selectedNodes[0].id)
-      }}
+      colorMode={dark ? 'dark' : 'light'}
       className="bg-muted/35"
     >
       <Background gap={18} size={1} color="var(--muted-foreground)" className="opacity-30" />
