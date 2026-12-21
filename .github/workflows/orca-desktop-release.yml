@@ -1,0 +1,68 @@
+name: Publish verified Orca desktop
+
+on:
+  push:
+    branches: [dy-ontop/studio]
+    paths:
+      - '.github/orca-desktop-preview.json'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: orca-desktop-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish packages produced by the verified native run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          manifest=.github/orca-desktop-preview.json
+          run=$(jq -er '.tested_run' "$manifest")
+          source=$(jq -er '.source' "$manifest")
+          tag=$(jq -er '.tag' "$manifest")
+          run_info=$(gh run view "$run" --json headSha,headBranch,workflowName,jobs)
+          jq -e --arg source "$source" '
+            .workflowName == "Orca desktop" and .headBranch == "dy-ontop/studio" and .headSha == $source
+          ' <<< "$run_info" >/dev/null
+          gh release view "$tag" --json targetCommitish |
+            jq -e --arg source "$source" '.targetCommitish == $source' >/dev/null
+
+          work="$RUNNER_TEMP/desktop"
+          mkdir -p "$work/downloaded"
+          jq -er '.targets[]' "$manifest" |
+          while IFS= read -r target; do
+            case "$target" in
+              linux-x64) extension=deb ;;
+              windows-x64) extension=zip ;;
+              *) exit 1 ;;
+            esac
+            jq -e --arg target "$target" '
+              any(.jobs[]; (.name | contains(", " + $target + ",")) and .conclusion == "success")
+            ' <<< "$run_info" >/dev/null
+            gh run download "$run" --name "orca-desktop-$target" --dir "$work/$target"
+            (
+              cd "$work/$target"
+              files=(*."$extension")
+              test "${#files[@]}" -eq 1
+              package=${files[0]}
+              sha256sum -- "$package" > "$package.sha256"
+              for file in "$package" "$package.sha256"; do
+                if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir "$work/downloaded"; then
+                  gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "$file"
+                  gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir "$work/downloaded"
+                fi
+                cmp "$file" "$work/downloaded/$file"
+              done
+              cd "$work/downloaded"
+              sha256sum -c "$package.sha256"
+            )
+          done
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
