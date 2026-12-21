@@ -48,7 +48,7 @@ final class StudioAiDialog {
     private final Designer designer;
     private final Consumer<StudioAiDraft.Proposal> applyDraft;
     private final JDialog modal;
-    private final JComboBox<StudioAiCli.Provider> providers = new JComboBox<>(StudioAiCli.Provider.values());
+    private final JComboBox<StudioAiCli.Provider> providers = new JComboBox<>(StudioAiCli.Provider.DRAFTING.toArray(new StudioAiCli.Provider[0]));
     private final JTextField executable = new JTextField(28);
     private final JTextArea request = new JTextArea(5, 40);
     private final JLabel availability = label("", 12, Font.PLAIN, MUTED);
@@ -176,7 +176,7 @@ final class StudioAiDialog {
         var prefs = owner.window().preferences();
         var initial = prefs.aiProvider;
         if (!prefs.aiPaths.containsKey(initial) && StudioAiCli.find(initial, "").isEmpty()) {
-            for (var candidate : StudioAiCli.Provider.values()) {
+            for (var candidate : StudioAiCli.Provider.DRAFTING) {
                 if (!StudioAiCli.find(candidate, prefs.aiPaths.getOrDefault(candidate, "")).isEmpty()) {
                     initial = candidate;
                     break;

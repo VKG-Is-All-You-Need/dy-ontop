@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shlex
 import shutil
 import subprocess
 import sys
@@ -66,6 +67,32 @@ def agent_workspace(_launcher, folder):
         archive.writestr("orders.properties", "jdbc.url=jdbc:duckdb:\njdbc.driver=org.duckdb.DuckDBDriver\n"
                         "jdbc.password=fixture-password\n")
     return nullcontext((["--workspace", fixture], {}, "project-agent"))
+
+
+def terminal_workspace(_launcher, folder):
+    tools = folder / "CLI fixtures"
+    tools.mkdir()
+    (folder / "Owner's project").mkdir()
+    for name in ("claude", "codex", "agy", "gemini", "opencode", "local-agent"):
+        record = shlex.quote(str(folder / f"{name}.record"))
+        scratch = shlex.quote(str(folder / f"{name}.pending"))
+        tool = tools / name
+        tool.write_text("#!/bin/sh\nset -eu\ntest -t 0 && test -t 1 || exit 7\n"
+                        "studio_cli=$(command -v dyontop)\n"
+                        "printf '%s\\n' \"$PWD\" \"${HTTPS_PROXY-unset}\" \"${OPENAI_BASE_URL-unset}\" "
+                        "\"${DYONTOP_STUDIO_ACTION_TOKEN-unset}\" \"${OPENAI_API_KEY-unset}\" \"${ANTHROPIC_API_KEY-unset}\" "
+                        f"\"$studio_cli\" \"$@\" > {scratch}\nmv {scratch} {record}\n")
+        tool.chmod(0o700)
+    # Use separate desktop configuration directories for the terminal and pass dummy app variables to Studio.
+    return nullcontext(([], {"PATH": str(tools) + os.pathsep + os.environ["PATH"],
+                             "DYONTOP_TERMINAL_TEST_FOLDER": str(folder),
+                             "DYONTOP_STUDIO_ACTION_TOKEN": "fixture-session-token",
+                             "OPENAI_BASE_URL": "https://fixture.invalid",
+                             "OPENAI_API_KEY": "fixture-openai-key",
+                             "ANTHROPIC_API_KEY": "fixture-claude-key",
+                             "HTTPS_PROXY": "http://fixture.invalid:1",
+                             "XDG_CONFIG_HOME": str(folder / "terminal-config"),
+                             "XDG_CACHE_HOME": str(folder / "terminal-cache")}, "agent-launcher"))
 
 
 def run(package, test_drivers, workspace=None, restart=False, scenario="sample"):
@@ -144,13 +171,19 @@ if __name__ == "__main__":
     scenario = parser.add_mutually_exclusive_group()
     scenario.add_argument("--ontology", action="store_true")
     scenario.add_argument("--agent", action="store_true")
+    scenario.add_argument("--agent-launcher", action="store_true")
     args = parser.parse_args()
+    if args.agent_launcher and platform.system() != "Linux":
+        parser.error("The interactive terminal fixture uses Linux shell programs.")
     selected = "ontology" if args.ontology else "project-agent" if args.agent else "sample"
-    run(args.package.resolve(), args.test_drivers, workspace=agent_workspace if args.agent else None,
+    workspace = agent_workspace if args.agent else terminal_workspace if args.agent_launcher else None
+    run(args.package.resolve(), args.test_drivers, workspace=workspace,
         restart=args.agent, scenario=selected)
     if args.ontology:
         print("The native launcher verified ontology links, Action impact, and form-based modeling.")
     elif args.agent:
         print("The native launcher verified Agent import, guided help, local versions, restart and project skills.")
+    elif args.agent_launcher:
+        print("The desktop opened all advertised Agent CLIs and a chosen binary in real terminals using local fixtures.")
     else:
         print("The native launcher passed the Swing approval, inventory and automation checks.")

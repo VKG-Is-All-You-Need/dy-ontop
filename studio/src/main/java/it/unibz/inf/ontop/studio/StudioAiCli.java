@@ -13,6 +13,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,21 +42,39 @@ final class StudioAiCli {
             "PATH", "HOME", "USER", "LOGNAME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "WINDIR",
             "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
             "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "CODEX_HOME", "OPENAI_API_KEY", "SSL_CERT_FILE", "SSL_CERT_DIR");
+    private static final Set<String> TERMINAL_ENVIRONMENT = Set.of(
+            "PATH", "HOME", "USER", "LOGNAME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "WINDIR",
+            "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+            "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "TERM", "COLORTERM", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY",
+            "SHELL", "COMSPEC", "PATHEXT", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS");
+    private static final Map<Provider, Set<String>> TERMINAL_CREDENTIALS = Map.of(
+            Provider.CODEX, Set.of("CODEX_HOME", "OPENAI_API_KEY"),
+            Provider.CLAUDE, Set.of("CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"),
+            Provider.GEMINI, Set.of("GEMINI_CLI_HOME", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_CLOUD_PROJECT",
+                    "GOOGLE_CLOUD_LOCATION", "GOOGLE_APPLICATION_CREDENTIALS"));
 
     enum Provider {
-        CODEX("Codex", "codex", "@openai/codex"),
-        CLAUDE("Claude Code", "claude", "@anthropic-ai/claude-code"),
-        GEMINI("Gemini CLI", "gemini", "@google/gemini-cli"),
-        CUSTOM("JSON stdio", "", "");
+        CODEX("Codex", "codex", "@openai/codex", "https://github.com/openai/codex#readme"),
+        CLAUDE("Claude Code", "claude", "@anthropic-ai/claude-code", "https://code.claude.com/docs/en/setup"),
+        GEMINI("Gemini CLI", "gemini", "@google/gemini-cli", "https://github.com/google-gemini/gemini-cli#installation"),
+        ANTIGRAVITY("Antigravity (agy)", "agy", "", "https://antigravity.google/docs/getting-started?tab=cli"),
+        OPENCODE("OpenCode", "opencode", "opencode-ai", "https://opencode.ai/docs/"),
+        LOCAL("Other local CLI", "", "", ""),
+        CUSTOM("JSON stdio", "", "", "");
+
+        static final List<Provider> DRAFTING = List.of(CODEX, CLAUDE, GEMINI, CUSTOM);
+        static final List<Provider> TERMINALS = List.of(CLAUDE, CODEX, ANTIGRAVITY, GEMINI, OPENCODE, LOCAL);
 
         final String label;
         final String command;
         final String npmPackage;
+        final String docs;
 
-        Provider(String label, String command, String npmPackage) {
+        Provider(String label, String command, String npmPackage, String docs) {
             this.label = label;
             this.command = command;
             this.npmPackage = npmPackage;
+            this.docs = docs;
         }
 
         List<String> arguments() {
@@ -100,7 +119,7 @@ final class StudioAiCli {
                 var path = Path.of(override);
                 if (!path.isAbsolute()) return List.of();
                 if (executable(path)) return List.of(path.toString());
-                if (WINDOWS && provider != Provider.CUSTOM && Files.isRegularFile(path)
+                if (WINDOWS && !provider.npmPackage.isEmpty() && Files.isRegularFile(path)
                         && path.getFileName().toString().equalsIgnoreCase(provider.command + ".cmd")) {
                     return npmCommand(provider, path.getParent(), folders);
                 }
@@ -109,11 +128,11 @@ final class StudioAiCli {
             }
             return List.of();
         }
-        if (provider == Provider.CUSTOM) return List.of();
+        if (provider.command.isEmpty()) return List.of();
         for (var folder : folders) {
             var path = folder.resolve(provider.command + (WINDOWS ? ".exe" : ""));
             if (executable(path)) return List.of(path.toString());
-            if (WINDOWS) {
+            if (WINDOWS && !provider.npmPackage.isEmpty()) {
                 var npm = npmCommand(provider, folder, folders);
                 if (!npm.isEmpty()) return npm;
             }
@@ -132,16 +151,21 @@ final class StudioAiCli {
             }
         }
         var home = Path.of(System.getProperty("user.home"));
-        if (!WINDOWS) folders.addAll(List.of(home.resolve(".local/bin"), home.resolve(".claude/local"),
-                Path.of("/opt/homebrew/bin"), Path.of("/usr/local/bin")));
-        if (provider == Provider.CODEX) {
-            if (WINDOWS) {
+        if (WINDOWS) {
+            addDirectory(folders, System.getenv("LOCALAPPDATA"), "Microsoft/WinGet/Links");
+            folders.add(home.resolve(".local/bin"));
+            if (!provider.npmPackage.isEmpty()) {
                 addDirectory(folders, System.getenv("APPDATA"), "npm");
-                addDirectory(folders, System.getenv("LOCALAPPDATA"), "Microsoft/WinGet/Links");
                 addDirectory(folders, System.getenv("LOCALAPPDATA"), "Volta/bin");
                 addDirectory(folders, System.getenv("ProgramFiles"), "nodejs");
-            } else {
-                folders.addAll(List.of(home.resolve(".volta/bin"), home.resolve(".cargo/bin"), home.resolve(".nvm/current/bin")));
+            }
+        } else {
+            folders.addAll(List.of(home.resolve(".local/bin"), home.resolve(".claude/local"),
+                    Path.of("/opt/homebrew/bin"), Path.of("/usr/local/bin")));
+            if (provider == Provider.CODEX) folders.add(home.resolve(".cargo/bin"));
+            if (provider == Provider.OPENCODE) folders.add(home.resolve(".opencode/bin"));
+            if (!provider.npmPackage.isEmpty()) {
+                folders.addAll(List.of(home.resolve(".volta/bin"), home.resolve(".nvm/current/bin")));
                 var nvm = home.resolve(".nvm/versions/node");
                 if (Files.isDirectory(nvm)) {
                     try (var versions = Files.list(nvm)) {
@@ -173,9 +197,9 @@ final class StudioAiCli {
         }
     }
 
-    static boolean installedOnPath(String command) {
-        return searchPath(Provider.CUSTOM).stream().anyMatch(folder -> executable(folder.resolve(command + (WINDOWS ? ".exe" : "")))
-                || WINDOWS && Files.isRegularFile(folder.resolve(command + ".cmd")));
+    static Path programOnPath(String command) {
+        return searchPath(Provider.CUSTOM).stream().map(folder -> folder.resolve(command))
+                .filter(StudioAiCli::executable).findFirst().orElse(null);
     }
 
     private static boolean executable(Path path) {
@@ -214,6 +238,7 @@ final class StudioAiCli {
     static ObjectNode generate(Provider provider, List<String> executable, String prompt, Path directory,
                                List<String> options) throws Exception {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+        if (!Provider.DRAFTING.contains(provider)) throw new Failure("provider");
         boolean codex = provider == Provider.CODEX;
         if (codex) StudioCodexCli.requireExec(executable, directory, options.contains("--output-schema"));
         var command = new ArrayList<>(executable);
@@ -239,8 +264,18 @@ final class StudioAiCli {
     }
 
     static ProcessBuilder process(Provider provider, List<String> command, Path directory) {
-        var builder = new ProcessBuilder(command).directory(directory.toFile());
         var inherited = provider == Provider.CODEX ? CODEX_ENVIRONMENT : ENVIRONMENT;
+        return process(provider, command, directory, inherited);
+    }
+
+    static ProcessBuilder interactiveProcess(Provider provider, List<String> command, Path directory) {
+        var inherited = new HashSet<>(TERMINAL_ENVIRONMENT);
+        inherited.addAll(TERMINAL_CREDENTIALS.getOrDefault(provider, Set.of()));
+        return process(provider, command, directory, inherited).inheritIO();
+    }
+
+    private static ProcessBuilder process(Provider provider, List<String> command, Path directory, Set<String> inherited) {
+        var builder = new ProcessBuilder(command).directory(directory.toFile());
         Map<String, String> environment = builder.environment();
         environment.keySet().removeIf(key -> !inherited.contains(key.toUpperCase(Locale.ROOT)));
         var path = new ArrayList<Path>();

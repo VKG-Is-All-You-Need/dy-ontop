@@ -2,6 +2,16 @@
 
 在桌面 Studio 的 **工具** 菜单里，可以用自然语言创建虚拟知识图谱或草拟 Action。Studio 会从 PATH 和常见的本机安装位置发现 Codex、Claude Code 和 Gemini CLI，也可以为每种 CLI 浏览选择可执行文件。Studio 记住所选提供者和路径，认证沿用对应 CLI 的账号登录。
 
+## 打开 Agent CLI
+
+1. 在 **问 Agent** 顶部点 **打开 Agent CLI**，也可以从 **工具 → 打开 Agent CLI** 进入。
+2. 选择 Claude Code、Codex、Antigravity (`agy`)、Gemini CLI 或 OpenCode。未检测到的工具可以重新检测、打开官网安装指南，或直接选择本机程序。**其他本机 CLI** 可以打开自己安装的工具。
+3. 确认工作目录，然后点 **在终端打开**。如果当前工作区已经关联项目，默认使用项目目录。新工作区使用自己的本地目录，也可以临时选择另一目录。
+
+会话用系统终端运行官方交互命令，登录使用 CLI 自带的流程。Studio 记住最近打开的提供者和所选路径。原生包里的 `dyontop` 只加入这个会话的 PATH，在项目目录下可以通过已有的项目 Skill 和 CLI 工具探索本体、校验草稿和预检 Action。共享的 CLI 设置由用户自行管理。 [项目 Skill 和 CLI](14-agent-workspace.md)
+
+选择器借鉴 Orca 的 Agent 清单、检测状态、命令覆盖和启动目录。`agy` 使用公开的 CLI 入口。Codex 通过公开的 `--config` 选项使用 OpenAI 提供者和官方默认地址，交互进程沿用本机认证目录，过滤继承的代理变量和 Studio 会话令牌。 [Orca 选择器源码](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/src/renderer/src/components/tab-bar/create-entry/TabBarAgentPickerEntry.tsx) · [Antigravity 官方入门](https://antigravity.google/docs/getting-started?tab=cli) · [Codex CLI 命令引用](https://developers.openai.com/codex/cli/reference/)
+
 ## 从数据库创建 VKG
 
 1. 在 **接入工作区** 填好 JDBC 连接。也可以打开内置采购图谱，再从菜单调用助手试用。
@@ -51,3 +61,5 @@ Studio 的建模会话把生成结果传给类型化草稿和现有的 Ontop、A
 ## 验收
 
 原生桌面测试使用实际 PostgreSQL 数据库和本地 JSON stdio 夹具。覆盖建议被拒绝后的重试、外键图谱创建、草稿导出与权限和版本校验。测试从独立服务部署导出的 Action，检查提交前后的业务记录和审计。 [桌面测试](../../build/distribution/src/test/dyontop_desktop_booking.py)
+
+在有系统终端的 Linux 图形会话中，也可对原生包运行 `dyontop_desktop_smoke.py <桌面包> --agent-launcher`。测试以本地程序验证选择、真实终端输入输出、工作目录、会话 PATH 和进程环境。 [Agent 启动测试](../../build/distribution/src/test/dyontop_desktop_smoke.py)

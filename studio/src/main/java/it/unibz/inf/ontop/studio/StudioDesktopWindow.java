@@ -173,6 +173,11 @@ final class StudioDesktopWindow extends JFrame {
 
     void newWorkspace() { navigate(create(UUID.randomUUID()), "setup"); }
     void newAgentWorkspace() { navigate(create(UUID.randomUUID()), "assistant"); }
+
+    void openAgentLauncher() {
+        if (active() == null) newAgentWorkspace();
+        active().openAgentLauncher();
+    }
     void openOntologyExample() { navigate(create(UUID.randomUUID()), "ontology"); }
 
     void openGeneratedGraph(StudioProject project) {
@@ -400,6 +405,12 @@ final class StudioDesktopWindow extends JFrame {
     void saveAssistant(StudioAiCli.Provider provider, String path) {
         if (preferences.aiProvider != provider || !path.equals(preferences.aiPaths.getOrDefault(provider, ""))) {
             updatePreferences(preferences.withAi(provider, path));
+        }
+    }
+
+    void saveAgentTerminal(StudioAiCli.Provider provider, String path) {
+        if (preferences.terminalProvider != provider || !path.equals(preferences.aiPaths.getOrDefault(provider, ""))) {
+            updatePreferences(preferences.withTerminal(provider, path));
         }
     }
 

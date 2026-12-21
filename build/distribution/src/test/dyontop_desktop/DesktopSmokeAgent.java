@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import javax.swing.AbstractButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JMenu;
@@ -64,6 +65,7 @@ public final class DesktopSmokeAgent {
                 case "workspaces": verifyWorkspaces(); break;
                 case "workspaces-restart": verifyRestoredWorkspaces(); break;
                 case "ontology": verifyOntology(); break;
+                case "agent-launcher": verifyAgentLauncher(); break;
                 case "project-agent": verifyProjectAgent(); break;
                 case "project-agent-restart": verifyProjectHistoryRestart(); break;
                 default: verify();
@@ -281,6 +283,10 @@ public final class DesktopSmokeAgent {
         Path created = project.resolve("Agent rehearsal/.dyontop/project.json");
         await("the Agent created the project and recorded the first version", () -> Files.isRegularFile(created)
                 && text("studio.assistant.reply").contains("Created Agent rehearsal"));
+        click("studio.assistant.openCli");
+        await("the CLI launcher suggests the current project's folder", () ->
+                text("studio.agentLauncher.directory").equals(created.getParent().getParent().toRealPath().toString()));
+        click("studio.agentLauncher.cancel");
         click("studio.assistant.next.import");
         await("the next step opens the source picker directly", () -> workspaceChooser() != null);
         SwingUtilities.invokeLater(() -> {
@@ -397,6 +403,90 @@ public final class DesktopSmokeAgent {
             editor.setCaretPosition(0);
             return null;
         });
+    }
+
+    private static void verifyAgentLauncher() throws Exception {
+        var fixture = Path.of(System.getenv("DYONTOP_TERMINAL_TEST_FOLDER"));
+        var project = fixture.resolve("Owner's project");
+        click("studio.assistant.openCli");
+        selectAgentCli("Claude Code");
+        click("studio.agentLauncher.chooseDirectory");
+        selectAgentLaunchFile("studio.agentLauncher.directoryPicker", project);
+        click("studio.agentLauncher.open");
+        var claude = agentRecord(fixture, "claude");
+        String studioCli = fixture.resolve("Dy-Ontop Studio/bin/dyontop").toString();
+        if (!claude.equals(List.of(project.toRealPath().toString(), "unset", "unset", "unset", "unset", "fixture-claude-key", studioCli))) {
+            throw new AssertionError("The selected directory or terminal environment was not applied");
+        }
+
+        invokeMenu("studio.menu.openAgentCli");
+        await("the last opened provider is remembered", () -> {
+            var selection = (JComboBox<?>) find("studio.agentLauncher.provider");
+            return selection != null && selection.getSelectedItem().toString().equals("Claude Code");
+        });
+        selectAgentCli("Codex");
+        click("studio.agentLauncher.open");
+        var codex = agentRecord(fixture, "codex");
+        if (!codex.contains("model_provider=\"openai\"") || codex.contains("exec")
+                || !codex.subList(1, 7).equals(List.of("unset", "unset", "unset", "fixture-openai-key", "unset", studioCli))) {
+            throw new AssertionError("Codex did not open as an interactive CLI with the official provider");
+        }
+        if (!Path.of(codex.get(0)).startsWith(Path.of(System.getProperty("dyontop.data")).toRealPath())) {
+            throw new AssertionError("A fresh workspace needs its own default directory");
+        }
+
+        click("studio.assistant.openCli");
+        selectAgentCli("Antigravity (agy)");
+        click("studio.agentLauncher.open");
+        var agy = agentRecord(fixture, "agy");
+        if (!agy.subList(1, agy.size()).equals(List.of("unset", "unset", "unset", "unset", "unset", studioCli))) {
+            throw new AssertionError("Antigravity received unexpected arguments or credentials");
+        }
+
+        for (String name : List.of("Gemini CLI", "OpenCode")) {
+            click("studio.assistant.openCli");
+            selectAgentCli(name);
+            click("studio.agentLauncher.open");
+            agentRecord(fixture, name.equals("Gemini CLI") ? "gemini" : "opencode");
+        }
+
+        click("studio.assistant.openCli");
+        selectAgentCli("Other local CLI");
+        await("a custom CLI requires an executable", () -> !find("studio.agentLauncher.open").isEnabled());
+        click("studio.agentLauncher.browse");
+        selectAgentLaunchFile("studio.agentLauncher.executablePicker", fixture.resolve("CLI fixtures/local-agent"));
+        click("studio.agentLauncher.open");
+        agentRecord(fixture, "local-agent");
+    }
+
+    private static void selectAgentCli(String name) throws Exception {
+        await("Agent chooser", () -> find("studio.agentLauncher.provider") != null);
+        onEdt(() -> {
+            var providers = (JComboBox<?>) find("studio.agentLauncher.provider");
+            for (int i = 0; i < providers.getItemCount(); i++) {
+                if (providers.getItemAt(i).toString().equals(name)) {
+                    providers.setSelectedIndex(i);
+                    return null;
+                }
+            }
+            throw new AssertionError("Missing CLI " + name);
+        });
+    }
+
+    private static void selectAgentLaunchFile(String pickerName, Path path) throws Exception {
+        await("Agent launch file chooser", () -> find(pickerName) instanceof JFileChooser);
+        onEdt(() -> {
+            var picker = (JFileChooser) find(pickerName);
+            picker.setSelectedFile(path.toFile());
+            picker.approveSelection();
+            return null;
+        });
+    }
+
+    private static List<String> agentRecord(Path fixture, String name) throws Exception {
+        var record = fixture.resolve(name + ".record");
+        await(name + " received a real terminal", () -> Files.isRegularFile(record) && find("studio.agentLauncher") == null);
+        return Files.readAllLines(record);
     }
 
     private static void verifyOntology() throws Exception {

@@ -93,6 +93,10 @@ final class StudioTaskAssistant extends JPanel {
             if (codexStatus.isVisible()) checkCodex();
         });
         var headerTools = panel(new FlowLayout(FlowLayout.TRAILING, 6, 3), BASE);
+        var launchAgent = quietButton("studio.assistant.openCli", owner.text.get("menu.openAgentCli"));
+        launchAgent.setIcon(StudioIcon.BOT.icon(16, PRIMARY));
+        launchAgent.addActionListener(event -> owner.openAgentLauncher());
+        headerTools.add(launchAgent);
         headerTools.add(mode);
         var modePanel = vertical(BASE);
         stacked(modePanel, headerTools, 0);
@@ -152,6 +156,8 @@ final class StudioTaskAssistant extends JPanel {
         });
         showStart();
     }
+
+    Path projectDirectory() { return projectHistory == null ? null : projectHistory.project(); }
 
     void updateControls() {
         boolean ready = !owner.busy();

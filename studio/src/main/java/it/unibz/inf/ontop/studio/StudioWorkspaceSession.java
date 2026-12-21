@@ -139,6 +139,11 @@ final class StudioWorkspaceSession {
         assistant.selectCodexBot();
     }
 
+    void openAgentLauncher() {
+        Path projectDirectory = assistant.projectDirectory();
+        new StudioAgentLauncher(this, projectDirectory == null ? agents.selectedDirectory() : projectDirectory).show();
+    }
+
     void aiGraph() {
         navigate("setup");
         SwingUtilities.invokeLater(() -> {

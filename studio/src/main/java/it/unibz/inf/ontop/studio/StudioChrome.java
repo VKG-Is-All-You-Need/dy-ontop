@@ -89,6 +89,7 @@ final class StudioChrome {
         command("new", "menu.newWorkspace", shortcut(KeyEvent.VK_N), owner::newWorkspace);
         command("newAgent", "menu.newAgent", KeyStroke.getKeyStroke(KeyEvent.VK_N, SHORTCUT | InputEvent.SHIFT_DOWN_MASK),
                 owner::newAgentWorkspace);
+        command("openAgentCli", "menu.openAgentCli", null, owner::openAgentLauncher);
         command("closeTab", "menu.closeTab", shortcut(KeyEvent.VK_W), owner::closeTab);
         command("splitRight", "menu.splitRight", null, owner::splitRight);
         command("splitDown", "menu.splitDown", null, owner::splitDown);
@@ -147,7 +148,7 @@ final class StudioChrome {
         view.add(search);
         bar.add(view);
         bar.add(menu("samples", "nav.orders", "nav.inventory", "nav.automation"));
-        bar.add(menu("tools", "nav.assistant", "nav.agent", "aiGraph", "aiAction", "nav.workbench", "drivers"));
+        bar.add(menu("tools", "openAgentCli", "nav.assistant", "nav.agent", "aiGraph", "aiAction", "nav.workbench", "drivers"));
         bar.add(menu("help", "hints", "guide", "updates", "about"));
         return bar;
     }

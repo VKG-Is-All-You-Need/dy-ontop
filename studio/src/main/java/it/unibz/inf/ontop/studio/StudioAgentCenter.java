@@ -162,13 +162,14 @@ final class StudioAgentCenter extends JPanel {
     void shown() {
         var prefs = owner.window().preferences();
         var found = new java.util.ArrayList<String>();
-        for (var cli : List.of(StudioAiCli.Provider.CODEX, StudioAiCli.Provider.CLAUDE, StudioAiCli.Provider.GEMINI)) {
+        for (var cli : StudioAiCli.Provider.TERMINALS) {
             if (!StudioAiCli.find(cli, prefs.aiPaths.getOrDefault(cli, "")).isEmpty()) found.add(cli.label);
         }
-        if (StudioAiCli.installedOnPath("opencode")) found.add("OpenCode");
         detections.setText(found.isEmpty() ? t("found.none") : t("found", String.join(" · ", found)));
         if (project != null) inspect();
     }
+
+    Path selectedDirectory() { return project; }
 
     private void choose() {
         var chooser = new JFileChooser();
