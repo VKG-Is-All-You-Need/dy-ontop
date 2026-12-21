@@ -12,8 +12,9 @@ const staging = await mkdtemp(join(tmpdir(), 'dyontop-orca-'));
 try {
   const unpacked = new Set();
   for (const archivePath of asar.listPackage(original, {})) {
-    const path = archivePath.slice(1);
-    const entry = asar.statFile(original, path, false);
+    const archiveFile = archivePath.slice(1);
+    const path = archiveFile.split(sep).join('/');
+    const entry = asar.statFile(original, archiveFile, false);
     const destination = join(staging, path);
     if (entry.files) continue;
     await mkdir(dirname(destination), { recursive: true });
@@ -26,7 +27,7 @@ try {
         if (error.code !== 'ENOENT' || !/^(out\/shared\/|resources\/)/.test(path)) throw error;
       }
     } else {
-      await writeFile(destination, asar.extractFile(original, path), { mode: entry.executable ? 0o755 : 0o644 });
+      await writeFile(destination, asar.extractFile(original, archiveFile), { mode: entry.executable ? 0o755 : 0o644 });
     }
   }
   const manifest = join(staging, 'package.json');

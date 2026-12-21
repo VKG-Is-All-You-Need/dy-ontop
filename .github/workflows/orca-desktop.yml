@@ -71,7 +71,7 @@ jobs:
         shell: bash
         run: |
           tag=$(node -p "require('./$DESKTOP_SOURCE/upstream.json').tag")
-          git clone --depth 1 --branch "$tag" https://github.com/stablyai/orca.git "$RUNNER_TEMP/orca-source"
+          git clone --config core.autocrlf=false --depth 1 --branch "$tag" https://github.com/stablyai/orca.git "$RUNNER_TEMP/orca-source"
           git -C "$RUNNER_TEMP/orca-source" apply "$PWD/$DESKTOP_SOURCE/orca-desktop.patch"
           npm ci --prefix "$DESKTOP_SOURCE" --ignore-scripts
           cd "$RUNNER_TEMP/orca-source"
