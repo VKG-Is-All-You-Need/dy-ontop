@@ -8,14 +8,16 @@ Dy-Ontop 以 Ontop 为底座，把业务本体、数据查询、动作和自动�
 
 ## Download Studio
 
-Orca Preview 14 bundles the desktop from Orca v1.4.316, including its native projects, tabs, Chat, Bots, model menu, and slash commands. It connects to the existing Dy-Ontop engine through local MCP tools. Java and the RDF, PDF, and Word maintenance example are included. [Orca desktop guide](docs/dy-ontop/16-orca-desktop.md)
+**Dy-Ontop Studio Preview 16** is a standalone desktop app built on Orca's TypeScript workspace and the Ontop engine. It has its own app identity, settings, keyboard shortcuts, chats, and projects. Java and the maintenance example are bundled. [Studio desktop guide](docs/dy-ontop/16-orca-desktop.md)
+
+Open **Ontology** to explore the maintenance graph, import your own data, and review Actions on selected objects. Use **SPARQL** for queries and SQL plans, and **Services** to start or stop a local Ontop endpoint or a configured dynamic ontology deployment.
 
 | System | Open Studio |
 | --- | --- |
-| Windows x64 | Extract the ZIP and open `Orca.exe` inside `Dy-Ontop Studio`. [Download the portable ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-orca-v0.1.0-preview.14/dyontop-studio-v0.1.0-preview.14-windows-x64.zip) |
-| Linux x64 | Install the Debian package and open **Dy-Ontop Studio** from your application menu. [Download the DEB installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-orca-v0.1.0-preview.14/dyontop-studio-v0.1.0-preview.14-linux-x64.deb) |
+| Windows x64 | Extract the ZIP and double-click `Dy-Ontop Studio.exe`. [Download the portable ZIP](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-orca-v0.1.0-preview.16/dyontop-studio-v0.1.0-preview.16-windows-x64.zip) |
+| Linux x64 | Install the Debian package and open **Dy-Ontop Studio** from the application menu. [Download the DEB installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-orca-v0.1.0-preview.16/dyontop-studio-v0.1.0-preview.16-linux-x64.deb) |
 
-[Release notes and SHA-256 checksums](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-orca-v0.1.0-preview.14)
+[Release notes and SHA-256 checksums](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-orca-v0.1.0-preview.16)
 
 ### Previous Studio desktop releases
 
