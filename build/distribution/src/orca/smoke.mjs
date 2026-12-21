@@ -27,6 +27,8 @@ const environment = {
 await mkdir(dirname(personal), { recursive: true });
 await writeFile(personal, savedConfig);
 
+const running = child => child.exitCode === null && child.signalCode === null;
+
 function cli(args, input) {
   const script = join(dirname(app), 'resources', 'app.asar.unpacked', 'out', 'cli', 'index.js');
   const result = spawnSync(app, [script, ...args], {
@@ -78,9 +80,9 @@ async function openDesktop() {
   try {
     const deadline = Date.now() + 60000;
     for (;;) {
-      if (child.exitCode !== null || Date.now() > deadline) throw new Error('Orca desktop did not start');
+      if (!running(child) || Date.now() > deadline) throw new Error('Orca desktop did not start');
       try {
-        const response = await fetch(`http://127.0.0.1:${port}/json/list`);
+        const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(3000) });
         if ((await response.json()).some(target => target.type === 'page')) break;
       } catch {
         // Chromium has yet to publish its debugging endpoint.
@@ -89,6 +91,7 @@ async function openDesktop() {
     }
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
     const [page] = browser.contexts()[0].pages();
+    page.setDefaultTimeout(30000);
     await page.getByRole('button', { name: 'Settings', exact: true }).waitFor({ timeout: 30000 });
     return { child, browser, page };
   } catch (error) {
@@ -99,14 +102,19 @@ async function openDesktop() {
 
 async function closeDesktop({ child, browser, page }) {
   const exited = once(child, 'exit');
-  await page.evaluate(() => window.api.app.quit()).catch(() => {});
-  await Promise.race([exited, delay(10000, undefined, { ref: false }).then(() => child.kill())]);
-  await browser.close();
+  void page.evaluate(() => { void window.api.app.quit(); }).catch(() => {});
+  await Promise.race([exited, delay(12000, undefined, { ref: false })]);
+  if (running(child)) {
+    child.kill();
+    await Promise.race([exited, delay(5000, undefined, { ref: false })]);
+  }
+  await Promise.race([browser.close(), delay(5000, undefined, { ref: false })]);
 }
 
 let desktop;
 try {
   desktop = await openDesktop();
+  console.log('The packaged Orca desktop opened.');
   const skip = desktop.page.getByRole('button', { name: 'Set up later' });
   await skip.click({ timeout: 15000 });
   await desktop.page.getByText('Start a chat with Codex', { exact: true }).waitFor();
@@ -124,7 +132,9 @@ try {
   await dialog.getByRole('button', { name: /^Create/ }).click();
   await dialog.waitFor({ state: 'hidden' });
   await desktop.page.getByText('Dy-Ontop test bot', { exact: true }).first().waitFor();
+  console.log('Created a native Orca Bot after checking Codex commands.');
   verifyTools();
+  console.log('The bundled MCP server returned the ontology and both document sources.');
   const initialRegistry = await readFile(registry, 'utf8');
   await closeDesktop(desktop);
   desktop = await openDesktop();
@@ -133,6 +143,6 @@ try {
   assert.equal(await readFile(personal, 'utf8'), savedConfig);
   console.log('Orca desktop, native Bot persistence, real Dy-Ontop tools, and CLI profile isolation passed.');
 } finally {
-  if (desktop && desktop.child.exitCode === null) await closeDesktop(desktop);
+  if (desktop && running(desktop.child)) await closeDesktop(desktop);
   await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }
