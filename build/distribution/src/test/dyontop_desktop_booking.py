@@ -201,6 +201,9 @@ def codex_bot_workspace(launcher, folder):
     executable = installation / "codex"
     shutil.copyfile(SOURCES / "codex_cli.py", executable)
     executable.chmod(0o700)
+    older = installation / "codex-old"
+    shutil.copyfile(executable, older)
+    older.chmod(0o700)
     auth = folder / "existing Codex home"
     auth.mkdir()
     config = 'model_provider = "other-provider"\n[model_providers.other-provider]\nbase_url = "https://example.invalid/v1"\n'
@@ -219,6 +222,10 @@ def codex_bot_workspace(launcher, folder):
         result = subprocess.run([cli, "agent", "bot", "--workspace", archive, "--goal", "Can Panel rehearsal be confirmed?"],
                                 cwd=folder, env=env, capture_output=True, text=True, check=True, timeout=55)
         assert json.loads(result.stdout)["next"] == "REVIEW"
+        old_result = subprocess.run([cli, "agent", "bot", "--workspace", archive, "--codex", older,
+                                     "--goal", "Can Panel rehearsal be confirmed?"],
+                                    cwd=folder, env=env, capture_output=True, text=True, timeout=20)
+        assert old_result.returncode == 1 and json.loads(old_result.stdout)["code"] == "upgrade", old_result.stdout
         assert (auth / "config.toml").read_text() == config and list(auth.iterdir()) == [auth / "config.toml"]
         assert not (folder / ".agents").exists() and not (folder / ".codex").exists()
         assert not list(folder.glob("dyontop-codex-bot-*"))

@@ -14,7 +14,10 @@ def rpc(identifier, method, **parameters):
 
 
 def bot(args):
-    assert {"--ignore-user-config", "--ephemeral", "--output-schema", "--json", "model_provider=\"openai\""} <= set(args)
+    assert {"--ignore-user-config", "--ephemeral", "--output-schema", "--output-last-message",
+            "model_provider=\"openai\"", "features.shell_tool=false"} <= set(args)
+    assert not any(value.startswith(("features.unified_exec", "features.image_generation", "features.plugins")) for value in args)
+    assert not {"--remote", "--trust", "app-server"} & set(args)
     assert args[-1] == "-" and "Panel rehearsal" in sys.stdin.read()
     assert not {"OPENAI_BASE_URL", "HTTPS_PROXY", "ALL_PROXY", "DYONTOP_JDBC_PASSWORD", "DYONTOP_ACTION_TOKEN",
                 "DYONTOP_STUDIO_ACTION_TOKEN"} & set(os.environ)
@@ -43,8 +46,8 @@ def bot(args):
     assert not replies[4]["result"]["isError"] and "actionRevision" in replies[4]["result"]["content"][0]["text"]
     assert all(replies[i]["error"]["code"] == -32602 for i in (5, 6, 7))
     answer = {"state": "NEEDS_YOU", "next": "REVIEW", "summary": "Panel rehearsal passed its current booking rules."}
-    print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(answer)}}))
-    print(json.dumps({"type": "turn.completed"}))
+    Path(args[args.index("--output-last-message") + 1]).write_text(json.dumps(answer))
+    print("Codex progress is separate from the final answer file.")
 
 
 if __name__ == "__main__":
@@ -52,8 +55,11 @@ if __name__ == "__main__":
     if options == ["--version"]:
         print("codex-cli 0.170.0")
     elif options == ["exec", "--help"]:
-        print("--json --sandbox --ignore-user-config --ephemeral --output-schema")
+        print("  -s, --sandbox <MODE>\n      --skip-git-repo-check\n      --ignore-user-config\n      --ephemeral\n      --output-schema <FILE>")
+        if Path(sys.argv[0]).name != "codex-old":
+            print("  -o, --output-last-message <FILE>")
     elif options[-2:] == ["login", "status"]:
         print("Logged in using ChatGPT", file=sys.stderr)
     else:
+        assert Path(sys.argv[0]).name != "codex-old", "An incompatible CLI must not receive the Bot request"
         bot(options)

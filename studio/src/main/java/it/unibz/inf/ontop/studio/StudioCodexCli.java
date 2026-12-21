@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static it.unibz.inf.ontop.studio.StudioAiCli.Provider.CODEX;
 import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
@@ -14,21 +15,34 @@ import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 /** Uses the local Codex distribution for authentication and model requests. */
 final class StudioCodexCli {
     private static final Pattern VERSION = Pattern.compile("(?m)^codex-cli (\\d[0-9A-Za-z.\\-+]{0,64})$");
+    private static final Pattern PUBLIC_OPTION = Pattern.compile("(?m)^[ \\t]*(?:-[A-Za-z],\\s+)?(--[a-z][a-z-]+)(?=\\s|$)");
     private static final int PROBE_TIMEOUT = 6;
-    // Ported from Orca's codexReadOnlyThreadConfig (MIT, a7598f09). The license is bundled.
-    private static final List<String> DISABLED_FEATURES = List.of("hooks", "shell_tool", "unified_exec", "view_image",
-            "image_generation", "apps", "browser_use", "in_app_browser", "computer_use", "multi_agent", "memories", "plugins");
+    private static final List<String> SESSION_OPTIONS = List.of("--sandbox", "--skip-git-repo-check", "--ignore-user-config",
+            "--ephemeral", "--output-last-message");
 
     private StudioCodexCli() {}
 
     static List<String> execArguments() {
-        var settings = new ArrayList<String>(List.of("-a", "never", "-c", "model_provider=\"openai\"",
+        // Use the public config.toml options. Orca also has settings for its embedded app server.
+        return List.of("-a", "never", "-c", "model_provider=\"openai\"",
                 "-c", "cli_auth_credentials_store=\"auto\"", "-c", "web_search=\"disabled\"",
-                "-c", "allow_login_shell=false", "-c", "project_root_markers=[]", "-c", "mcp_servers={}"));
-        for (String feature : DISABLED_FEATURES) settings.addAll(List.of("-c", "features." + feature + "=false"));
-        settings.addAll(List.of("exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config",
-                "--ephemeral", "--color", "never", "--json"));
-        return settings;
+                "-c", "allow_login_shell=false", "-c", "project_root_markers=[]", "-c", "mcp_servers={}",
+                "-c", "features.shell_tool=false", "-c", "features.shell_snapshot=false", "-c", "features.hooks=false",
+                "-c", "features.apps=false", "-c", "features.view_image=false", "-c", "features.multi_agent=false",
+                "-c", "features.memories=false", "-c", "features.goals=false", "-c", "features.remote_plugin=false",
+                "-c", "browser_use.default_origin_policy={access=\"deny\",uploads=\"deny\",downloads=\"deny\",full_cdp_access=\"deny\"}",
+                "-c", "computer_use.default_app_access=\"deny\"",
+                "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config", "--ephemeral");
+    }
+
+    static void requireExec(List<String> executable, Path directory, boolean structured) throws Exception {
+        var help = probe(executable, directory, "exec", "--help");
+        if (help.exit != 0 || !supportsExec(help.output, structured)) throw new StudioAiCli.Failure("upgrade");
+    }
+
+    static boolean supportsExec(String help, boolean structured) {
+        var advertised = PUBLIC_OPTION.matcher(help).results().map(match -> match.group(1)).collect(Collectors.toSet());
+        return advertised.containsAll(SESSION_OPTIONS) && (!structured || advertised.contains("--output-schema"));
     }
 
     static ObjectNode inspect(String override) throws Exception {
@@ -41,15 +55,13 @@ final class StudioCodexCli {
             var name = VERSION.matcher(version.output);
             if (version.exit != 0 || !name.find()) return result.put("state", "unrecognized");
             result.put("version", name.group(1));
-            var help = probe(executable, directory, "exec", "--help");
-            if (help.exit != 0 || !List.of("--json", "--sandbox", "--ignore-user-config", "--ephemeral", "--output-schema")
-                    .stream().allMatch(help.output::contains)) return result.put("state", "upgrade");
+            requireExec(executable, directory, true);
             var status = probe(executable, directory, "-c", "model_provider=\"openai\"",
                     "-c", "cli_auth_credentials_store=\"auto\"", "login", "status");
             if (status.exit == 0) return result.put("state", "ready");
             return result.put("state", status.output.contains("Not logged in") ? "signedOut" : "unknown");
         } catch (StudioAiCli.Failure failure) {
-            return result.put("state", "unknown");
+            return result.put("state", failure.reason.equals("upgrade") ? "upgrade" : "unknown");
         } finally {
             StudioAiCli.clean(directory);
         }

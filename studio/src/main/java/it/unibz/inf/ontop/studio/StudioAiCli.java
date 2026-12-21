@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -23,7 +24,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 final class StudioAiCli {
-    static final int MAX_RESPONSE = 256 * 1024;
+    private static final int MAX_RESPONSE = 256 * 1024;
     private static final int TIMEOUT_SECONDS = 150;
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -77,9 +78,16 @@ final class StudioAiCli {
     static final class Failure extends IOException {
         final String reason;
         Failure(String reason) {
-            super("provider".equals(reason) ? "The local AI CLI did not complete the request. Check its sign-in and version."
-                    : reason);
+            super(failureMessage(reason));
             this.reason = reason;
+        }
+
+        private static String failureMessage(String reason) {
+            switch (reason) {
+                case "upgrade": return "Update the official Codex CLI to a version with the required exec options.";
+                case "provider": return "The local AI CLI did not complete the request. Check its sign-in and version.";
+                default: return reason;
+            }
         }
     }
 
@@ -197,24 +205,37 @@ final class StudioAiCli {
     static ObjectNode generate(Provider provider, List<String> executable, String prompt) throws Exception {
         var directory = Files.createTempDirectory("dyontop-ai-");
         try {
-            return generate(provider, executable, prompt, directory, List.of(), MAX_RESPONSE);
+            return generate(provider, executable, prompt, directory, List.of());
         } finally {
             clean(directory);
         }
     }
 
     static ObjectNode generate(Provider provider, List<String> executable, String prompt, Path directory,
-                               List<String> options, int limit) throws Exception {
+                               List<String> options) throws Exception {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+        boolean codex = provider == Provider.CODEX;
+        if (codex) StudioCodexCli.requireExec(executable, directory, options.contains("--output-schema"));
         var command = new ArrayList<>(executable);
         command.addAll(provider.arguments());
         command.addAll(options);
-        if (provider == Provider.CODEX) command.add("-");
+        var finalMessage = directory.resolve("final-message.json");
+        if (codex) command.addAll(List.of("--output-last-message", finalMessage.toString(), "-"));
         var input = Files.writeString(directory.resolve("request.txt"), prompt, StandardCharsets.UTF_8);
-        var builder = process(provider, command, directory).redirectInput(input.toFile());
-        var result = execute(builder.redirectError(ProcessBuilder.Redirect.DISCARD), TIMEOUT_SECONDS, limit);
+        var builder = process(provider, command, directory).redirectInput(input.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
+        if (codex) builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+        var result = execute(builder, TIMEOUT_SECONDS, MAX_RESPONSE);
         if (result.exit != 0) throw new Failure("provider");
-        return decode(provider, result.output);
+        return decode(provider, codex ? readFinalMessage(finalMessage) : result.output);
+    }
+
+    private static String readFinalMessage(Path file) throws IOException {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw new Failure("format");
+        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] bytes = input.readNBytes(MAX_RESPONSE + 1);
+            if (bytes.length > MAX_RESPONSE) throw new Failure("output");
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
     }
 
     static ProcessBuilder process(Provider provider, List<String> command, Path directory) {
@@ -291,19 +312,7 @@ final class StudioAiCli {
 
     static ObjectNode decode(Provider provider, String output) throws IOException {
         try {
-            if (provider == Provider.CUSTOM) return response(output);
-            if (provider == Provider.CODEX) {
-                String reply = "";
-                for (String line : output.lines().collect(Collectors.toList())) {
-                    if (line.isBlank()) continue;
-                    var event = JSON.readTree(line);
-                    if ("turn.failed".equals(event.path("type").asText())) throw new Failure("provider");
-                    var item = event.path("item");
-                    if ("item.completed".equals(event.path("type").asText())
-                            && "agent_message".equals(item.path("type").asText())) reply = item.path("text").asText();
-                }
-                return response(reply);
-            }
+            if (provider == Provider.CUSTOM || provider == Provider.CODEX) return response(output);
             var wrapper = JSON.readTree(output);
             if (wrapper == null || wrapper.path("is_error").asBoolean() || wrapper.hasNonNull("error")) {
                 throw new Failure("provider");

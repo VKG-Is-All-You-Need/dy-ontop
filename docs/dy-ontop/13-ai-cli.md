@@ -24,26 +24,29 @@ Studio 根据已校验的表与本体字段生成 SELECT 绑定、ASK、参数�
 
 | 提供者 | 会话调用 | 读取响应 |
 | --- | --- | --- |
-| Codex | 本地 `codex exec`，以只读配置从 stdin 接收请求 | JSONL 中最后一个 `agent_message` |
+| Codex | 本地 `codex exec`，以只读配置从 stdin 接收请求 | `--output-last-message` 生成的最终响应文件 |
 | Claude Code | 本地 `claude --print`，使用 JSON 输出和空工具集 | JSON 的 `result` |
 | Gemini CLI | 本地非交互模式，使用计划模式和 JSON 输出 | JSON 的 `response` |
 | JSON stdio | 用户选定的本地可执行文件，从 stdin 接收 UTF-8 文本 | stdout 上的单个 UTF-8 JSON 对象 |
 
-VKG 响应使用 `schemaVersion: 1`、`name` 和 `labels`。每项标签包含已有实体的 `iri`、`name` 和可选 `description`。Action 响应提供业务名、API 名、角色、起止状态及租户键、对象键、版本、状态的列与本体属性对照。适配器以程序退出码表示进程结果。额外的输出应走 stderr。 [应用中的参数和响应契约](../../studio/src/main/java/it/unibz/inf/ontop/studio/StudioAiDraft.java)
+VKG 响应使用 `schemaVersion: 1`、`name` 和 `labels`。每项标签包含已有实体的 `iri`、`name` 和可选 `description`。Action 响应提供业务名、API 名、角色、起止状态及租户键、对象键、版本、状态的列与本体属性对照。适配器以程序退出码表示进程结果。自定义 JSON stdio 适配器把日志写入 stderr。 [应用中的参数和响应契约](../../studio/src/main/java/it/unibz/inf/ontop/studio/StudioAiDraft.java)
 
-每次生成在临时目录中调用 CLI，页面可取消，也能在生成失败后改写需求并重试。传给提供者的是输入需求、选中的本体词汇，以及 Action 所需的表结构。数据库读取、权限与写入由 Studio 和已部署的服务处理。 [Codex CLI](https://github.com/openai/codex/tree/main/docs) · [Claude Code CLI](https://code.claude.com/docs/en/cli-reference) · [Gemini CLI 非交互模式](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/headless.md)
+每次生成在临时目录中调用 CLI，页面可取消，也能在生成失败后改写需求并重试。传给提供者的是输入需求、选中的本体词汇，以及 Action 所需的表结构。数据库读取、权限与写入由 Studio 和已部署的服务处理。 [Codex 非交互模式](https://developers.openai.com/codex/noninteractive/) · [Claude Code CLI 引用](https://code.claude.com/docs/en/cli-reference) · [Gemini CLI 命令引用](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/cli-reference.md) · [Gemini CLI 非交互模式](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/headless.md)
 
-Codex 由本机 `codex exec` 使用内置 OpenAI 提供者直接发起模型请求。Studio 调用时过滤 `OPENAI_BASE_URL` 和代理环境变量，通过 `--ignore-user-config` 隔离模型和工具配置，认证仍由 CLI 使用已有的 `codex login`。`dyontop agent codex-status` 检查版本、隔离会话选项和登录状态，只输出状态与版本。 [项目 Bot 与会话 Skill](14-agent-workspace.md#codex-项目-bot)
+Codex 由本机 `codex exec` 使用内置 OpenAI 提供者直接发起模型请求。Studio 调用时过滤 `OPENAI_BASE_URL` 和代理环境变量，通过 `--ignore-user-config` 隔离模型和工具配置，认证仍由 CLI 使用已有的 `codex login`。Studio 在提交请求前用 `exec --help` 核验隔离和响应文件选项。版本缺少所需选项时提示升级。`dyontop agent codex-status` 通过公开的 `--version`、`exec --help` 和 `login status` 报告版本与状态。 [Codex CLI 命令引用](https://developers.openai.com/codex/cli/reference/) · [项目 Bot 与会话 Skill](14-agent-workspace.md#codex-项目-bot)
+
+命令执行、Hook 和连接器控制采用公开的 `config.toml` 配置键。浏览器和桌面交互采用文档中的默认拒绝策略。Codex Bot 的模型输出由 `--output-schema` 约束，Studio 从会话内的最终响应文件读取。 [Codex 配置引用](https://developers.openai.com/codex/config-reference/) · [Codex 非交互输出](https://developers.openai.com/codex/noninteractive/)
 
 ## 与 Orca 接口的对应
 
 | Orca 的接口 | Studio 中的用途 |
 | --- | --- |
 | CLI 目录与 `preflight.installedAgents` | 显示可选择的提供者，并在本机解析可执行文件 |
-| 每个提供者独立的启动参数和会话能力 | 用独立的参数及响应适配器运行同一套建模任务 |
+| 提供者能力探测 | 先核验已安装 Codex 公布的参数，再启动隔离会话 |
+| 每个提供者独立的启动参数和会话能力 | 按各家公开的参数及响应适配同一套建模任务 |
 | 由工作区绑定 Agent 启动上下文 | 把草稿绑定到发起操作的工作区及其快照 |
 
-Studio 的建模会话把生成结果传给类型化草稿和现有的 Ontop、Action 校验。Orca 的接口划分用于组织提供者发现、运行方式和工作区归属。 [Orca CLI 发现接口](https://github.com/stablyai/orca/blob/7922f6f77b9e7f284f32427bffdbfb2ac43133ff/src/cli/agents/installed-agents.ts) · [Orca 启动请求与能力](https://github.com/stablyai/orca/blob/7922f6f77b9e7f284f32427bffdbfb2ac43133ff/src/cli/agents/agent-launch-request.ts) · [Orca 启动参数处理](https://github.com/stablyai/orca/blob/7922f6f77b9e7f284f32427bffdbfb2ac43133ff/src/shared/agent-launch/startup/agent-executable-args.ts)
+Studio 的建模会话把生成结果传给类型化草稿和现有的 Ontop、Action 校验。Orca 源码用于核对发现、能力探测和工作区隔离的职责边界。Studio 采用各提供者的公开 CLI 契约。 [Orca CLI 发现接口](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/src/cli/agents/installed-agents.ts) · [Orca Codex 版本探测](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/src/main/codex/structured/launch/codex-cli-freshness-probes.ts) · [Orca Skill 安装目标](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/src/main/skills/install/skill-install-destinations.ts)
 
 ## 验收
 

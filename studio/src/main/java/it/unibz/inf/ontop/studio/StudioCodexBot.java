@@ -51,10 +51,10 @@ final class StudioCodexBot {
             String prompt = "Use the $dyontop-bot skill. Reply in the user's language and finish with the required JSON response.\n\n"
                     + "User request:\n" + goal;
             try {
-                var reported = StudioAiCli.generate(CODEX, executable, prompt, working, options(working, launcher, context, schema),
-                        2 * 1024 * 1024);
+                var reported = StudioAiCli.generate(CODEX, executable, prompt, working, options(working, launcher, context, schema));
                 return result(reported);
             } catch (StudioAiCli.Failure failure) {
+                if (failure.reason.equals("upgrade")) return problem(failure.reason, failure.getMessage());
                 if (!failure.reason.equals("provider")) return problem(failure.reason, "Codex could not return a valid Bot result.");
                 var status = StudioCodexCli.inspect(override).path("state").asText();
                 switch (status) {
