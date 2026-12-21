@@ -8,6 +8,16 @@ Dy-Ontop 以 Ontop 为底座，把业务本体、数据查询、动作和自动�
 
 ## Download Studio
 
+Orca Preview 14 bundles the desktop from Orca v1.4.316, including its native projects, tabs, Chat, Bots, model menu, and slash commands. It connects to the existing Dy-Ontop engine through local MCP tools. Java and the RDF, PDF, and Word maintenance example are included. [Orca desktop guide](docs/dy-ontop/16-orca-desktop.md)
+
+| System | Open Studio |
+| --- | --- |
+| Linux x64 | Install the Debian package and open **Dy-Ontop Studio** from your application menu. [Download the DEB installer](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-orca-v0.1.0-preview.14/dyontop-studio-v0.1.0-preview.14-linux-x64.deb) |
+
+[Release notes and SHA-256 checksums](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-orca-v0.1.0-preview.14)
+
+### Previous Studio desktop releases
+
 Preview 13 uses Orca's Agent process host and Bot event parser with your local AI CLI. Import PDF and Word documents or connect to SPARQL and Neo4j. Open **Samples → Maintenance documents** to preview objects and relationships from the built-in files. Studio includes Java, the Agent runtime, JDBC drivers, and a local PostgreSQL example. Check for updates from **Help → Check for Updates**. [Release page](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.13) · [Knowledge import guide](docs/dy-ontop/15-mixed-sources.md)
 
 | System | Open Studio |
@@ -23,7 +33,7 @@ Preview 13 uses Orca's Agent process host and Bot event parser with your local A
 
 A purchase order belongs in a decision alongside its supplier and destination. The ontology gives those concepts stable names and relationships over the underlying databases. Studio uses those same relationships to explore the business and explain Action eligibility. In the procurement example, putting a supplier on hold blocks approval of its linked purchase orders. The graph shows which orders were affected and why.
 
-## Watch Dy-Ontop Studio in action
+## Watch the Preview 13 desktop
 
 Follow business relationships, model an object type in a form, and see how pausing a supplier affects approvals for its orders. In **Ask Agent**, import JSON, text and external RDF, attach a business-view screenshot, and navigate linked Wiki notes. The Codex CLI fixture exercises the actual tools, including a workspace-scoped command, before handing a booking back for review. The walkthrough ends with a PostgreSQL Action receipt and the project version timeline. [Agent workspace guide](docs/dy-ontop/14-agent-workspace.md) · [Mixed-source import](docs/dy-ontop/15-mixed-sources.md)
 
@@ -31,7 +41,7 @@ Follow business relationships, model an object type in a form, and see how pausi
 
 The 3:15 native walkthrough includes Chinese on-screen captions and selectable English captions. [Watch or download the video](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
 
-## More Studio demos
+## More Preview 13 demos
 
 Explore the ontology graph, import relationships from a database, and review governed Actions and their receipts. The tour also shows form-based modeling, automation, and native workspace splitting. The Chinese desktop recording includes on-screen explanations, light interface sound effects, chapters, and selectable English captions.
 
@@ -39,13 +49,13 @@ Explore the ontology graph, import relationships from a database, and review gov
 
 [Download the 1:25 feature tour](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-guide-zh.mp4) · [Download the 30-second procurement example](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-demo.mp4)
 
-In the development build, click the theme in the workspace header to choose light, dark, or system appearance. Open graph views, selections, and drafts stay in place. Use **Sidebar** to make more room for the graph or a split pane. [Desktop appearance](docs/dy-ontop/11-studio.md#外观和工作区侧栏)
+In Preview 13, click the theme in the workspace header to choose light, dark, or system appearance. Open graph views, selections, and drafts stay in place. Use **Sidebar** to make more room for the graph or a split pane. [Desktop appearance](docs/dy-ontop/11-studio.md#外观和工作区侧栏)
 
-The development build's AI assistant connects to Codex, Claude Code, Gemini CLI and custom JSON stdio adapters. Describe a business model to build a read-only virtual knowledge graph, or describe a state transition to prepare a governed Action draft. [AI CLI setup and walkthrough](docs/dy-ontop/13-ai-cli.md)
+Preview 13's AI assistant connects to Codex, Claude Code, Gemini CLI and custom JSON stdio adapters. Describe a business model to build a read-only virtual knowledge graph, or describe a state transition to prepare a governed Action draft. [AI CLI setup and walkthrough](docs/dy-ontop/13-ai-cli.md)
 
 The regular workspace offers forms and graph controls. **Ask Agent** opens on a fresh start and guides common tasks with the built-in assistant or a configured AI CLI. **Versions and audit** is built into Studio. Compare configuration changes, reopen an earlier version as a new draft, and inspect who executed an Action and which object version changed. The timeline works out of the box, and projects can optionally mirror snapshots to local Git. The **Agent workspace** previews project skills. The bundled CLI and MCP tools can recognize sources, create workspace drafts, explore relationships, and preflight Actions. [Desktop entry points, project history, CLI, and MCP](docs/dy-ontop/14-agent-workspace.md)
 
-## Connect and design with forms
+## Design with forms in Preview 13
 
 Open **Business design** to name object types, describe properties and relationships, and inspect published Action inputs. **Set up workspace** can import existing mappings or generate read mappings from JDBC tables and their declared foreign keys. Use **Apply and view graph** to try the model on live data. Published Actions supply the executable forms. The **Source and diagnostics** command is under **Tools**. [Studio guide](docs/dy-ontop/11-studio.md)
 
