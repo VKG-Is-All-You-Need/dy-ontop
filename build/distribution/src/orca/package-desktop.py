@@ -17,6 +17,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "desktop"))
 from package import CLI, DESKTOP_SOURCES, app_icon, make_runtime, native_platform, prepare_launcher
 
+LINUX_DESKTOP_ID = "io.github.vkgisallyouneed.DyOntopStudio"
+
 
 def stage_engine(engine, distribution, jdk, system):
     with ZipFile(distribution) as archive:
@@ -56,12 +58,12 @@ def stage_desktop(package, upstream_asset, native_app, version):
     upstream_launcher = native_app / "orca-ide"
     upstream_launcher.rename(native_app / "dyontop-studio")
     upstream_launcher.symlink_to("dyontop-studio")
-    desktop = package / "usr/share/applications/dyontop-studio-orca.desktop"
+    desktop = package / "usr/share/applications" / f"{LINUX_DESKTOP_ID}.desktop"
     desktop.parent.mkdir(parents=True)
     desktop.write_text(
         "[Desktop Entry]\nName=Dy-Ontop Studio\n"
         "Exec=/opt/dyontop-studio-orca/dyontop-studio\nIcon=dyontop-studio-orca\n"
-        "Terminal=false\nType=Application\nStartupWMClass=dyontop-studio\n"
+        f"Terminal=false\nType=Application\nStartupWMClass={LINUX_DESKTOP_ID}\n"
         "Categories=Development;IDE;\n",
         encoding="utf-8"
     )
@@ -157,8 +159,11 @@ def main():
         for dependency in ("@dagrejs/dagre", "@xyflow/react"):
             license_file = args.source / "node_modules" / dependency / "LICENSE"
             shutil.copy2(license_file, native_app / f"LICENSE.{dependency.split('/')[0][1:]}.txt")
-        subprocess.run(["node", str(HERE / "pack-app.mjs"), str(resources), str((args.source / "out").resolve()),
-                        upstream["tag"].removeprefix("v")], check=True)
+        pack = ["node", str(HERE / "pack-app.mjs"), str(resources), str((args.source / "out").resolve()),
+                upstream["tag"].removeprefix("v")]
+        if system == "Linux":
+            pack.append(f"{LINUX_DESKTOP_ID}.desktop")
+        subprocess.run(pack, check=True)
         stage_engine(resources / "dyontop-engine", args.distribution, args.jdk, system)
         if system == "Linux":
             stage_desktop(package, args.orca_asset, native_app, args.version)

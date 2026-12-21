@@ -2,6 +2,7 @@ const { app } = require('electron');
 const { copyFileSync, constants, mkdirSync, readdirSync, writeFileSync } = require('node:fs');
 const { isAbsolute, join } = require('node:path');
 const { registerOntologyWorkbench } = require('./ontology.cjs');
+const { desktopName } = require('./package.json');
 
 const engine = join(process.resourcesPath, 'dyontop-engine');
 const roaming = process.platform === 'win32' ? process.env.APPDATA : undefined;
@@ -21,7 +22,7 @@ mkdirSync(profile, { recursive: true, mode: 0o700 });
 app.setPath('userData', profile);
 app.setPath('sessionData', profile);
 app.commandLine.appendSwitch('user-data-dir', profile);
-if (process.platform === 'linux') app.commandLine.appendSwitch('class', 'dyontop-studio');
+if (process.platform === 'linux') app.setDesktopName(desktopName);
 
 function createOnce(create) {
   try {

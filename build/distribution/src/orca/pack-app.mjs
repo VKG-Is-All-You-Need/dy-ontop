@@ -4,7 +4,7 @@ import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, wri
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 
-const [resources, build, version] = process.argv.slice(2);
+const [resources, build, version, desktopName] = process.argv.slice(2);
 const original = join(resources, 'app.asar');
 const replacement = join(resources, 'studio.asar');
 const staging = await mkdtemp(join(tmpdir(), 'dyontop-orca-'));
@@ -47,7 +47,9 @@ try {
   }
   await writeFile(manifest, JSON.stringify({
     ...originalPackage,
+    name: 'dyontop-studio',
     productName: 'Dy-Ontop Studio',
+    ...(desktopName ? { desktopName } : {}),
     main: './desktop.cjs'
   }, null, 2) + '\n');
 

@@ -28,6 +28,8 @@ flowchart LR
 - **服务管理**可启动当前工作区的标准 Ontop SPARQL endpoint，或使用现有 `server.properties` 启动 Dy-Ontop Action 服务。两项服务都在本机选用可用端口。界面显示连接地址，并提供停止按钮。
 - 动态本体服务沿用部署文件里的本体、读写映射、身份和工作流配置。启动后输访问令牌，便可回到对象视图预检和执行动作。Studio 为本地部署保留独立密钥，也可在启动时输入已有密钥。 [部署和 Action 契约](09-configured-workflows.md)
 
+启动 Studio 时可用 `--dyontop-workspace=绝对路径.zip` 和 `--dyontop-deployment=绝对路径.properties` 预选文件。服务由界面中的启动按钮开启。
+
 Agent 可按现有权限生成配置草稿、查询本体、预览导入、编写 Action 草稿和执行预检。实际提交使用已有 Action 服务和人工确认，回执仍从事务审计读取。
 
 Studio 使用自己的应用标识、配置、项目和缓存。Windows 的设置、会话、快捷键和 MCP 配置位于 `%APPDATA%\Dy-Ontop Studio`，后台运行库位于 `%LOCALAPPDATA%\Dy-Ontop Studio`。Linux 的设置位于 `${XDG_CONFIG_HOME:-~/.config}/Dy-Ontop Studio`，示例和项目默认位于 `${XDG_DATA_HOME:-~/.local/share}/dyontop-studio`。首次运行注册 Studio 自己的本机工具。后续启动保留已保存的配置和资料。CLI 启动、账户复用和 MCP 配置限定在 Studio 及其工作区，原版 Orca 可并行运行。

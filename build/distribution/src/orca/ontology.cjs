@@ -8,12 +8,18 @@ const { deploymentKey, launch } = require('./runtime.cjs');
 
 const runProcess = promisify(execFile);
 
+function launchFile(option, extension) {
+  const flag = `--${option}=`;
+  const path = process.argv.find(arg => arg.startsWith(flag))?.slice(flag.length);
+  return path && isAbsolute(path) && extname(path).toLowerCase() === extension ? path : null;
+}
+
 function registerOntologyWorkbench({ engine, profile, dataHome, sample }) {
   const java = join(engine, 'runtime', 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
   const launcher = join(engine, 'workspace-cli.jar');
   const studioUrl = pathToFileURL(join(__dirname, 'out', 'renderer', 'index.html')).href;
-  const workspaceFlag = '--dyontop-workspace=';
-  const initial = process.argv.find(arg => arg.startsWith(workspaceFlag))?.slice(workspaceFlag.length);
+  const initialWorkspace = launchFile('dyontop-workspace', '.zip');
+  const initialDeployment = launchFile('dyontop-deployment', '.properties');
   const sessions = new WeakMap();
   const sampleWorkspace = join(sample, 'Maintenance graph.zip');
   const runtimeData = join(dataHome, 'runtime');
@@ -26,10 +32,9 @@ function registerOntologyWorkbench({ engine, profile, dataHome, sample }) {
   function sessionFor(contents) {
     if (!sessions.has(contents)) {
       sessions.set(contents, {
-          archive: initial && isAbsolute(initial) && extname(initial).toLowerCase() === '.zip'
-          ? initial : sampleWorkspace,
+        archive: initialWorkspace ?? sampleWorkspace,
         service: null, review: null, applying: false, reads: new Map(), jdbcPassword: undefined,
-        sparql: null, deployed: null, deployment: null, startingSparql: false, importDirectory: null
+        sparql: null, deployed: null, deployment: initialDeployment, startingSparql: false, importDirectory: null
       });
       contents.once('destroyed', () => {
         const state = sessions.get(contents);
