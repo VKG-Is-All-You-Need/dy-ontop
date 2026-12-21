@@ -94,8 +94,8 @@ jobs:
           gh release download "$tag" --repo stablyai/orca --pattern "$asset" --dir "$RUNNER_TEMP"
           python -B "$DESKTOP_SOURCE/package-desktop.py" --orca-asset "$RUNNER_TEMP/$asset" \
             --source "$RUNNER_TEMP/orca-source" --distribution engine/dyontop-*.zip \
-            --jdk "$JAVA_HOME" --version '0.1.0~preview.15' \
-            --output "out/dyontop-studio-v0.1.0-preview.15-$DESKTOP_TARGET.$DESKTOP_EXTENSION"
+            --jdk "$JAVA_HOME" --version '0.1.0~preview.16' \
+            --output "out/dyontop-studio-v0.1.0-preview.16-$DESKTOP_TARGET.$DESKTOP_EXTENSION"
       - uses: actions/upload-artifact@v4
         with:
           name: orca-desktop-${{ matrix.target }}
@@ -116,4 +116,4 @@ jobs:
           export PATH="$RUNNER_TEMP/desktop-test-agent/node_modules/.bin:$PATH"
           codex --version
           dpkg-deb -x out/dyontop-studio-*.deb "$RUNNER_TEMP/desktop-test"
-          xvfb-run -a -s '-screen 0 1440x1000x24' node "$DESKTOP_SOURCE/smoke.mjs" "$RUNNER_TEMP/desktop-test/opt/dyontop-studio-orca/orca-ide"
+          xvfb-run -a -s '-screen 0 1440x1000x24' node "$DESKTOP_SOURCE/smoke.mjs" "$RUNNER_TEMP/desktop-test/opt/dyontop-studio-orca/dyontop-studio"

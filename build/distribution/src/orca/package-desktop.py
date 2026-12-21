@@ -53,11 +53,14 @@ def stage_engine(engine, distribution, jdk, system):
 
 
 def stage_desktop(package, upstream_asset, native_app, version):
+    upstream_launcher = native_app / "orca-ide"
+    upstream_launcher.rename(native_app / "dyontop-studio")
+    upstream_launcher.symlink_to("dyontop-studio")
     desktop = package / "usr/share/applications/dyontop-studio-orca.desktop"
     desktop.parent.mkdir(parents=True)
     desktop.write_text(
         "[Desktop Entry]\nName=Dy-Ontop Studio\n"
-        "Exec=/opt/dyontop-studio-orca/orca-ide\nIcon=dyontop-studio-orca\n"
+        "Exec=/opt/dyontop-studio-orca/dyontop-studio\nIcon=dyontop-studio-orca\n"
         "Terminal=false\nType=Application\nStartupWMClass=dyontop-studio\n"
         "Categories=Development;IDE;\n",
         encoding="utf-8"
@@ -125,7 +128,7 @@ def main():
     parser.add_argument("--source", required=True, type=Path, help="Patched Orca source with built main and renderer")
     parser.add_argument("--distribution", required=True, type=Path)
     parser.add_argument("--jdk", required=True, type=Path)
-    parser.add_argument("--version", required=True, help="Debian package version, e.g. 0.1.0~preview.14")
+    parser.add_argument("--version", required=True, help="Debian package version, e.g. 0.1.0~preview.16")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
 

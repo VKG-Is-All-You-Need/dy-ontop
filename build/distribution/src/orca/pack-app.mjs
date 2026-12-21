@@ -42,7 +42,7 @@ try {
       filter: path => !path.endsWith('.map') && basename(path) !== '.vite'
     });
   }
-  for (const script of ['desktop.cjs', 'ontology.cjs']) {
+  for (const script of ['desktop.cjs', 'ontology.cjs', 'runtime.cjs']) {
     await cp(new URL(script, import.meta.url), join(staging, script));
   }
   await writeFile(manifest, JSON.stringify({

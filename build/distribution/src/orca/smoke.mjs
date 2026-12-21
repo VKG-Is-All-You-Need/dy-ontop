@@ -158,6 +158,32 @@ try {
   await ontology.getByLabel('Pump P-17', { exact: true }).waitFor();
   await ontology.getByText('Actions on this object', { exact: true }).waitFor();
   if (process.env.DYONTOP_SMOKE_SCREENSHOT) await desktop.page.screenshot({ path: process.env.DYONTOP_SMOKE_SCREENSHOT });
+  await ontology.getByRole('tab', { name: 'SPARQL' }).click();
+  await ontology.getByRole('button', { name: 'Run query' }).click();
+  await ontology.getByRole('columnheader', { name: 'object' }).waitFor();
+  await ontology.getByRole('button', { name: 'SQL plan' }).click();
+  await ontology.getByLabel('Query result').locator('pre').waitFor();
+  await ontology.getByRole('tab', { name: 'Services' }).click();
+  await ontology.getByRole('button', { name: 'Start SPARQL endpoint' }).click();
+  const address = ontology.getByLabel('SPARQL endpoint URL');
+  await address.waitFor({ timeout: 70000 });
+  const endpoint = new URL(await address.inputValue());
+  endpoint.searchParams.set('query', 'ASK { <https://example.org/maintenance/pump-p17> a <https://example.org/maintenance/Equipment> }');
+  const reply = await fetch(endpoint, { headers: { Accept: 'application/sparql-results+json' }, signal: AbortSignal.timeout(10000) });
+  assert.equal(reply.status, 200);
+  assert.equal((await reply.json()).boolean, true);
+  await ontology.getByRole('button', { name: 'Stop SPARQL endpoint' }).click();
+  await address.waitFor({ state: 'hidden' });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fetch(endpoint, { signal: AbortSignal.timeout(1000) });
+    } catch {
+      break;
+    }
+    assert.ok(attempt < 20, 'The Studio endpoint is still serving after Stop');
+    await delay(250);
+  }
+  console.log('The Studio editor ran a real Ontop query and SQL plan, then started and stopped its local endpoint.');
   await ontology.getByRole('button', { name: 'Close', exact: true }).click();
   console.log('The branded ontology workbench opened, rendered connected objects, and followed a relationship.');
   const composer = desktop.page.locator('[data-native-chat-prompt-editor="true"]');

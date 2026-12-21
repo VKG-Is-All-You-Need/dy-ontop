@@ -1,9 +1,10 @@
 const { BrowserWindow, dialog, ipcMain } = require('electron');
 const { execFile } = require('node:child_process');
 const { mkdtemp, rm, writeFile } = require('node:fs/promises');
-const { basename, extname, isAbsolute, join } = require('node:path');
+const { basename, delimiter, extname, isAbsolute, join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { promisify } = require('node:util');
+const { deploymentKey, launch } = require('./runtime.cjs');
 
 const runProcess = promisify(execFile);
 
@@ -21,7 +22,14 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
       sessions.set(contents, {
           archive: initial && isAbsolute(initial) && extname(initial).toLowerCase() === '.zip'
           ? initial : sampleWorkspace,
-        service: null, review: null, applying: false, reads: new Map(), jdbcPassword: undefined
+        service: null, review: null, applying: false, reads: new Map(), jdbcPassword: undefined,
+        sparql: null, deployed: null, deployment: null, startingSparql: false, importDirectory: null
+      });
+      contents.once('destroyed', () => {
+        const state = sessions.get(contents);
+        state.sparql?.stop();
+        state.deployed?.stop();
+        for (const request of state.reads.values()) request.abort();
       });
     }
     return sessions.get(contents);
@@ -31,7 +39,7 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
     const argv = [
       `-Ddyontop.home=${engine}`, `-Ddyontop.data=${join(profile, 'engine-data')}`,
       `-Dlogback.configurationFile=${join(engine, 'log', 'logback.xml')}`, '-jar', launcher,
-      'workspace', command, '--workspace', state.archive, ...options
+      'workspace', command, ...(state.archive ? ['--workspace', state.archive] : []), ...options
     ];
     if (service) argv.push('--endpoint', service.endpoint);
     const env = { ...process.env };
@@ -82,6 +90,7 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
           const archive = choice.filePaths[0];
           const checked = await workspace({ archive }, 'info');
           if (!checked.ok) return checked;
+          state.sparql?.stop();
           state.archive = archive;
           state.jdbcPassword = undefined;
           state.service = null;
@@ -90,16 +99,51 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
         return { ok: true, canceled: choice.canceled };
       }
       case 'sample':
+        state.sparql?.stop();
         state.archive = sampleWorkspace;
         state.jdbcPassword = undefined;
         state.service = null;
         state.review = null;
         return { ok: true };
+      case 'preview-import': {
+        if (!input.sources) {
+          const choice = await dialog.showOpenDialog(window, {
+            title: 'Choose a folder of ontology or source files', properties: ['openDirectory']
+          });
+          if (choice.canceled) return { ok: true, canceled: true };
+          state.importDirectory = choice.filePaths[0];
+        }
+        if (!state.importDirectory) return { ok: false, message: 'Choose a source folder.' };
+        const args = ['--import-dir', state.importDirectory];
+        if (input.sources) args.push('--sources', JSON.stringify(input.sources));
+        return workspace({}, 'import-preview', args);
+      }
+      case 'import-workspace': {
+        const folder = state.importDirectory;
+        if (!folder) return { ok: false, message: 'Preview a source folder first.' };
+        const target = await dialog.showSaveDialog(window, {
+          title: 'Save the new Dy-Ontop workspace', defaultPath: join(folder, 'workspace.zip'),
+          filters: [{ name: 'Dy-Ontop workspace', extensions: ['zip'] }]
+        });
+        if (target.canceled) return { ok: true, canceled: true };
+        const result = await workspace({}, 'import', [
+          '--import-dir', folder, '--sources', JSON.stringify(input.sources ?? {}), '--out', target.filePath
+        ]);
+        if (result.ok) {
+          state.sparql?.stop();
+          state.archive = target.filePath;
+          state.service = null;
+          state.review = null;
+          state.jdbcPassword = undefined;
+        }
+        return result;
+      }
       case 'database-password':
         if (typeof input.password !== 'string' || input.password.length > 4096 || input.password.includes('\0')) {
           return { ok: false, message: 'Enter a valid database password.' };
         }
         state.jdbcPassword = input.password;
+        state.sparql?.stop();
         state.review = null;
         return { ok: true };
       case 'graph': {
@@ -112,6 +156,78 @@ function registerOntologyWorkbench({ engine, profile, sample }) {
       case 'object':
       case 'neighbors':
         return readLatest(state, operation, ['--class', input.type, '--iri', input.iri]);
+      case 'query':
+      case 'plan':
+        if (typeof input.query !== 'string' || !input.query.trim() || input.query.length > 120000) {
+          return { ok: false, message: 'Enter a SPARQL query.' };
+        }
+        return readLatest(state, operation, ['--query', input.query]);
+      case 'runtime-status':
+        return { ok: true, sparql: state.sparql?.running ? state.sparql.url : '',
+          actionUrl: state.deployed?.running ? state.deployed.url : '',
+          deployment: state.deployment ? basename(state.deployment) : '' };
+      case 'start-sparql': {
+        if (state.sparql?.running) return state.sparql.ready;
+        if (state.startingSparql) return { ok: false, message: 'The SPARQL service is starting.' };
+        state.startingSparql = true;
+        let folder;
+        try {
+          folder = await mkdtemp(join(profile, 'sparql-'));
+          const archive = state.archive;
+          const files = await workspace(state, 'portal-files', ['--out-dir', folder]);
+          if (!files.ok || archive !== state.archive || event.sender.isDestroyed()) {
+            await rm(folder, { recursive: true, force: true });
+            return files.ok ? { ok: false, message: 'The workspace changed.' } : files;
+          }
+          const classpath = [join(engine, 'lib', '*'), join(profile, 'engine-data', 'drivers', '*')].join(delimiter);
+          const args = ['-cp', classpath, 'it.unibz.inf.ontop.cli.Ontop',
+            'endpoint', '--host', '127.0.0.1', '--port', '0', '--disable-portal-page',
+            '--mapping', files.mapping, '--properties', files.properties];
+          if (files.ontology) args.push('--ontology', files.ontology);
+          if (files.facts) args.push('--facts', files.facts);
+          state.sparql = launch(java, args, { env: process.env, ready: /Tomcat started on port(?:\(s\))?[: ]+(\d+)/,
+            cleanup: folder, secrets: [state.jdbcPassword, process.env.DYONTOP_JDBC_PASSWORD] });
+          return await state.sparql.ready;
+        } catch {
+          if (folder) await rm(folder, { recursive: true, force: true });
+          return { ok: false, message: 'Could not prepare the SPARQL endpoint.' };
+        } finally {
+          state.startingSparql = false;
+        }
+      }
+      case 'stop-sparql':
+        state.sparql?.stop();
+        return { ok: true };
+      case 'choose-deployment': {
+        const choice = await dialog.showOpenDialog(window, {
+          title: 'Open a Dy-Ontop deployment', properties: ['openFile'],
+          filters: [{ name: 'Dy-Ontop deployment', extensions: ['properties'] }]
+        });
+        if (!choice.canceled) state.deployment = choice.filePaths[0];
+        return { ok: true, canceled: choice.canceled, deployment: state.deployment ? basename(state.deployment) : '' };
+      }
+      case 'start-actions': {
+        if (state.deployed?.running) return state.deployed.ready;
+        if (!state.deployment) return { ok: false, message: 'Select an Action deployment file.' };
+        const key = await deploymentKey(profile, state.deployment, input.key);
+        if (event.sender.isDestroyed()) return { ok: false, message: 'The Studio window closed.' };
+        if (state.deployed?.running) return state.deployed.ready;
+        const password = input.password || state.jdbcPassword || process.env.DY_ACTION_JDBC_PASSWORD || '';
+        state.deployed = launch(java, ['-jar', join(engine, 'action', 'server.jar'),
+          '--config', state.deployment, '--host', '127.0.0.1', '--port', '0'], {
+          env: { ...process.env, DY_ACTION_HMAC_KEY: key, DY_ACTION_JDBC_PASSWORD: password },
+          ready: /Dy-Ontop Action API listening on .*127\.0\.0\.1:(\d+)/,
+          secrets: [key, password]
+        });
+        return state.deployed.ready;
+      }
+      case 'stop-actions':
+        if (state.service?.endpoint === state.deployed?.url) {
+          state.service = null;
+          state.review = null;
+        }
+        state.deployed?.stop();
+        return { ok: true, connected: state.service !== null };
       case 'connect': {
         const service = { endpoint: input.endpoint, token: input.token };
         const result = await workspace(state, 'catalog', [], service);

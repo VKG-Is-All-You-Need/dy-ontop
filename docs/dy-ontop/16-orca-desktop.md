@@ -21,6 +21,13 @@ flowchart LR
 4. 在 Chat 输入「用 dyontop 打开设备维保示例。P-17 在哪个场站？PDF 和 Word 为哪些关系提供了证据？」工具会读取随包提供的 RDF、本体、PDF 和 DOCX。**New bot** 创建的 Bot 启用 **Host MCP servers** 后也能调用这些工具。
 5. 要在聊天中使用自己的工作区，添加一个文件夹项目，再在 **Settings → MCP servers** 注册 `dyontop agent mcp`，将 `--workspace` 指向对应 ZIP，并用 `--import-dir` 指定资料目录。 [工作区工具](14-agent-workspace.md) · [混合数据源](15-mixed-sources.md)
 
+## 查询、导入和启动服务
+
+- **资料导入**识别目录里的本体、映射、数据库连接和资料。发生文件选择冲突时，先在界面选择对应文件，再把结果保存为新的工作区 ZIP。
+- **SPARQL 查询**对当前工作区提供代码编辑器、查询结果和 SQL 计划。支持 SELECT、ASK、CONSTRUCT 和 DESCRIBE。运行查询使用现有 Ontop 引擎。
+- **服务管理**可启动当前工作区的标准 Ontop SPARQL endpoint，或使用现有 `server.properties` 启动 Dy-Ontop Action 服务。两项服务都在本机选用可用端口。界面显示连接地址，并提供停止按钮。
+- 动态本体服务沿用部署文件里的本体、读写映射、身份和工作流配置。启动后输访问令牌，便可回到对象视图预检和执行动作。Studio 为本地部署保留独立密钥，也可在启动时输入已有密钥。 [部署和 Action 契约](09-configured-workflows.md)
+
 Agent 可按现有权限生成配置草稿、查询本体、预览导入、编写 Action 草稿和执行预检。实际提交使用已有 Action 服务和人工确认，回执仍从事务审计读取。
 
 Studio 使用自己的应用标识、配置、项目和缓存。Windows 的设置、会话、快捷键和 MCP 配置位于 `%APPDATA%\Dy-Ontop Studio`，后台运行库位于 `%LOCALAPPDATA%\Dy-Ontop Studio`。Linux 的设置位于 `${XDG_CONFIG_HOME:-~/.config}/Dy-Ontop Studio`，示例和项目默认位于 `${XDG_DATA_HOME:-~/.local/share}/dyontop-studio`。首次运行注册 Studio 自己的本机工具。后续启动保留已保存的配置和资料。CLI 启动、账户复用和 MCP 配置限定在 Studio 及其工作区，原版 Orca 可并行运行。
@@ -44,7 +51,7 @@ gh release download v1.4.316 --repo stablyai/orca --pattern orca-ide_1.4.316_amd
 python3 -B build/distribution/src/orca/package-desktop.py \
   --orca-asset orca-ide_1.4.316_amd64.deb --source "$orca_source" \
   --distribution build/distribution/target/dyontop-5.6.0-SNAPSHOT.zip \
-  --jdk "$JAVA_HOME" --version '0.1.0~preview.15' --output dyontop-studio-linux-x64.deb
+  --jdk "$JAVA_HOME" --version '0.1.0~preview.16' --output dyontop-studio-linux-x64.deb
 ```
 
 Linux 安装包使用 Debian 的安装和卸载机制。Windows 便携构建用 MSVC 编译带有 Dy-Ontop 图标和版本资源的启动程序，将上游运行库装入独立的 `runtime` 目录。下载更新通过 Dy-Ontop Releases。

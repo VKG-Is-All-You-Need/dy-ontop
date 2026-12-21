@@ -49,6 +49,7 @@ final class StudioWorkspaceTools implements AutoCloseable {
         OBJECT("Read an object's properties", true, "class", "iri"),
         NEIGHBORS("Follow an object's incoming and outgoing links", true, "class", "iri"),
         QUERY("Run a read-only SPARQL query", true, "query", "file"),
+        PORTAL_FILES("Prepare files for the Ontop query portal", false, "out-dir"),
         PLAN("Reformulate SPARQL into a SQL plan", true, "query", "file"),
         VALIDATE("Validate the ontology, mappings and available Action drafts", true),
         TABLES("List tables at the selected JDBC source", true, "limit", "offset", "jdbc-file"),
@@ -255,6 +256,8 @@ final class StudioWorkspaceTools implements AutoCloseable {
                 var draft = workspace.deepCopy().put("mode", tool.command());
                 draft.withObjectProperty("documents").put("query", sparql);
                 return query.run(draft, trace, null);
+            case PORTAL_FILES:
+                return StudioPortalFiles.prepare(workspace, Path.of(required(input, "out-dir")));
             case VALIDATE:
                 return query.run(workspace.deepCopy().put("mode", "validate"), trace, null);
             case EDIT_MODEL:

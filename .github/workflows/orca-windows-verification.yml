@@ -61,8 +61,9 @@ jobs:
           if (Test-Path (Join-Path $installed 'Dy-Ontop Studio/Orca.exe')) {
             throw 'The Windows entry point still exposes Orca.'
           }
-          if ((Get-Item -LiteralPath $app).VersionInfo.ProductName -ne 'Dy-Ontop Studio') {
-            throw 'Windows does not identify this launcher as Dy-Ontop Studio.'
+          $version = (Get-Item -LiteralPath $app).VersionInfo
+          if ($version.ProductName -ne 'Dy-Ontop Studio' -or $version.FileDescription -ne 'Dy-Ontop Studio') {
+            throw "Unexpected Windows product metadata. Product '$($version.ProductName)'. Description '$($version.FileDescription)'."
           }
           Add-Type -AssemblyName System.Drawing
           $productIcon = [System.Drawing.Icon]::ExtractAssociatedIcon($app)

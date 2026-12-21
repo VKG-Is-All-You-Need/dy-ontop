@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { ArrowDownRight, CircleCheck, FolderOpen, Play, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { OntologyGraph, type ObjectNode, type Scene } from './OntologyGraph'
+import { ImportPanel, QueryPanel, RuntimePanel } from './OntologyTools'
 
 type Value = string | boolean
 type Parameter = { name: string; datatype: string; required: boolean }
@@ -13,7 +15,7 @@ type Suggestion = {
   parameters: Record<string, Value>
 }
 type Field = { iri: string; label: string; value: string; kind: string }
-type Result = Partial<Scene> & {
+export type Result = Partial<Scene> & {
   ok: boolean
   message?: string
   canceled?: boolean
@@ -25,9 +27,24 @@ type Result = Partial<Scene> & {
   reviewedVersion?: string
   validationCode?: string
   executionId?: string
+  kind?: string
+  plan?: string
+  value?: boolean
+  columns?: string[]
+  rows?: ({ value?: string } | null)[][]
+  truncated?: boolean
+  url?: string
+  sparql?: string
+  actionUrl?: string
+  deployment?: string
+  ready?: boolean
+  selected?: Record<string, string | string[]>
+  choose?: { role: string; options: string[] }[]
   response?: { ontology?: string; suggestions?: Suggestion[]; message?: string }
 }
-type Operation = 'open' | 'sample' | 'graph' | 'object' | 'neighbors' | 'database-password' | 'connect' | 'suggest' | 'preflight' | 'apply'
+type Operation = 'open' | 'sample' | 'graph' | 'object' | 'neighbors' | 'database-password' | 'connect' | 'suggest' | 'preflight' | 'apply' |
+  'query' | 'plan' | 'runtime-status' | 'start-sparql' | 'stop-sparql' | 'choose-deployment' | 'start-actions' | 'stop-actions' |
+  'preview-import' | 'import-workspace'
 
 declare global {
   interface Window {
@@ -39,7 +56,7 @@ const empty: Scene = { nodes: [], edges: [] }
 const displayName = (identifier: string): string =>
   identifier.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/^./, first => first.toUpperCase())
 
-async function ask(operation: Operation, input?: Record<string, unknown>): Promise<Result> {
+export async function ask(operation: Operation, input?: Record<string, unknown>): Promise<Result> {
   try {
     return await window.dyontop!.ontology(operation, input)
   } catch (error) {
@@ -58,6 +75,7 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
   const [failure, setFailure] = useState('')
   const [service, setService] = useState(0)
   const [graphKey, setGraphKey] = useState(0)
+  const [active, setActive] = useState('graph')
   const selected = scene.nodes.find(node => node.iri === selection)
 
   const refresh = useCallback(async (query = '', preserveSelection = false) => {
@@ -110,15 +128,25 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
         <span className="mr-auto max-w-52 truncate text-sm font-medium" title={workspace}>{workspace}</span>
-        <form className="flex gap-1" onSubmit={event => { event.preventDefault(); void refresh(search) }}>
+        {active === 'graph' && <form className="flex gap-1" onSubmit={event => { event.preventDefault(); void refresh(search) }}>
           <Input value={search} onChange={event => setSearch(event.target.value)} aria-label={t('Find an object', '查找对象')} placeholder={t('Find an object', '查找对象')} />
           <Button type="submit" size="icon" variant="outline" disabled={pending} aria-label={t('Search', '搜索')}><Search size={15} /></Button>
-        </form>
+        </form>}
         <Button variant="outline" disabled={pending} onClick={() => void choose('open')}><FolderOpen size={15} />{t('Open workspace', '打开工作区')}</Button>
         <Button variant="ghost" disabled={pending} onClick={() => void choose('sample')}>{t('Try maintenance example', '试用设备维保示例')}</Button>
       </div>
-      {failure && <p role="alert" className="border-b border-destructive/40 px-4 py-2 text-sm text-destructive">{failure}</p>}
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-auto md:grid-cols-[minmax(0,1fr)_minmax(290px,340px)] md:overflow-hidden">
+      <Tabs value={active} onValueChange={setActive} className="min-h-0 flex-1 gap-0">
+        <div className="border-b border-border px-4">
+          <TabsList variant="line" size="header" className="h-9">
+            <TabsTrigger value="graph">{t('Objects and Actions', '对象与动作')}</TabsTrigger>
+            <TabsTrigger value="import">{t('Import', '资料导入')}</TabsTrigger>
+            <TabsTrigger value="query">{t('SPARQL', 'SPARQL 查询')}</TabsTrigger>
+            <TabsTrigger value="runtime">{t('Services', '服务管理')}</TabsTrigger>
+          </TabsList>
+        </div>
+        <TabsContent value="graph" forceMount className="flex min-h-0 flex-col data-[state=inactive]:hidden">
+          {failure && <p role="alert" className="border-b border-destructive/40 px-4 py-2 text-sm text-destructive">{failure}</p>}
+          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-auto md:grid-cols-[minmax(0,1fr)_minmax(290px,340px)] md:overflow-hidden">
         <section aria-label={t('Business relationships', '业务关系')} className="relative min-h-[310px] overflow-hidden md:min-h-0">
           {scene.nodes.length ? <OntologyGraph key={graphKey} scene={scene} selected={selection} onSelect={select} />
             : !pending && <p className="absolute inset-x-5 top-16 text-center text-sm text-muted-foreground">{t('No objects matched. Clear the search to see the workspace.', '没有匹配的对象。清空搜索可查看整个工作区。')}</p>}
@@ -137,7 +165,18 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
           <ActionConnection chinese={chinese} connected={service > 0} onConnect={() => setService(current => current + 1)} />
           {!example && <DatabaseAccess chinese={chinese} onConnect={() => void refresh(search, true)} />}
         </aside>
-      </div>
+          </div>
+        </TabsContent>
+        <TabsContent value="import" className="min-h-0 overflow-auto">
+          <ImportPanel request={ask} chinese={chinese} onImported={() => { setSearch(''); setActive('graph'); void refresh() }} />
+        </TabsContent>
+        <TabsContent value="query" forceMount className="min-h-0 overflow-auto data-[state=inactive]:hidden">
+          <QueryPanel request={ask} chinese={chinese} />
+        </TabsContent>
+        <TabsContent value="runtime" className="min-h-0 overflow-auto">
+          <RuntimePanel request={ask} chinese={chinese} onConnectionChange={connected => setService(current => connected ? current + 1 : 0)} />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }
