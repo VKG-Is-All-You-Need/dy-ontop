@@ -48,7 +48,10 @@ jobs:
           while IFS= read -r target; do
             case "$target" in
               linux-x64) extension=deb ;;
-              windows-x64) extension=zip ;;
+              windows-x64)
+                extension=zip
+                jq -e '.workflowName == "Orca desktop Windows verification"' <<< "$run_info" >/dev/null
+                ;;
               *) exit 1 ;;
             esac
             jq -e --arg target "$target" '

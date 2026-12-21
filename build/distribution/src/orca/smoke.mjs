@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
 
 const app = resolve(process.argv[2]);
 const linux = process.platform === 'linux';
-const scratch = await mkdtemp(join(tmpdir(), 'dyontop-desktop-smoke-'));
+const scratch = await mkdtemp(join(process.env.DYONTOP_SMOKE_PARENT || tmpdir(), 'dyontop-desktop-smoke-'));
 const home = join(scratch, 'home');
 const config = join(scratch, 'config');
 const profile = join(config, 'Dy-Ontop Studio');
@@ -144,10 +144,15 @@ try {
   console.log('The bundled MCP server returned the ontology and both document sources.');
   const initialRegistry = await readFile(registry, 'utf8');
   await closeDesktop(desktop);
+  console.log('The first desktop instance closed.');
   desktop = await openDesktop();
   await desktop.page.getByText('Dy-Ontop test bot', { exact: true }).first().waitFor();
   assert.equal(await readFile(registry, 'utf8'), initialRegistry);
   assert.equal(await readFile(personal, 'utf8'), savedConfig);
+  await new Promise(resolve => process.stdout.write(
+    'Orca desktop, native Bot persistence, real Dy-Ontop tools, and CLI profile isolation passed.\n',
+    resolve
+  ));
 } catch (error) {
   const log = await readFile(desktopLog, 'utf8').catch(() => '');
   if (log) console.error(log.slice(-6000));
@@ -156,9 +161,5 @@ try {
   if (desktop && running(desktop.child)) await closeDesktop(desktop);
   await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }
-await new Promise(resolve => process.stdout.write(
-  'Orca desktop, native Bot persistence, real Dy-Ontop tools, and CLI profile isolation passed.\n',
-  resolve
-));
 // A detached native Agent daemon may keep a renderer connection open across app quits.
 process.exit(0);

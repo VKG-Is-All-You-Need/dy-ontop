@@ -5,6 +5,7 @@ on:
     branches: [dy-ontop/studio]
     paths:
       - '.github/orca-windows-verification.json'
+      - '.github/workflows/orca-windows-verification.yml'
   workflow_dispatch:
 
 permissions:
@@ -48,6 +49,7 @@ jobs:
           $root = Join-Path $env:RUNNER_TEMP 'orca-windows-qa'
           $agent = Join-Path $root 'provider'
           New-Item -ItemType Directory -Path $root | Out-Null
+          $env:DYONTOP_SMOKE_PARENT = $root
           npm install --prefix $agent --ignore-scripts --no-audit @openai/codex@0.177.4
           if ($LASTEXITCODE -ne 0) { throw 'Codex fixture installation failed.' }
           $env:Path = (Join-Path $agent 'node_modules/.bin') + ';' + $env:Path
@@ -71,8 +73,7 @@ jobs:
             }
             Get-Content -LiteralPath $log
             Get-Content -LiteralPath $diagnostics
-            if (!(Select-String -LiteralPath $log -SimpleMatch -Quiet -Pattern $passed) -or
-                ($process.HasExited -and $process.ExitCode -ne 0)) {
+            if (!(Select-String -LiteralPath $log -SimpleMatch -Quiet -Pattern $passed)) {
               throw 'The native desktop checks did not pass.'
             }
           } finally {

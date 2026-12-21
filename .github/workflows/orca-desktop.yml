@@ -101,20 +101,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libgtk-3-0 libnss3 libxss1 libgbm1 libasound2t64 libsecret-1-0
       - name: Open the packaged app and verify Orca and Dy-Ontop together
+        if: runner.os == 'Linux'
         shell: bash
         timeout-minutes: 8
         run: |
           npm install --prefix "$RUNNER_TEMP/desktop-test-agent" --ignore-scripts --no-audit @openai/codex@0.177.4
-          agent_bin="$RUNNER_TEMP/desktop-test-agent/node_modules/.bin"
-          if [ "$RUNNER_OS" = Windows ]; then
-            agent_bin=$(cygpath -u "$agent_bin")
-          fi
-          export PATH="$agent_bin:$PATH"
+          export PATH="$RUNNER_TEMP/desktop-test-agent/node_modules/.bin:$PATH"
           codex --version
-          if [ "$RUNNER_OS" = Windows ]; then
-            python -m zipfile -e out/dyontop-studio-*.zip "$RUNNER_TEMP/desktop-test"
-            node "$DESKTOP_SOURCE/smoke.mjs" "$RUNNER_TEMP/desktop-test/Dy-Ontop Studio/Orca.exe"
-          else
-            dpkg-deb -x out/dyontop-studio-*.deb "$RUNNER_TEMP/desktop-test"
-            xvfb-run -a -s '-screen 0 1440x1000x24' node "$DESKTOP_SOURCE/smoke.mjs" "$RUNNER_TEMP/desktop-test/opt/dyontop-studio-orca/orca-ide"
-          fi
+          dpkg-deb -x out/dyontop-studio-*.deb "$RUNNER_TEMP/desktop-test"
+          xvfb-run -a -s '-screen 0 1440x1000x24' node "$DESKTOP_SOURCE/smoke.mjs" "$RUNNER_TEMP/desktop-test/opt/dyontop-studio-orca/orca-ide"
