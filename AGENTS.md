@@ -15,7 +15,7 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 
 ## 开发规范
 
-- Orca 桌面版使用上游固定源码及原生界面。菜单、项目视图、Chat、Bot 会话、模型与斜杠命令沿用上游，不新增自写的桌面聊天运行层。Dy-Ontop 在应用内注册现有 Java MCP 工具并复用工作区、Ontop 和 Action 服务。上游改动限于应用身份、作用域及分发集成。测试在隔离的配置、项目目录和显示环境中运行，并比较个人 CLI 配置的内容。 [Orca 桌面版](docs/dy-ontop/16-orca-desktop.md)
+- Dy-Ontop Studio 是基于固定版本 Orca 开发的独立桌面软件。菜单、项目视图、Chat、Bot 会话、模型与斜杠命令沿用上游。Studio 的动态本体工作台和 Java MCP 使用同一套工作区、Ontop 和 Action 服务。产品身份、系统注册、数据目录、缓存和全局 CLI 写入边界必须与 Orca 隔离。验收同时检查已有 Orca 配置、个人 CLI 配置和新工作区的实际内容。 [桌面架构](docs/dy-ontop/16-orca-desktop.md)
 - 项目统一在 `dy-ontop/studio` 开发，以 `version5` 作为默认基线。需要更新默认分支时通过 PR 合并。设计、实现和测试按任务范围提交。源码分析和架构交付位于 `docs/dy-ontop/` 及本指南。
 - 使用 Maven Wrapper，保持根 POM 的 Java 11 源码及目标级别，并兼顾 CI 的 JDK 11 和 17。第三方版本沿用 reactor 版本管理，新增模块应声明实际直接依赖。
 - 沿用相关模块的命名、Guice 构造注入和资源管理惯例。优先用小范围增量接口复用查询代码。保持异常分类、失败原子性和正常入口的兼容性。

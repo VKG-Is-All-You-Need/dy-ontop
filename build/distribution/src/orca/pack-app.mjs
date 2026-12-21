@@ -14,6 +14,7 @@ try {
   for (const archivePath of asar.listPackage(original, {})) {
     const archiveFile = archivePath.slice(1);
     const path = archiveFile.split(sep).join('/');
+    if (/^out\/(preload|renderer)(\/|$)/.test(path)) continue;
     const entry = asar.statFile(original, archiveFile, false);
     const destination = join(staging, path);
     if (entry.files) continue;
@@ -35,11 +36,15 @@ try {
   if (originalPackage.version !== version || originalPackage.main !== './out/main/index.js') {
     throw new Error('The upstream Orca application package does not match the pinned desktop build.');
   }
-  await cp(join(build, 'main'), join(staging, 'out', 'main'), {
-    recursive: true,
-    filter: path => !path.endsWith('.map')
-  });
-  await cp(new URL('./desktop.cjs', import.meta.url), join(staging, 'desktop.cjs'));
+  for (const target of ['main', 'preload', 'renderer']) {
+    await cp(join(build, target), join(staging, 'out', target), {
+      recursive: true,
+      filter: path => !path.endsWith('.map') && basename(path) !== '.vite'
+    });
+  }
+  for (const script of ['desktop.cjs', 'ontology.cjs']) {
+    await cp(new URL(script, import.meta.url), join(staging, script));
+  }
   await writeFile(manifest, JSON.stringify({
     ...originalPackage,
     productName: 'Dy-Ontop Studio',
@@ -51,7 +56,8 @@ try {
     const absolute = join(entry.parentPath, entry.name);
     const path = relative(staging, absolute).split(sep).join('/');
     const chunk = path.startsWith('out/main/chunks/');
-    const passthrough = unpacked.has(path) || (chunk && (basename(path).startsWith('node-') || !path.endsWith('.js')));
+    const passthrough = unpacked.has(path) || path.startsWith('out/renderer/') ||
+      (chunk && (basename(path).startsWith('node-') || !path.endsWith('.js')));
     if (entry.isDirectory()) {
       streams.push({ type: 'directory', path, unpacked: false });
     } else {

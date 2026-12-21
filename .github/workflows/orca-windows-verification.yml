@@ -56,7 +56,29 @@ jobs:
           $archive = Get-ChildItem candidate -Filter '*.zip' | Select-Object -First 1
           $installed = Join-Path $root 'installed'
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $installed
-          $app = Join-Path $installed 'Dy-Ontop Studio/Orca.exe'
+          $app = Join-Path $installed 'Dy-Ontop Studio/Dy-Ontop Studio.exe'
+          $runtime = Join-Path $installed 'Dy-Ontop Studio/runtime/Orca.exe'
+          if (Test-Path (Join-Path $installed 'Dy-Ontop Studio/Orca.exe')) {
+            throw 'The Windows entry point still exposes Orca.'
+          }
+          if ((Get-Item -LiteralPath $app).VersionInfo.ProductName -ne 'Dy-Ontop Studio') {
+            throw 'Windows does not identify this launcher as Dy-Ontop Studio.'
+          }
+          Add-Type -AssemblyName System.Drawing
+          $productIcon = [System.Drawing.Icon]::ExtractAssociatedIcon($app)
+          $runtimeIcon = [System.Drawing.Icon]::ExtractAssociatedIcon($runtime)
+          try {
+            $productStream = [System.IO.MemoryStream]::new()
+            $runtimeStream = [System.IO.MemoryStream]::new()
+            $productIcon.Save($productStream)
+            $runtimeIcon.Save($runtimeStream)
+            if ([Convert]::ToBase64String($productStream.ToArray()) -eq [Convert]::ToBase64String($runtimeStream.ToArray())) {
+              throw 'The Windows launcher still uses the Orca icon.'
+            }
+          } finally {
+            $productIcon.Dispose()
+            $runtimeIcon.Dispose()
+          }
           $script = Join-Path $PWD 'build/distribution/src/orca/smoke.mjs'
           npm ci --prefix (Split-Path $script) --ignore-scripts
           if ($LASTEXITCODE -ne 0) { throw 'Desktop test dependencies could not be installed.' }
@@ -65,7 +87,7 @@ jobs:
           $process = Start-Process -FilePath (Get-Command node.exe).Source `
             -ArgumentList @("`"$script`"", "`"$app`"") -PassThru -WindowStyle Hidden `
             -RedirectStandardOutput $log -RedirectStandardError $diagnostics
-          $passed = 'Orca desktop, native Bot persistence, real Dy-Ontop tools, and CLI profile isolation passed.'
+          $passed = 'Dy-Ontop Studio identity, ontology, Bot persistence, and Orca profile isolation passed.'
           try {
             for ($i = 0; $i -lt 180; $i++) {
               if ($process.HasExited -or (Select-String -LiteralPath $log -SimpleMatch -Quiet -Pattern $passed)) { break }

@@ -1,0 +1,310 @@
+import { useCallback, useEffect, useState } from 'react'
+import { ArrowDownRight, CircleCheck, FolderOpen, Play, Search } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { OntologyGraph, type ObjectNode, type Scene } from './OntologyGraph'
+
+type Value = string | boolean
+type Parameter = { name: string; datatype: string; required: boolean }
+type Suggestion = {
+  status: 'READY' | 'INPUT_REQUIRED' | 'BLOCKED'
+  message?: string
+  actionType: { apiName: string; targetParameter: string; parameters: Parameter[] }
+  parameters: Record<string, Value>
+}
+type Field = { iri: string; label: string; value: string; kind: string }
+type Result = Partial<Scene> & {
+  ok: boolean
+  message?: string
+  canceled?: boolean
+  name?: string
+  sample?: boolean
+  connected?: boolean
+  fields?: Field[]
+  reviewedVersion?: string
+  validationCode?: string
+  executionId?: string
+  response?: { ontology?: string; suggestions?: Suggestion[]; message?: string }
+}
+type Operation = 'open' | 'sample' | 'graph' | 'object' | 'neighbors' | 'connect' | 'suggest' | 'preflight' | 'apply'
+
+declare global {
+  interface Window {
+    dyontop?: { ontology: (operation: Operation, input?: Record<string, unknown>) => Promise<Result> }
+  }
+}
+
+const empty: Scene = { nodes: [], edges: [] }
+const displayName = (identifier: string): string =>
+  identifier.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/^./, first => first.toUpperCase())
+
+async function ask(operation: Operation, input?: Record<string, unknown>): Promise<Result> {
+  try {
+    return await window.dyontop!.ontology(operation, input)
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+export default function OntologyWorkspace({ chinese }: { chinese: boolean }): React.JSX.Element {
+  const t = (en: string, zh: string): string => chinese ? zh : en
+  const [scene, setScene] = useState<Scene>(empty)
+  const [selection, select] = useState<string | null>(null)
+  const [workspace, setWorkspace] = useState('')
+  const [search, setSearch] = useState('')
+  const [pending, setPending] = useState(false)
+  const [failure, setFailure] = useState('')
+  const [service, setService] = useState(false)
+  const [graphKey, setGraphKey] = useState(0)
+  const selected = scene.nodes.find(node => node.iri === selection)
+
+  const refresh = useCallback(async (query = '', preserveSelection = false) => {
+    setPending(true)
+    setFailure('')
+    const result = await ask('graph', { search: query })
+    if (result.ok && result.nodes && result.edges) {
+      setWorkspace(result.name ?? '')
+      setService(result.connected === true)
+      setScene({ nodes: result.nodes, edges: result.edges, limited: result.limited })
+      const first = result.nodes.find(node => node.type)?.iri ?? null
+      select(previous => preserveSelection && result.nodes?.some(node => node.iri === previous) ? previous : first)
+      setGraphKey(key => key + 1)
+    } else {
+      setFailure(result.message ?? 'Could not load the ontology.')
+    }
+    setPending(false)
+  }, [])
+
+  useEffect(() => { void refresh() }, [refresh])
+
+  async function choose(operation: 'open' | 'sample'): Promise<void> {
+    setPending(true)
+    setFailure('')
+    const result = await ask(operation)
+    if (result.ok && !result.canceled) {
+      setSearch('')
+      await refresh()
+    } else if (!result.ok) {
+      setFailure(result.message ?? t('Could not open the workspace.', '无法打开工作区。'))
+    }
+    setPending(false)
+  }
+
+  async function follow(node: ObjectNode): Promise<void> {
+    setPending(true)
+    setFailure('')
+    const result = await ask('neighbors', { type: node.type, iri: node.iri })
+    if (result.ok && result.nodes && result.edges) {
+      setScene({ nodes: result.nodes, edges: result.edges, limited: result.limited })
+      setGraphKey(key => key + 1)
+    } else {
+      setFailure(result.message ?? t('Could not load relationships.', '无法加载该对象的关系。'))
+    }
+    setPending(false)
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
+        <span className="mr-auto max-w-52 truncate text-sm font-medium" title={workspace}>{workspace}</span>
+        <form className="flex gap-1" onSubmit={event => { event.preventDefault(); void refresh(search) }}>
+          <Input value={search} onChange={event => setSearch(event.target.value)} aria-label={t('Find an object', '查找对象')} placeholder={t('Find an object', '查找对象')} />
+          <Button type="submit" size="icon" variant="outline" disabled={pending} aria-label={t('Search', '搜索')}><Search size={15} /></Button>
+        </form>
+        <Button variant="outline" disabled={pending} onClick={() => void choose('open')}><FolderOpen size={15} />{t('Open workspace', '打开工作区')}</Button>
+        <Button variant="ghost" disabled={pending} onClick={() => void choose('sample')}>{t('Try maintenance example', '试用设备维保示例')}</Button>
+      </div>
+      {failure && <p role="alert" className="border-b border-destructive/40 px-4 py-2 text-sm text-destructive">{failure}</p>}
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-auto md:grid-cols-[minmax(0,1fr)_minmax(290px,340px)] md:overflow-hidden">
+        <section aria-label={t('Business relationships', '业务关系')} className="relative min-h-[310px] overflow-hidden md:min-h-0">
+          {scene.nodes.length ? <OntologyGraph key={graphKey} scene={scene} selected={selection} onSelect={select} />
+            : !pending && <p className="absolute inset-x-5 top-16 text-center text-sm text-muted-foreground">{t('No objects matched. Clear the search to see the workspace.', '没有匹配的对象。清空搜索可查看整个工作区。')}</p>}
+          {pending && <span role="status" className="absolute left-4 top-4 rounded-md border border-border bg-card px-3 py-1.5 text-xs">{t('Reading the ontology…', '正在读取本体…')}</span>}
+          {scene.nodes.length > 0 && (
+            <div className="pointer-events-none absolute bottom-3 right-3 rounded-md border border-border bg-card px-2 py-1 text-xs text-muted-foreground">
+              {scene.nodes.length} {t('objects', '个对象')} · {scene.edges.length} {t('relationships', '条关系')}{scene.limited && t(' · partial view', ' · 部分结果')}
+            </div>
+          )}
+        </section>
+        <aside className="min-w-0 space-y-5 overflow-auto border-t border-border bg-card/55 p-4 md:border-l md:border-t-0">
+          {selected && <ObjectInspector key={selected.iri} node={selected} chinese={chinese} service={service}
+            related={scene.edges.filter(edge => edge.source === selection || edge.target === selection)
+              .map(edge => ({ label: edge.label, node: scene.nodes.find(node => node.iri === (edge.source === selection ? edge.target : edge.source)) }))}
+            onFollow={() => void follow(selected)} onSelect={select} onApplied={() => void refresh(search, true)} />}
+          <ActionConnection chinese={chinese} connected={service} onConnect={() => setService(true)} />
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+function ActionConnection({ chinese, connected, onConnect }: {
+  chinese: boolean; connected: boolean; onConnect: () => void
+}): React.JSX.Element {
+  const [endpoint, setEndpoint] = useState('')
+  const [token, setToken] = useState('')
+  const [feedback, setFeedback] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <details className="rounded-lg border border-border px-3 py-2">
+      <summary className="cursor-pointer text-sm font-medium">{connected
+        ? chinese ? 'Action 服务已连接' : 'Action service connected'
+        : chinese ? '连接 Action 服务' : 'Connect an Action service'}</summary>
+      <form className="mt-3 space-y-2" onSubmit={async event => {
+        event.preventDefault()
+        setFeedback('')
+        setBusy(true)
+        const result = await ask('connect', { endpoint, token })
+        setBusy(false)
+        if (result.ok) {
+          onConnect()
+          setToken('')
+          setFeedback(chinese ? '已连接' : 'Connected')
+        } else {
+          setFeedback(result.message ?? result.response?.message ?? (chinese ? '连接失败，请检查服务和令牌。' : 'Could not connect. Check the address and token.'))
+        }
+      }}>
+        <label className="block space-y-1 text-xs">{chinese ? '服务地址' : 'Service URL'}
+          <Input required value={endpoint} onChange={event => setEndpoint(event.target.value)} type="url" placeholder="https://…" />
+        </label>
+        <label className="block space-y-1 text-xs">{chinese ? '访问令牌' : 'Access token'}
+          <Input required value={token} onChange={event => setToken(event.target.value)} type="password" autoComplete="off" />
+        </label>
+        <Button type="submit" size="sm" variant="outline" disabled={busy}>{chinese ? '连接' : 'Connect'}</Button>
+        <p role="status" className="break-words text-xs text-muted-foreground">{feedback}</p>
+      </form>
+    </details>
+  )
+}
+
+function ObjectInspector({ node, related, service, chinese, onFollow, onSelect, onApplied }: {
+  node: ObjectNode
+  related: { label: string; node?: ObjectNode }[]
+  service: boolean
+  chinese: boolean
+  onFollow: () => void
+  onSelect: (iri: string) => void
+  onApplied: () => void
+}): React.JSX.Element {
+  const [details, setDetails] = useState<Result>()
+  const [actions, setActions] = useState<Result>()
+  const [action, setAction] = useState<Suggestion>()
+  const [receipt, setReceipt] = useState('')
+  const [revision, setRevision] = useState(0)
+  const t = (en: string, zh: string): string => chinese ? zh : en
+
+  useEffect(() => {
+    let current = true
+    if (node.type) void ask('object', { type: node.type, iri: node.iri }).then(result => {
+      if (current) setDetails(result)
+    })
+    if (service) void ask('suggest', { iri: node.iri }).then(result => {
+      if (current) setActions(result)
+    })
+    return () => { current = false }
+  }, [node.iri, node.type, service, revision])
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <p className="text-xs font-medium text-violet-500 dark:text-violet-300">{node.typeLabel}</p>
+        <h3 className="break-words text-xl font-semibold" title={node.iri}>{node.label}</h3>
+        {node.state && <p className="mt-1 text-sm text-muted-foreground">{node.state}</p>}
+      </div>
+      {receipt && <p role="status" className="break-words rounded-lg border border-emerald-600/40 p-3 text-sm"><CircleCheck size={15} className="mr-1 inline text-emerald-600" />{t('Action applied. Receipt', '动作已执行。回执')} {receipt}</p>}
+      <section className="space-y-2">
+        <h4 className="text-sm font-semibold">{t('Actions on this object', '此对象的动作')}</h4>
+        {!service && <p className="text-sm text-muted-foreground">{t('Connect a published Action service to check what can run here.', '连接已发布的 Action 服务，查看此对象可执行的动作。')}</p>}
+        {service && !actions && <p role="status" className="text-sm">{t('Checking permissions and conditions…', '正在检查权限和前置条件…')}</p>}
+        {service && actions?.ok && !actions.response?.suggestions?.length && <p className="text-sm text-muted-foreground">{t('No published Actions for this object.', '这个对象没有已发布的动作。')}</p>}
+        {service && actions && !actions.ok && <p role="alert" className="text-sm text-destructive">{actions.message ?? t('Action availability could not be checked.', '无法检查动作可用性。')}</p>}
+        {actions?.response?.suggestions?.map(item => (
+          <div key={item.actionType.apiName} className="space-y-1 rounded-lg border border-border p-2.5">
+            <Button variant="ghost" size="sm" className="max-w-full" disabled={item.status === 'BLOCKED'} onClick={() => setAction(item)}>
+              <Play size={13} /> <span className="truncate">{displayName(item.actionType.apiName)}</span>
+            </Button>
+            <p className="break-words px-2 text-xs text-muted-foreground">{item.status === 'READY'
+              ? t('Ready to review', '可预检') : item.status === 'INPUT_REQUIRED'
+                ? t('Needs input', '需要填写') : item.message ?? t('Blocked', '前置条件未通过')}</p>
+          </div>
+        ))}
+        {action && actions?.response?.ontology && <ActionForm key={action.actionType.apiName} action={action}
+          ontology={actions.response.ontology} chinese={chinese}
+          onApplied={id => { setReceipt(id); setAction(undefined); setRevision(n => n + 1); onApplied() }} />}
+      </section>
+      <section className="space-y-2">
+        <h4 className="text-sm font-semibold">{t('Relationships', '业务关系')}</h4>
+        {related.map(({ label, node: neighbor }) => neighbor && (
+          <button key={`${label}-${neighbor.iri}`} type="button" onClick={() => onSelect(neighbor.iri)}
+            className="flex w-full items-start gap-1.5 rounded-md border border-border p-2 text-left text-sm hover:bg-muted">
+            <ArrowDownRight size={14} className="mt-0.5 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 break-words"><span className="block text-xs text-muted-foreground">{label}</span>{neighbor.label}</span>
+          </button>
+        ))}
+        {node.type && <Button variant="outline" size="sm" onClick={onFollow}>{t('Explore neighbors', '查看相邻对象')}</Button>}
+      </section>
+      {details?.fields?.some(field => field.kind === 'literal') && <section className="space-y-2">
+        <h4 className="text-sm font-semibold">{t('Properties', '属性')}</h4>
+        <dl className="space-y-2">{details.fields.filter(field => field.kind === 'literal').map(field => (
+          <div key={`${field.iri}-${field.value}`} className="text-sm">
+            <dt className="text-xs text-muted-foreground">{field.label}</dt>
+            <dd className="break-words">{field.value}</dd>
+          </div>
+        ))}</dl>
+      </section>}
+    </div>
+  )
+}
+
+function ActionForm({ action, ontology, chinese, onApplied }: {
+  action: Suggestion; ontology: string; chinese: boolean; onApplied: (id: string) => void
+}): React.JSX.Element {
+  const [values, setValues] = useState<Record<string, Value>>(action.parameters)
+  const [review, setReview] = useState<Result>()
+  const [busy, setBusy] = useState(false)
+  const [feedback, setFeedback] = useState('')
+  const t = (en: string, zh: string): string => chinese ? zh : en
+
+  function change(name: string, value: Value): void {
+    setReview(undefined)
+    setFeedback('')
+    setValues(current => ({ ...current, [name]: value }))
+  }
+
+  return (
+    <form className="space-y-2 rounded-lg border border-border bg-muted/45 p-3" onSubmit={async event => {
+      event.preventDefault()
+      setBusy(true)
+      setFeedback('')
+      setReview(await ask('preflight', {
+        ontology, action: action.actionType.apiName,
+        parameters: Object.fromEntries(Object.entries(values).filter(([, value]) => value !== ''))
+      }))
+      setBusy(false)
+    }}>
+      <h5 className="text-sm font-semibold">{displayName(action.actionType.apiName)}</h5>
+      {action.actionType.parameters.filter(parameter => parameter.name !== action.actionType.targetParameter).map(parameter => (
+        <label key={parameter.name} className="block space-y-1 text-xs">
+          {displayName(parameter.name)}{parameter.required ? ' *' : ''}
+          {parameter.datatype.endsWith('#boolean')
+            ? <select className="block w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm" required={parameter.required} value={String(values[parameter.name] ?? '')} onChange={event => change(parameter.name, event.target.value === '' ? '' : event.target.value === 'true')}>
+              <option value="">{t('Choose…', '请选择…')}</option><option value="true">{t('Yes', '是')}</option><option value="false">{t('No', '否')}</option>
+            </select>
+            : <Input required={parameter.required} value={String(values[parameter.name] ?? '')} onChange={event => change(parameter.name, event.target.value)} />}
+        </label>
+      ))}
+      <Button type="submit" variant="outline" size="sm" disabled={busy}>{t('Review Action', '预检动作')}</Button>
+      {review && <p role="status" className={`break-words text-xs ${review.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-destructive'}`}>{review.ok
+        ? `${t('Checks passed', '预检通过')}${review.reviewedVersion ? ` · ${t('object version', '对象版本')} ${review.reviewedVersion}` : ''}`
+        : review.message ?? review.response?.message ?? review.validationCode ?? t('Checks failed', '预检未通过')}</p>}
+      {review?.ok && <Button type="button" size="sm" disabled={busy} onClick={async () => {
+        setBusy(true)
+        const result = await ask('apply')
+        setBusy(false)
+        if (result.ok && result.executionId) onApplied(result.executionId)
+        else if (!result.canceled) setFeedback(result.message ?? result.response?.message ?? result.validationCode ?? t('Action failed to finish.', '动作未执行完成。'))
+      }}>{t('Apply Action', '执行动作')}</Button>}
+      {feedback && <p role="alert" className="break-words text-xs text-destructive">{feedback}</p>}
+    </form>
+  )
+}

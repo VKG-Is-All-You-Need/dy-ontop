@@ -5,6 +5,7 @@ on:
     branches: [dy-ontop/studio]
     paths:
       - 'build/distribution/src/orca/**'
+      - 'build/distribution/src/desktop/studio-icon.png'
       - '.github/workflows/orca-desktop.yml'
   workflow_dispatch:
 
@@ -67,16 +68,22 @@ jobs:
         with:
           name: orca-dyontop-engine
           path: engine
-      - name: Build the pinned Orca main process
+      - name: Configure the Windows launcher compiler
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+      - name: Build the Dy-Ontop Studio desktop
         shell: bash
         run: |
           tag=$(node -p "require('./$DESKTOP_SOURCE/upstream.json').tag")
           git clone --config core.autocrlf=false --depth 1 --branch "$tag" https://github.com/stablyai/orca.git "$RUNNER_TEMP/orca-source"
           git -C "$RUNNER_TEMP/orca-source" apply "$PWD/$DESKTOP_SOURCE/orca-desktop.patch"
+          cp build/distribution/src/desktop/studio-icon.png "$RUNNER_TEMP/orca-source/resources/dyontop-studio.png"
+          mkdir -p "$RUNNER_TEMP/orca-source/src/renderer/src/components/dyontop"
+          cp "$DESKTOP_SOURCE"/renderer/*.tsx "$RUNNER_TEMP/orca-source/src/renderer/src/components/dyontop/"
           npm ci --prefix "$DESKTOP_SOURCE" --ignore-scripts
           cd "$RUNNER_TEMP/orca-source"
           npm exec --yes --package=pnpm@12.18.0 -- pnpm install --frozen-lockfile --ignore-scripts
-          ORCA_ELECTRON_VITE_TARGET=main npm exec --yes --package=pnpm@12.18.0 -- pnpm run build:electron-vite --mode production
+          npm exec --yes --package=pnpm@12.18.0 -- pnpm run build:electron-vite --mode production
       - name: Package the native application
         shell: bash
         env:
@@ -87,8 +94,8 @@ jobs:
           gh release download "$tag" --repo stablyai/orca --pattern "$asset" --dir "$RUNNER_TEMP"
           python -B "$DESKTOP_SOURCE/package-desktop.py" --orca-asset "$RUNNER_TEMP/$asset" \
             --source "$RUNNER_TEMP/orca-source" --distribution engine/dyontop-*.zip \
-            --jdk "$JAVA_HOME" --version '0.1.0~preview.14' \
-            --output "out/dyontop-studio-v0.1.0-preview.14-$DESKTOP_TARGET.$DESKTOP_EXTENSION"
+            --jdk "$JAVA_HOME" --version '0.1.0~preview.15' \
+            --output "out/dyontop-studio-v0.1.0-preview.15-$DESKTOP_TARGET.$DESKTOP_EXTENSION"
       - uses: actions/upload-artifact@v4
         with:
           name: orca-desktop-${{ matrix.target }}

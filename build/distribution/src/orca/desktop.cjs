@@ -1,6 +1,7 @@
 const { app } = require('electron');
 const { copyFileSync, constants, mkdirSync, readdirSync, writeFileSync } = require('node:fs');
 const { isAbsolute, join } = require('node:path');
+const { registerOntologyWorkbench } = require('./ontology.cjs');
 
 const engine = join(process.resourcesPath, 'dyontop-engine');
 const roaming = process.platform === 'win32' ? process.env.APPDATA : undefined;
@@ -13,10 +14,14 @@ const example = join(dataHome, 'Maintenance example');
 const registry = join(profile, 'mcp-servers', '.orca');
 
 process.env.DYONTOP_STUDIO = '1';
+process.env.DYONTOP_STUDIO_PROFILE = profile;
 process.env.DYONTOP_STUDIO_DATA = dataHome;
 process.env.ORCA_USER_DATA_PATH = profile;
+mkdirSync(profile, { recursive: true, mode: 0o700 });
 app.setPath('userData', profile);
+app.setPath('sessionData', profile);
 app.commandLine.appendSwitch('user-data-dir', profile);
+if (process.platform === 'linux') app.commandLine.appendSwitch('class', 'dyontop-studio');
 
 function createOnce(create) {
   try {
@@ -52,4 +57,5 @@ createOnce(() => writeFileSync(join(registry, 'bot-tools.json'), JSON.stringify(
   mode: 0o600
 }));
 
+registerOntologyWorkbench({ engine, profile, sample: example });
 require('./out/main/index.js');

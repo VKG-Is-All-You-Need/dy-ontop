@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -10,6 +10,8 @@ import { chromium } from 'playwright-core';
 
 const app = resolve(process.argv[2]);
 const linux = process.platform === 'linux';
+const runtime = linux ? app : join(dirname(app), 'runtime', 'Orca.exe');
+const resources = join(dirname(runtime), 'resources');
 const scratch = await mkdtemp(join(process.env.DYONTOP_SMOKE_PARENT || tmpdir(), 'dyontop-desktop-smoke-'));
 const home = join(scratch, 'home');
 const config = join(scratch, 'config');
@@ -17,26 +19,36 @@ const profile = join(config, 'Dy-Ontop Studio');
 const registry = join(profile, 'mcp-servers', '.orca', 'bot-tools.json');
 const desktopLog = join(scratch, 'desktop.log');
 const personal = join(home, '.codex', 'config.toml');
+const stockProfile = join(config, 'Orca');
+const stockConfig = join(home, '.orca');
+const stockCache = join(scratch, 'local', 'Orca');
 const savedConfig = '# Existing Codex preferences\nmodel = "gpt-5"\n';
+const existingOrca = '{"existingOrcaConfiguration":true}\n';
 const environment = {
   ...process.env,
   HOME: home, USERPROFILE: home, CODEX_HOME: dirname(personal),
   ...(linux ? { XDG_CONFIG_HOME: config } : { APPDATA: config }),
   XDG_CACHE_HOME: join(scratch, 'cache'), LOCALAPPDATA: join(scratch, 'local'),
-  XDG_DATA_HOME: join(scratch, 'data'), ORCA_BACKGROUND_LAUNCH: '1'
+  XDG_DATA_HOME: join(scratch, 'data'), ORCA_BACKGROUND_LAUNCH: '1',
+  ORCA_USER_DATA_PATH: stockProfile
 };
 await mkdir(dirname(personal), { recursive: true });
 await writeFile(personal, savedConfig);
+for (const directory of [stockProfile, stockConfig, stockCache]) {
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, 'keybindings.json'), existingOrca);
+}
 
 const running = child => child.exitCode === null && child.signalCode === null;
 
 function cli(args, input) {
-  const script = join(dirname(app), 'resources', 'app.asar.unpacked', 'out', 'cli', 'index.js');
-  const result = spawnSync(app, [script, ...args], {
+  const script = join(resources, 'app.asar.unpacked', 'out', 'cli', 'index.js');
+  const executable = linux ? runtime : join(resources, 'bin', 'orca.exe');
+  const result = spawnSync(executable, linux ? [script, ...args] : args, {
     input, encoding: 'utf8', timeout: 45000,
     env: {
       ...environment, ELECTRON_RUN_AS_NODE: '1', ORCA_USER_DATA_PATH: profile,
-      ORCA_APP_EXECUTABLE: app, DYONTOP_STUDIO: '1'
+      ORCA_APP_EXECUTABLE: runtime, DYONTOP_STUDIO: '1'
     }
   });
   assert.equal(result.status, 0, result.error?.message || result.stderr);
@@ -69,7 +81,7 @@ function verifyTools() {
   assert.match(JSON.stringify(documents.result), /Service handover\.docx/);
 }
 
-async function openDesktop() {
+async function openDesktop(extraArgs = []) {
   const portReservation = createServer();
   portReservation.listen(0, '127.0.0.1');
   await once(portReservation, 'listening');
@@ -79,7 +91,8 @@ async function openDesktop() {
   let child;
   try {
     child = spawn(app, [
-      `--remote-debugging-port=${port}`, '--lang=en-US', ...(linux ? ['--ozone-platform=x11', '--no-sandbox'] : [])
+      `--remote-debugging-port=${port}`, '--lang=en-US', ...extraArgs,
+      ...(linux ? ['--ozone-platform=x11', '--no-sandbox'] : [])
     ], { cwd: dirname(app), env: environment, stdio: ['ignore', output.fd, output.fd] });
   } finally {
     await output.close();
@@ -87,7 +100,7 @@ async function openDesktop() {
   try {
     const deadline = Date.now() + 60000;
     for (;;) {
-      if (!running(child) || Date.now() > deadline) throw new Error('Orca desktop did not start');
+      if (!running(child) || Date.now() > deadline) throw new Error('Dy-Ontop Studio did not start');
       try {
         const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(3000) });
         if ((await response.json()).some(target => target.type === 'page')) break;
@@ -100,6 +113,7 @@ async function openDesktop() {
     const [page] = browser.contexts()[0].pages();
     page.setDefaultTimeout(30000);
     await page.getByRole('button', { name: 'Settings', exact: true }).waitFor({ timeout: 30000 });
+    assert.equal(await page.title(), 'Dy-Ontop Studio');
     return { child, browser, page };
   } catch (error) {
     child.kill();
@@ -121,12 +135,31 @@ async function closeDesktop({ child, browser, page }) {
 let desktop;
 try {
   desktop = await openDesktop();
-  console.log('The packaged Orca desktop opened.');
+  console.log('The packaged Dy-Ontop Studio desktop opened.');
+  await desktop.page.getByRole('dialog', { name: 'Dy-Ontop Studio' }).waitFor();
   const skip = desktop.page.getByRole('button', { name: 'Set up later' });
   await skip.click({ timeout: 15000 });
   await desktop.page.getByText('Start a chat with Codex', { exact: true }).waitFor();
   const tour = desktop.page.getByRole('button', { name: 'Skip tour' });
   if (await tour.isVisible()) await tour.click();
+  await desktop.page.getByText('Dy-Ontop Studio', { exact: true }).first().waitFor();
+  const icon = desktop.page.locator('img.titlebar-logo:visible').first();
+  await icon.waitFor();
+  assert.equal(await icon.evaluate(img => img.naturalWidth), 256);
+  const shortcutFile = await desktop.page.evaluate(() => window.api.keybindings.ensureFile());
+  assert.equal(resolve(shortcutFile.path), join(profile, 'keybindings.json'));
+  const ontologyButton = desktop.page.getByRole('button', { name: 'Ontology', exact: true }).first();
+  await ontologyButton.click();
+  const ontology = desktop.page.getByRole('dialog', { name: 'Dynamic ontology' });
+  await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
+  await ontology.getByLabel('Riverside Plant', { exact: true }).click();
+  await ontology.getByRole('heading', { name: 'Riverside Plant', exact: true }).waitFor();
+  await ontology.getByRole('button', { name: 'Explore neighbors' }).click();
+  await ontology.getByLabel('Pump P-17', { exact: true }).waitFor();
+  await ontology.getByText('Actions on this object', { exact: true }).waitFor();
+  if (process.env.DYONTOP_SMOKE_SCREENSHOT) await desktop.page.screenshot({ path: process.env.DYONTOP_SMOKE_SCREENSHOT });
+  await ontology.getByRole('button', { name: 'Close', exact: true }).click();
+  console.log('The branded ontology workbench opened, rendered connected objects, and followed a relationship.');
   const composer = desktop.page.locator('[data-native-chat-prompt-editor="true"]');
   await composer.pressSequentially('/');
   await desktop.page.getByText('/clear', { exact: true }).waitFor();
@@ -149,8 +182,12 @@ try {
   await desktop.page.getByText('Dy-Ontop test bot', { exact: true }).first().waitFor();
   assert.equal(await readFile(registry, 'utf8'), initialRegistry);
   assert.equal(await readFile(personal, 'utf8'), savedConfig);
+  for (const directory of [stockProfile, stockConfig, stockCache]) {
+    assert.deepEqual(await readdir(directory), ['keybindings.json']);
+    assert.equal(await readFile(join(directory, 'keybindings.json'), 'utf8'), existingOrca);
+  }
   await new Promise(resolve => process.stdout.write(
-    'Orca desktop, native Bot persistence, real Dy-Ontop tools, and CLI profile isolation passed.\n',
+    'Dy-Ontop Studio identity, ontology, Bot persistence, and Orca profile isolation passed.\n',
     resolve
   ));
 } catch (error) {

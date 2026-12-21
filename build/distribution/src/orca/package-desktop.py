@@ -15,7 +15,7 @@ from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "desktop"))
-from package import CLI, DESKTOP_SOURCES, make_runtime, native_platform, prepare_launcher
+from package import CLI, DESKTOP_SOURCES, app_icon, make_runtime, native_platform, prepare_launcher
 
 
 def stage_engine(engine, distribution, jdk, system):
@@ -35,14 +35,23 @@ def stage_engine(engine, distribution, jdk, system):
         "equipment.facts.ttl", "Site installation.pdf", "Service handover.docx"
     ]}
     java = engine / "runtime/bin" / ("java.exe" if system == "Windows" else "java")
-    result = subprocess.check_output([
+    command = [
         str(java), f"-Ddyontop.home={engine}",
         f"-Dlogback.configurationFile={engine / 'log/logback.xml'}", "-jar",
-        str(engine / "workspace-cli.jar"), "workspace", "import", "--import-dir", str(sample),
+        str(engine / "workspace-cli.jar"), "workspace",
+    ]
+    result = subprocess.check_output(command + [
+        "import", "--import-dir", str(sample),
         "--sources", json.dumps(sources), "--save-as", "Maintenance.zip"
-    ], text=True)
+    ], encoding="utf-8")
     if not (sample / "Maintenance.zip").is_file():
         raise RuntimeError(f"The bundled workspace import did not create Maintenance.zip.\n{result}")
+    draft = ["--workspace", str(sample / "Maintenance.zip")]
+    review = json.loads(subprocess.check_output(command + ["document-review", *draft], encoding="utf-8"))
+    subprocess.run(command + [
+        "document-accept", *draft, "--review-id", review["reviewId"], "--confirm",
+        "--out", str(sample / "Maintenance graph.zip"),
+    ], check=True, stdout=subprocess.DEVNULL)
 
 
 def stage_desktop(package, upstream_asset, native_app, version):
@@ -51,7 +60,7 @@ def stage_desktop(package, upstream_asset, native_app, version):
     desktop.write_text(
         "[Desktop Entry]\nName=Dy-Ontop Studio\n"
         "Exec=/opt/dyontop-studio-orca/orca-ide\nIcon=dyontop-studio-orca\n"
-        "Terminal=false\nType=Application\nStartupWMClass=orca-ide\n"
+        "Terminal=false\nType=Application\nStartupWMClass=dyontop-studio\n"
         "Categories=Development;IDE;\n",
         encoding="utf-8"
     )
@@ -83,6 +92,16 @@ def stage_desktop(package, upstream_asset, native_app, version):
     (native_app / "chrome-sandbox").chmod(0o4755)
 
 
+def build_windows_launcher(work, destination):
+    # Brand the user entry point without rewriting the upstream Electron executable.
+    app_icon(work, "Windows")
+    subprocess.run(["rc.exe", "/nologo", "/fo", "launcher.res", str(HERE / "windows-launcher.rc")],
+                   cwd=work, check=True)
+    subprocess.run(["cl.exe", "/nologo", "/O2", "/MT", str(HERE / "windows-launcher.c"),
+                    "launcher.res", "/link", "/SUBSYSTEM:WINDOWS", "user32.lib",
+                    f"/OUT:{destination / 'Dy-Ontop Studio.exe'}"], cwd=work, check=True)
+
+
 def extract_desktop(work, asset, system, seven_zip):
     package = work / "package"
     if system == "Linux":
@@ -96,7 +115,7 @@ def extract_desktop(work, asset, system, seven_zip):
                          or r"C:\Program Files\7-Zip\7z.exe")
         payload = "$PLUGINSDIR/app-64.7z"
         subprocess.run([executable, "e", str(asset), payload, f"-o{work}", "-y"], check=True)
-        native_app = package / "Dy-Ontop Studio"
+        native_app = package / "Dy-Ontop Studio" / "runtime"
         subprocess.run([executable, "x", str(work / "app-64.7z"), f"-o{native_app}", "-y"], check=True)
     return package, native_app
 
@@ -105,7 +124,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--orca-asset", "--orca-deb", dest="orca_asset", required=True, type=Path)
     parser.add_argument("--seven-zip", type=Path, help="7-Zip executable to unpack the upstream Windows installer")
-    parser.add_argument("--source", required=True, type=Path, help="Patched Orca source with built out/main")
+    parser.add_argument("--source", required=True, type=Path, help="Patched Orca source with built main and renderer")
     parser.add_argument("--distribution", required=True, type=Path)
     parser.add_argument("--jdk", required=True, type=Path)
     parser.add_argument("--version", required=True, help="Debian package version, e.g. 0.1.0~preview.14")
@@ -144,7 +163,9 @@ def main():
         else:
             if args.output.suffix != ".zip":
                 parser.error("Use a .zip output for the Windows portable package.")
-            shutil.make_archive(str(args.output.resolve().with_suffix("")), "zip", package, native_app.name)
+            application = native_app.parent
+            build_windows_launcher(work, application)
+            shutil.make_archive(str(args.output.resolve().with_suffix("")), "zip", package, application.name)
 
 
 if __name__ == "__main__":
