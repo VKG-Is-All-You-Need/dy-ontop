@@ -1523,8 +1523,15 @@ public final class DesktopSmokeAgent {
             if (onEdt(condition)) return;
             Thread.sleep(100);
         } while (System.nanoTime() < deadline);
-        throw new AssertionError("Timed out waiting for " + description + ". Studio status: "
+        var failure = new AssertionError("Timed out waiting for " + description + ". Studio status: "
                 + onEdt(() -> text("studio.status")));
+        Thread.getAllStackTraces().forEach((thread, stack) -> {
+            if (!thread.getName().startsWith("SwingWorker") && !thread.getName().startsWith("AWT-EventQueue")) return;
+            var worker = new IllegalStateException(thread.getName() + " is " + thread.getState());
+            worker.setStackTrace(stack);
+            failure.addSuppressed(worker);
+        });
+        throw failure;
     }
 
     private static <T> T onEdt(Callable<T> action) throws Exception {
