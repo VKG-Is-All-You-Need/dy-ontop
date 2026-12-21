@@ -9,6 +9,7 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.ImageIcon;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -26,6 +27,7 @@ import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,6 +58,9 @@ final class StudioTaskAssistant extends JPanel {
     private final JButton choose;
     private final JButton send;
     private final JButton open;
+    private final JPanel imageCard;
+    private final JLabel imagePreview;
+    private BufferedImage image;
     private final List<JButton> startButtons = new ArrayList<>();
     private JPanel start;
     private JButton followUp;
@@ -96,6 +101,9 @@ final class StudioTaskAssistant extends JPanel {
         var launchAgent = quietButton("studio.assistant.openCli", owner.text.get("menu.openAgentCli"));
         launchAgent.setIcon(StudioIcon.BOT.icon(16, PRIMARY));
         launchAgent.addActionListener(event -> owner.openAgentLauncher());
+        var wiki = quietButton("studio.assistant.wiki", t("wiki.title"));
+        wiki.addActionListener(event -> openWiki(null, null));
+        headerTools.add(wiki);
         headerTools.add(launchAgent);
         headerTools.add(mode);
         var modePanel = vertical(BASE);
@@ -136,6 +144,26 @@ final class StudioTaskAssistant extends JPanel {
         input.setBorder(new FlatScrollPaneBorder());
         input.putClientProperty(FlatClientProperties.STYLE, "arc: 12; focusWidth: 1");
         stacked(composer, input, 8);
+        imageCard = panel(new FlowLayout(FlowLayout.LEADING, 8, 3), PANEL);
+        imageCard.setVisible(false);
+        imagePreview = label("", 12f, Font.PLAIN, TEXT);
+        imagePreview.setName("studio.assistant.image.preview");
+        var copyImage = quietButton("studio.assistant.image.copy", t("image.copy"));
+        copyImage.addActionListener(event -> {
+            if (image == null) return;
+            try {
+                StudioPaneImage.copy(image);
+                owner.message(t("image.copied"), false);
+            } catch (IllegalStateException failure) {
+                owner.message(t("image.copyFailed"), true);
+            }
+        });
+        var removeImage = quietButton("studio.assistant.image.remove", t("image.remove"));
+        removeImage.addActionListener(event -> attachImage(null, ""));
+        imageCard.add(imagePreview);
+        imageCard.add(copyImage);
+        imageCard.add(removeImage);
+        stacked(composer, imageCard, 8);
         var footer = panel(new BorderLayout(8, 0), PANEL);
         footer.add(choose, BorderLayout.WEST);
         footer.add(source, BorderLayout.CENTER);
@@ -158,6 +186,30 @@ final class StudioTaskAssistant extends JPanel {
     }
 
     Path projectDirectory() { return projectHistory == null ? null : projectHistory.project(); }
+
+    void attachImage(BufferedImage attachment, String label) {
+        image = attachment;
+        imagePreview.setText(attachment == null ? "" : label);
+        imagePreview.setIcon(attachment == null ? null : new ImageIcon(StudioPaneImage.thumbnail(attachment)));
+        imageCard.setVisible(attachment != null);
+        revalidate();
+        repaint();
+    }
+
+    private void openWiki(String note, String markdown) {
+        if (owner.busy()) return;
+        var project = projectDirectory();
+        if (project == null) {
+            if (owner.confirm(t("wiki.title"), paragraph(t("wiki.project"), MUTED), "studio.wiki.createProject", t("createProject"))) {
+                createProject("", currentDraft(), () -> openWiki(note, markdown));
+            }
+            return;
+        }
+        new StudioWikiDialog(owner.window(), project, words, title -> {
+            goal.replaceSelection("[[" + title + "]] ");
+            goal.requestFocusInWindow();
+        }).open(note, markdown);
+    }
 
     void updateControls() {
         boolean ready = !owner.busy();
@@ -307,9 +359,17 @@ final class StudioTaskAssistant extends JPanel {
             reply(t("tooLong"), true);
             return;
         }
+        if (image != null && mode.getSelectedIndex() != 2) {
+            owner.message(t("image.mode"), false);
+            return;
+        }
         goal.setText("");
         append(t("role.user"), request, false);
         var local = StudioAgentGoal.local(request);
+        if (image != null) {
+            runBot(StudioAgentGoal.UNKNOWN, request);
+            return;
+        }
         if (local == StudioAgentGoal.SKILLS) { showSkills(); return; }
         if (mode.getSelectedIndex() == 0 || local == StudioAgentGoal.GUIDE) {
             advance(local, request);
@@ -345,18 +405,24 @@ final class StudioTaskAssistant extends JPanel {
             reply(StudioAgentCli.message(failure), true);
             return;
         }
-        var configuration = selected == null ? currentDraft() : selected.workspace();
-        if (configuration == null) {
-            reply(t("bot.needWorkspace"), false);
-            offer("import", this::chooseSource);
-            return;
-        }
+        var draft = selected == null ? currentDraft() : selected.workspace();
+        var configuration = draft == null ? owner.workspaceDraft() : draft;
         String endpoint = selected == null ? "" : selected.endpoint();
         String token = selected == null ? "" : owner.runtime.actionTokenFor(endpoint, selected.token());
         String executable = codexExecutable();
+        var projectDirectory = projectDirectory();
+        var attachment = image;
+        Path uiSession;
+        try { uiSession = owner.window().agentUiSession(owner); }
+        catch (java.io.IOException failure) {
+            reply(t("ui.sessionFailed"), true);
+            return;
+        }
         owner.work(t("bot.running"), () -> StudioCodexBot.run(executable, request, configuration, endpoint, token,
-                        owner.runtime.applicationData()), false,
-                result -> showBotResult(request, result));
+                        owner.runtime.applicationData(), projectDirectory, uiSession, attachment), false, result -> {
+                    if (result.path("ok").asBoolean() && image == attachment && attachment != null) attachImage(null, "");
+                    showBotResult(request, result);
+                });
     }
 
     private void showBotResult(String request, ObjectNode result) {
@@ -1050,6 +1116,21 @@ final class StudioTaskAssistant extends JPanel {
             latestReply.setName("studio.assistant.reply");
         }
         stacked(card, message, 0);
+        var references = StudioWiki.references(content);
+        for (var reference : references.subList(0, Math.min(references.size(), 8))) {
+            String name = reference.label.length() > 56 ? reference.label.substring(0, 55) + "…" : reference.label;
+            var link = quietButton("studio.assistant.wikiLink", "");
+            link.putClientProperty("html.disable", true);
+            link.setText(name + " ↗");
+            link.setToolTipText(reference.target);
+            link.addActionListener(event -> openWiki(reference.target, null));
+            stacked(card, link, 3);
+        }
+        if (assistant) {
+            var saveNote = quietButton("studio.assistant.saveNote", t("wiki.saveReply"));
+            saveNote.addActionListener(event -> openWiki(null, content));
+            stacked(card, saveNote, 4);
+        }
         stacked(messages, card, 8);
         messages.revalidate();
         javax.swing.SwingUtilities.invokeLater(() -> thread.getVerticalScrollBar().setValue(thread.getVerticalScrollBar().getMaximum()));

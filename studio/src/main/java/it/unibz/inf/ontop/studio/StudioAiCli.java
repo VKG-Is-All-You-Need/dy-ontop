@@ -240,7 +240,7 @@ final class StudioAiCli {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         if (!Provider.DRAFTING.contains(provider)) throw new Failure("provider");
         boolean codex = provider == Provider.CODEX;
-        if (codex) StudioCodexCli.requireExec(executable, directory, options.contains("--output-schema"));
+        if (codex) StudioCodexCli.requireExec(executable, directory, options.contains("--output-schema"), options.contains("--image"));
         var command = new ArrayList<>(executable);
         command.addAll(provider.arguments());
         command.addAll(options);

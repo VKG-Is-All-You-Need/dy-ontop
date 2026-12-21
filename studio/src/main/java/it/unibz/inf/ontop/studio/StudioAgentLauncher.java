@@ -144,6 +144,12 @@ final class StudioAgentLauncher {
             var selected = provider();
             var binary = commands.get(selected);
             Path target = directory;
+            Path session;
+            try { session = owner.window().agentUiSession(owner); }
+            catch (java.io.IOException failure) {
+                status.setText(t("failed"));
+                return;
+            }
             String override = overrides.getOrDefault(selected, "");
             controls.forEach(control -> control.setEnabled(false));
             status.setText(t("opening", name(selected)));
@@ -151,7 +157,7 @@ final class StudioAgentLauncher {
             new SwingWorker<Void, Void>() {
                 @Override protected Void doInBackground() throws Exception {
                     if (target.equals(localDirectory)) Files.createDirectories(target);
-                    StudioAgentTerminal.open(selected, binary, target, owner.runtime.applicationData(), owner.text.locale());
+                    StudioAgentTerminal.open(selected, binary, target, owner.runtime.applicationData(), owner.text.locale(), session);
                     return null;
                 }
 

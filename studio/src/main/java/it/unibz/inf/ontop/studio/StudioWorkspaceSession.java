@@ -134,6 +134,9 @@ final class StudioWorkspaceSession {
     }
 
     void navigate(String view) { window.navigate(this, view); }
+
+    void attachAgentImage(java.awt.image.BufferedImage image, String label) { assistant.attachImage(image, label); }
+
     void openCodexBot() {
         navigate("assistant");
         assistant.selectCodexBot();

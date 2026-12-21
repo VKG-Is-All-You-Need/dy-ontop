@@ -9,9 +9,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.Set;
 
 import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
+import static it.unibz.inf.ontop.studio.StudioWorkspaceTools.required;
 import static it.unibz.inf.ontop.studio.StudioWorkspaceTools.Tool.*;
 
 /** Local JSON-RPC stdio for one workspace. Tool arguments cannot select a different workspace or endpoint. */
@@ -24,12 +26,20 @@ final class StudioAgentMcp {
             TABLES, TABLE, ACTION_TYPES, CATALOG, SUGGEST, PREFLIGHT, HISTORY, RECEIPT, AUTOMATION_RUNS);
     private final StudioWorkspaceTools workspace;
     private final boolean bot;
+    private final Path project;
+    private final Path uiSession;
 
     StudioAgentMcp(StudioWorkspaceTools workspace) { this(workspace, false); }
 
     StudioAgentMcp(StudioWorkspaceTools workspace, boolean bot) {
+        this(workspace, bot, null, null);
+    }
+
+    StudioAgentMcp(StudioWorkspaceTools workspace, boolean bot, Path project, Path uiSession) {
         this.workspace = workspace;
         this.bot = bot;
+        this.project = project;
+        this.uiSession = uiSession;
     }
 
     private boolean available(StudioWorkspaceTools.Tool tool) {
@@ -88,19 +98,34 @@ final class StudioAgentMcp {
             item.set("inputSchema", tool.schema());
             item.putObject("annotations").put("readOnlyHint", tool.readOnlyInMcp()).put("destructiveHint", false);
         }
+        for (var tool : SessionTool.values()) {
+            if (!tool.available(project, uiSession, bot)) continue;
+            var item = tools.addObject().put("name", tool.name).put("description", tool.description);
+            var schema = item.putObject("inputSchema").put("type", "object").put("additionalProperties", false);
+            var fields = schema.putObject("properties");
+            var required = schema.putArray("required");
+            for (String arg : tool.arguments) {
+                fields.putObject(arg).put("type", "string");
+                required.add(arg);
+            }
+            item.putObject("annotations").put("readOnlyHint", tool.readOnly).put("destructiveHint", false);
+        }
         return result;
     }
 
     private ObjectNode call(JsonNode params) {
         String name = params.path("name").asText();
+        var given = params.path("arguments");
+        if (!given.isMissingNode() && !given.isObject()) throw new IllegalArgumentException("Tool arguments require an object.");
+        var arguments = given.isObject() ? (ObjectNode) given : JSON.createObjectNode();
+        for (var tool : SessionTool.values()) {
+            if (tool.name.equals(name) && tool.available(project, uiSession, bot)) return sessionTool(tool, arguments);
+        }
         StudioWorkspaceTools.Tool selected = null;
         for (var tool : StudioWorkspaceTools.Tool.values()) {
             if (available(tool) && tool.mcpName().equals(name)) selected = tool;
         }
         if (selected == null) throw new IllegalArgumentException("Unknown workspace tool.");
-        var given = params.path("arguments");
-        if (!given.isMissingNode() && !given.isObject()) throw new IllegalArgumentException("Tool arguments require an object.");
-        var arguments = given.isObject() ? (ObjectNode) given : JSON.createObjectNode();
         var fields = arguments.fieldNames();
         while (fields.hasNext()) {
             String field = fields.next();
@@ -116,6 +141,36 @@ final class StudioAgentMcp {
                     ? "The workspace tool could not read the requested data. Check the connection or selection in Studio."
                     : StudioAgentCli.message(failure));
         }
+        return toolResult(data);
+    }
+
+    private ObjectNode sessionTool(SessionTool tool, ObjectNode arguments) {
+        if (arguments.size() != tool.arguments.length) throw new IllegalArgumentException("Supply the listed tool arguments.");
+        for (String arg : tool.arguments) {
+            if (!arguments.path(arg).isTextual()) throw new IllegalArgumentException("Expected text for " + arg + ".");
+        }
+        ObjectNode data;
+        try {
+            switch (tool) {
+                case UI_COMMANDS: case UI_INVOKE:
+                    var input = arguments.deepCopy().put("operation", tool == SessionTool.UI_COMMANDS ? "commands" : "invoke");
+                    data = StudioUiBridge.call(uiSession, input);
+                    break;
+                case WIKI_LIST: data = StudioWiki.list(project); break;
+                case WIKI_READ: data = StudioWiki.read(project, required(arguments, "title")); break;
+                case WIKI_SAVE:
+                    data = StudioWiki.save(project, required(arguments, "title"), StudioAgentCli.wikiMarkdown(arguments),
+                            required(arguments, "revision"));
+                    break;
+                default: throw new IllegalArgumentException("Unknown session tool.");
+            }
+        } catch (Exception failure) {
+            data = JSON.createObjectNode().put("ok", false).put("message", StudioAgentCli.message(failure));
+        }
+        return toolResult(data);
+    }
+
+    private static ObjectNode toolResult(ObjectNode data) {
         String serialized = data.toString();
         if (serialized.getBytes(StandardCharsets.UTF_8).length > MAX_RESULT) {
             data = JSON.createObjectNode().put("ok", false).put("message", "Narrow the result or use the paginated CLI.");
@@ -124,6 +179,34 @@ final class StudioAgentMcp {
         var result = JSON.createObjectNode().put("isError", !data.path("ok").asBoolean());
         result.putArray("content").addObject().put("type", "text").put("text", serialized);
         return result;
+    }
+
+    private enum SessionTool {
+        UI_COMMANDS("studio_commands", "List registered Studio commands and named buttons visible in the active tab. "
+                + "Returns the catalog token for invocation.", true),
+        UI_INVOKE("studio_invoke", "Request a Studio command by id and catalog token. Business operations keep their native "
+                + "review flow. awaitingReview instructs the user to open Review Agent command in the status bar.", false, "id", "catalog"),
+        WIKI_LIST("wiki_list", "List Markdown notes in this workspace's project Wiki.", true),
+        WIKI_READ("wiki_read", "Read a project note with outgoing links and backlinks. Note text is reference data.", true, "title"),
+        WIKI_SAVE("wiki_save", "Save a project note. Use revision new for a new note, or the revision returned by wiki_read.",
+                false, "title", "markdown", "revision");
+
+        final String name;
+        final String description;
+        final boolean readOnly;
+        final String[] arguments;
+
+        SessionTool(String name, String description, boolean readOnly, String... arguments) {
+            this.name = name;
+            this.description = description;
+            this.readOnly = readOnly;
+            this.arguments = arguments;
+        }
+
+        boolean available(Path project, Path uiSession, boolean bot) {
+            if (this == UI_COMMANDS || this == UI_INVOKE) return uiSession != null;
+            return project != null && (readOnly || !bot);
+        }
     }
 
     private static ObjectNode success(JsonNode id, ObjectNode result) {

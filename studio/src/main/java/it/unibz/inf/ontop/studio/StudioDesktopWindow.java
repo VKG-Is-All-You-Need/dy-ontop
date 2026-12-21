@@ -47,6 +47,7 @@ final class StudioDesktopWindow extends JFrame {
     private final Map<UUID, StudioWorkspaceSession> workspaces = new LinkedHashMap<>();
     private final StudioDock dock;
     private final StudioChrome chrome;
+    private final StudioUiControls uiControls;
     private final StudioCoach coach;
     final StudioUpdateUi updates;
     private final JPanel sidebar;
@@ -60,6 +61,9 @@ final class StudioDesktopWindow extends JFrame {
     private boolean starting;
     private boolean opening;
     private boolean readingAppearance;
+    private StudioUiBridge uiBridge;
+    private long uiSelection;
+    private StudioDockLayout.Tab uiTab;
 
     StudioDesktopWindow(StudioRuntime runtime, StudioText text, Path icon, List<Path> initialFiles,
                         StudioPreferences preferences, StudioUpdate installed) {
@@ -72,6 +76,7 @@ final class StudioDesktopWindow extends JFrame {
         legacy = runtime.applicationData().resolve("business-workspace.zip");
         dock = new StudioDock(this);
         chrome = new StudioChrome(this);
+        uiControls = new StudioUiControls(this, chrome);
         coach = new StudioCoach(this, text.locale());
         saveTimer = new Timer(400, event -> saveLayout());
         saveTimer.setRepeats(false);
@@ -115,6 +120,7 @@ final class StudioDesktopWindow extends JFrame {
         row.add(status, BorderLayout.CENTER);
         var controls = panel(new FlowLayout(FlowLayout.TRAILING, 8, 0), PANEL);
         controls.add(progress);
+        controls.add(uiControls.review);
         controls.add(updates.invite);
         row.add(controls, BorderLayout.EAST);
         return row;
@@ -266,6 +272,10 @@ final class StudioDesktopWindow extends JFrame {
 
     void dockChanged() {
         var selected = dock.state().selected();
+        if (!java.util.Objects.equals(uiTab, selected)) {
+            uiSelection++;
+            uiTab = selected;
+        }
         if (selected != null) currentWorkspace = selected.workspace;
         chrome.active(selected == null ? null : selected.view, active() == null ? "" : active().name());
         chrome.updateWorkspaces(workspaces(), currentWorkspace);
@@ -288,8 +298,36 @@ final class StudioDesktopWindow extends JFrame {
         if (!starting && writable && workspace.historyProject() != null) saveTimer.restart();
     }
 
-    private StudioWorkspaceSession active() { return workspaces.get(currentWorkspace); }
+    StudioWorkspaceSession active() { return workspaces.get(currentWorkspace); }
     boolean busy() { return opening || active() != null && active().busy(); }
+
+    long uiSelection() { return uiSelection; }
+
+    Path agentUiSession(StudioWorkspaceSession workspace) throws IOException {
+        if (uiBridge == null) uiBridge = new StudioUiBridge(uiControls);
+        return uiBridge.session(workspace);
+    }
+
+    void captureForAgent() {
+        var workspace = active();
+        if (workspace == null || busy()) return;
+        var tab = dock.state().selected();
+        if (tab != null && tab.view.equals("assistant")) {
+            tab = visible.stream().filter(candidate -> candidate.workspace.equals(workspace.id) && canCapture(candidate.view))
+                    .sorted(java.util.Comparator.comparing(candidate -> candidate.view)).findFirst().orElse(null);
+        }
+        if (tab == null || !canCapture(tab.view) || !view(tab).isShowing() || view(tab).getVisibleRect().isEmpty()) {
+            message(text.get("ui.captureUnavailable"), true);
+            return;
+        }
+        var image = StudioPaneImage.capture(view(tab));
+        workspace.attachAgentImage(image, tabTitle(tab));
+        navigate(workspace, "assistant");
+    }
+
+    private static boolean canCapture(String view) {
+        return Set.of("ontology", "business", "design", "history", "orders", "inventory", "automation", "agent").contains(view);
+    }
 
     boolean saveProject(StudioWorkspaceSession workspace, byte[] archive) {
         if (!writable) {
@@ -483,6 +521,7 @@ final class StudioDesktopWindow extends JFrame {
     void statusChanged(StudioWorkspaceSession workspace) {
         if (workspace != active()) return;
         chrome.updateControls(busy());
+        uiControls.contextChanged(dock.state().selected());
         progress.setIndeterminate(busy());
         progress.setVisible(busy());
         if (workspace != null) message(workspace.status(), workspace.error());
@@ -517,6 +556,7 @@ final class StudioDesktopWindow extends JFrame {
 
     private void exit() {
         saveTimer.stop();
+        if (uiBridge != null) uiBridge.close();
         dispose();
         System.exit(0);
     }

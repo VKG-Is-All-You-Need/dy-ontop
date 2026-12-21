@@ -39,6 +39,44 @@ dyontop agent bot --project . --goal '找出不能审批的采购单，并说明
 
 Studio 让 Codex 自然发现临时会话目录中的 `.agents/skills/dyontop-bot/SKILL.md`，由单次 `-c` 参数登记本地 stdio 工具。全局 `config.toml`、个人 Skill 和其他项目保留原有设置。桌面会话沿用当前数据库连接与 Action 授权，本地工具进程读取会话上下文，Codex 收到任务和工具结果。请求完成后清理会话目录。接入沿用 Orca 按工作区限制 Skill 范围、核验提供者能力和交还人工判断的做法。启动只使用官方 CLI 文档提供的会话选项、配置项和 stdio MCP。 [Codex Skill 发现规则](https://developers.openai.com/codex/skills/) · [Codex MCP 配置](https://developers.openai.com/codex/mcp/) · [Orca 项目配置隔离](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/src/main/codex/structured/catalog/codex-project-config-isolation.ts) · [Orca Bots](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/docs/site/content/docs/bots/index.mdx)
 
+## 在聊天里用项目 Wiki
+
+在 **问 Agent → 项目 Wiki** 新建笔记。把「审批规则」和「供应商管理」这样的业务知识分别写成笔记，用 `[[供应商管理]]` 或 `[[供应商管理|供应商规则]]` 串起来。笔记侧栏同时显示它引用的笔记和引用它的笔记。点尚未创建的链接可以直接填写新笔记。
+
+点 **插入链接到聊天**，或在消息中输入相同的链接。Codex Bot 可以读取引用笔记及其反向链接。聊天中的链接可点开，也可把 Agent 的答复保存为笔记。笔记存为项目里的 `.dyontop/wiki/*.md`，与项目目录一起迁移。CLI 和有项目上下文的 MCP 共用同一目录和保存版本，避免覆盖在另一处修改过的笔记。
+
+链接语法移植自 Orca 的 MIT 实现。Markdown 正文由 CommonMark Java 解析，反向链接按笔记内容计算，界面参考 Logseq 的 Linked References。 [Orca 链接解析](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/src/renderer/src/components/editor/markdown/documents/markdown-doc-links.ts) · [CommonMark Java](https://github.com/commonmark/commonmark-java/tree/commonmark-parent-0.24.0) · [Logseq 反向引用](https://github.com/logseq/logseq/blob/e7967480bbf88cdfa227030739e30b50f2e293a0/src/main/frontend/components/reference.cljs)
+
+## 截图给 Agent
+
+在业务图谱、业务待办、业务设计或执行历史等视图，选择 **工具 → 截图给 Agent**。快捷键为 **Ctrl+Shift+I**，macOS 用 **⌘⇧I**。Studio 捕获可见的业务视图区，并在 **问 Agent** 显示预览。发送前可以移除或复制图片。在分屏聊天时，快捷键可捕获同一工作区中可见的业务视图。
+
+内置 Codex Bot 随消息发送确认保留的截图，使用官方 `codex exec --image`。其他支持视觉的 CLI 可以通过 **复制截图** 接收粘贴的图片。临时 PNG 在 Bot 请求结束后随会话清理。预览和发送交互参考 Orca 的聊天附件。 [Orca 图片附件源码](https://github.com/stablyai/orca/blob/5052fabcaf5f09b5ce1f3bece8f25e68f1559787/src/renderer/src/components/native-chat/paste/use-native-chat-generated-image-attach.ts) · [Codex CLI 参考](https://developers.openai.com/codex/cli/reference/)
+
+## 从 Agent 调用 Studio 命令
+
+从 Studio 打开的 CLI 可以列出已注册的全局命令和当前标签页中可见的命名按钮。使用本次目录返回的命令 ID 和令牌发起调用。切换工作区或标签页后，重新获取目录。Codex Bot 可以通过 stdio MCP 使用同一命令入口。
+
+```sh
+dyontop agent ui-commands
+dyontop agent ui-invoke --id global.nav.ontology --catalog TOKEN
+dyontop agent wiki-list --project .
+dyontop agent wiki-read --project . --title '供应商管理'
+dyontop agent wiki-save --project . --title '审批规则' --markdown '先检查 [[供应商管理]]。' --revision new
+```
+
+| 能力 | MCP 工具 |
+| --- | --- |
+| 发现当前窗口命令及其状态 | `studio_commands` |
+| 请求执行已发现的命令 | `studio_invoke`，接收 `id` 和 `catalog` |
+| 列出与读取项目笔记 | `wiki_list`、`wiki_read` |
+| 保存指定版本的笔记 | 项目 MCP 的 `wiki_save`，使用读取结果中的 `revision` 更新 |
+| 业务数据、导入、本体和 Action | 现有 `workspace_*` 工具及下文的 CLI 能力 |
+
+空闲时可直接导航或调整图谱缩放。需要交接时，窗口状态栏会出现 **查看 Agent 命令**，点开核对命令和标签页。Action 仍进入原有预检与确认。为表单提供业务值时，优先使用已定义的领域 API。按钮接口的范围是 Studio 注册的命令和当前页中的命名按钮。
+
+本地命令通道绑定 Studio 启动 Agent 时所在的工作区。端口只监听回环地址，权限随 Studio 会话结束。官方模型请求仍由每个 CLI 直接处理。命令注册沿用 Studio 菜单和命令面板，按 ID 查询的模式参考 VS Code。 [VS Code 命令注册源码](https://github.com/microsoft/vscode/blob/e7fb5e96c0730b9deb70b33781f98e2f35975036/src/vs/platform/commands/common/commands.ts)
+
 ## 保存和复用业务 Skill
 
 在 **AI Action 草稿审阅** 或已发布 Action 的表单里点 **保存为业务 Skill**。Studio 从当前 Action 带出名称、对象类型和版本，并填一个可编辑的使用场景。第一次保存时选择目录创建 Studio 项目。勾选 Claude Code 后，同一个 Skill 也会写到此项目的 `.claude/skills/`。

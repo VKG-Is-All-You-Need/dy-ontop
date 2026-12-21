@@ -90,6 +90,8 @@ final class StudioChrome {
         command("newAgent", "menu.newAgent", KeyStroke.getKeyStroke(KeyEvent.VK_N, SHORTCUT | InputEvent.SHIFT_DOWN_MASK),
                 owner::newAgentWorkspace);
         command("openAgentCli", "menu.openAgentCli", null, owner::openAgentLauncher);
+        command("captureForAgent", "ui.capture", KeyStroke.getKeyStroke(KeyEvent.VK_I, SHORTCUT | InputEvent.SHIFT_DOWN_MASK),
+                owner::captureForAgent);
         command("businessSkills", "menu.businessSkills", null, owner::showBusinessSkills);
         command("closeTab", "menu.closeTab", shortcut(KeyEvent.VK_W), owner::closeTab);
         command("splitRight", "menu.splitRight", null, owner::splitRight);
@@ -111,7 +113,10 @@ final class StudioChrome {
         command("updates", "update.menu", null, () -> owner.updates.check(true));
         command("about", "menu.about", null, () -> JOptionPane.showMessageDialog(owner,
                 owner.updates.version() + "\n\n" + text("app.about"), text("menu.about"), JOptionPane.INFORMATION_MESSAGE));
+        command("exit", "menu.exit", shortcut(KeyEvent.VK_Q), owner::requestClose);
     }
+
+    Map<String, Command> commands() { return java.util.Collections.unmodifiableMap(commands); }
 
     JMenuBar menuBar() {
         var bar = new JMenuBar();
@@ -119,10 +124,7 @@ final class StudioChrome {
         bar.setBorder(divider(0, 0, 1, 0, LINE));
         var file = menu("file", "new", "newAgent", "open", "export", "closeTab", "preferences");
         file.addSeparator();
-        var exit = new JMenuItem(text("menu.exit"));
-        exit.setAccelerator(shortcut(KeyEvent.VK_Q));
-        exit.addActionListener(event -> owner.requestClose());
-        file.add(exit);
+        file.add(new JMenuItem(commands.get("exit")));
         bar.add(file);
 
         var edit = new JMenu(text("menu.edit"));
@@ -149,7 +151,8 @@ final class StudioChrome {
         view.add(search);
         bar.add(view);
         bar.add(menu("samples", "nav.orders", "nav.inventory", "nav.automation"));
-        bar.add(menu("tools", "openAgentCli", "businessSkills", "nav.assistant", "nav.agent", "aiGraph", "aiAction", "nav.workbench", "drivers"));
+        bar.add(menu("tools", "openAgentCli", "captureForAgent", "businessSkills", "nav.assistant", "nav.agent", "aiGraph", "aiAction",
+                "nav.workbench", "drivers"));
         bar.add(menu("help", "hints", "guide", "updates", "about"));
         return bar;
     }

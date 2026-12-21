@@ -37,6 +37,7 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 - CLI 和 MCP 复用 Studio 的本体、读映射和 Action 逻辑。MCP 会话绑定启动时选定的工作区，提供探索和预检。正式提交使用已有授权、已审阅版本、事务和幂等入口。
 - 常规工作区与 **问 Agent** 同时提供。Agent 助手使用用户选择的文件或目录生成导入草稿，复用 Studio 读映射、本体和 Action 预检。向外部 AI CLI 分配工作时，只发送任务所需的上下文。MCP 的导入和草稿输出须限定到显式选择的目录，源文件保留，业务提交走独立确认。
 - Agent 屏幕提示绑定 Studio 注册的控件。提示文本不得触发控件动作。验收应覆盖实际锚点、步骤切换、关闭后继续操作，以及分屏或切换工作区后的提示范围。
+- Agent 界面命令通过显式工具调用发起。复用 Studio 注册的菜单命令和可见业务控件，绑定当前工作区及标签页，在切换后重新发现命令。业务变更保留正常表单、预检和确认。截图由用户选择捕获业务视图并预览，用官方 CLI 附件选项发送。项目 Wiki 使用项目内 Markdown 和版本检测，链接与截图均视为上下文数据。 [操作与协议](docs/dy-ontop/14-agent-workspace.md#从-agent-调用-studio-命令)
 - Studio 默认在所选项目目录内保存版本。快照复用凭据清理逻辑，恢复生成带来源的新配置草稿并保留未保存配置。Git 镜像由用户启用，使用项目内独立仓库。原生审计通过现有 Action 服务读取事务回执，继续遵循租户与调用者授权。
 - Studio 预览版使用 `dyontop-studio-v<版本>-preview.<序号>` 标签发布。GitHub Actions 验证实际桌面启动、内置数据库示例、CLI 和 Action 后发布同次运行的文件及 SHA-256 校验。桌面示例使用独立本地数据库，托管驱动从固定目录下载并校验后加载。
 - 分平台发布时，先用仓库发布凭据将版本标签指向通过验收的提交，再通过 `.github/studio-preview-release.json` 指定标签和运行编号。Windows、Linux 和 Intel Mac 从同一个 Draft Release 下载验收后一起公开，Apple 芯片包通过相同版本的原生验收后补到同一 Release，并更新校验清单。
@@ -56,6 +57,7 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 - 修改 Agent 工作区时，覆盖项目目录隔离、已有文件保护、链接路径拒绝和解除关联。用桌面发行包中的 CLI 和 MCP 连接独立 PostgreSQL，验证图谱、草稿校验、Action 预检、幂等提交和审计。
 - 修改业务 Skill 时，运行 `dyontop_desktop_booking.py --business-skill` 和 `--assistant`，检查版本匹配、草稿保存、重启后重新预检、真实提交和审计。校验标准 Skill 文件只写到所选项目，并检查业务输入和凭据的隔离。
 - 修改 Codex Bot 时，从原生包运行 `dyontop_desktop_booking.py --codex-bot`。检查 CLI 自动检测、旧版拒绝、公开的响应文件、临时 Skill、只读工具范围、实库预检、确认交接和用户配置保护。
+- 修改 Agent 界面命令、项目 Wiki 或图片附件时，用原生包验证 Markdown 正反向导航、截图预览、官方 `--image` 附件、过期目录拒绝和命令交接。外部 CLI 用 `dyontop_desktop_smoke.py --agent-launcher` 检查实际终端下的工作区绑定。
 - 修改 Agent 选择器时，从 Linux 原生包运行 `dyontop_desktop_smoke.py --agent-launcher`，检查真实终端、CLI 选择、指定目录与工作区默认值，以及仅在会话内提供的 `dyontop` 路径。
 - 修改 Agent 导入时，从未关联的资料目录验证识别、冲突处理、凭据清理、MCP 新建输出和导入后探索。用原生界面操作同一流程，并检查从 Agent 草稿打开的常规工作区带入正确的数据源。
 - 修改版本与审计时，用原生包验证版本摘要、历史恢复、保留未保存配置，以及按执行 ID 查询 PostgreSQL 回执和对象前后版本。验证在未启用 Git 时也能使用版本记录。

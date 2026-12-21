@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -36,13 +37,23 @@ final class StudioCodexCli {
     }
 
     static void requireExec(List<String> executable, Path directory, boolean structured) throws Exception {
+        requireExec(executable, directory, structured, false);
+    }
+
+    static void requireExec(List<String> executable, Path directory, boolean structured, boolean image) throws Exception {
         var help = probe(executable, directory, "exec", "--help");
-        if (help.exit != 0 || !supportsExec(help.output, structured)) throw new StudioAiCli.Failure("upgrade");
+        if (help.exit != 0 || !supportsExec(help.output, structured) || image && !publicOptions(help.output).contains("--image")) {
+            throw new StudioAiCli.Failure("upgrade");
+        }
     }
 
     static boolean supportsExec(String help, boolean structured) {
-        var advertised = PUBLIC_OPTION.matcher(help).results().map(match -> match.group(1)).collect(Collectors.toSet());
+        var advertised = publicOptions(help);
         return advertised.containsAll(SESSION_OPTIONS) && (!structured || advertised.contains("--output-schema"));
+    }
+
+    private static Set<String> publicOptions(String help) {
+        return PUBLIC_OPTION.matcher(help).results().map(match -> match.group(1)).collect(Collectors.toSet());
     }
 
     static ObjectNode inspect(String override) throws Exception {

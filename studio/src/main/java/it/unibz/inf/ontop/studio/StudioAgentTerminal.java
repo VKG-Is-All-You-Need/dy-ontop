@@ -23,12 +23,12 @@ import static it.unibz.inf.ontop.studio.StudioAiCli.Provider;
 public final class StudioAgentTerminal {
     private StudioAgentTerminal() {}
 
-    static void open(Provider provider, List<String> executable, Path directory, Path applicationData, Locale locale)
+    static void open(Provider provider, List<String> executable, Path directory, Path applicationData, Locale locale, Path session)
             throws IOException, InterruptedException, URISyntaxException {
         var folder = directory.toRealPath();
         if (!Files.isDirectory(folder)) throw new IOException("directory");
         var os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
-        var helper = helper(provider, executable, folder, locale, os.startsWith("windows"));
+        var helper = helper(provider, executable, folder, locale, os.startsWith("windows"), session);
         if (os.startsWith("mac")) {
             Files.createDirectories(applicationData);
             var file = Files.createTempFile(applicationData, "open-agent-", ".command",
@@ -50,7 +50,8 @@ public final class StudioAgentTerminal {
         }
     }
 
-    private static List<String> helper(Provider provider, List<String> executable, Path directory, Locale locale, boolean windows)
+    private static List<String> helper(Provider provider, List<String> executable, Path directory, Locale locale, boolean windows,
+                                       Path session)
             throws URISyntaxException {
         var java = Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java");
         var location = Path.of(StudioAgentTerminal.class.getProtectionDomain().getCodeSource().getLocation().toURI());
@@ -59,7 +60,7 @@ public final class StudioAgentTerminal {
                 : Arrays.stream(System.getProperty("java.class.path").split(Pattern.quote(File.pathSeparator)))
                         .map(path -> Path.of(path).toAbsolutePath().toString()).collect(Collectors.joining(File.pathSeparator));
         var command = new ArrayList<>(List.of(java.toString(), "-cp", classpath, StudioAgentTerminal.class.getName(),
-                provider.name(), locale.toLanguageTag(), directory.toString()));
+                provider.name(), locale.toLanguageTag(), directory.toString(), session.toString()));
         command.addAll(executable);
         return command;
     }
@@ -135,12 +136,14 @@ public final class StudioAgentTerminal {
 
     /** The desktop starts this entry point inside the chosen terminal. */
     public static void main(String[] args) {
-        if (args.length < 4) throw new IllegalArgumentException("Agent CLI and directory are required");
+        if (args.length < 5) throw new IllegalArgumentException("Agent CLI and directory are required");
         var provider = Provider.valueOf(args[0]);
         var words = ResourceBundle.getBundle("dyontop.studio.agent-launcher", Locale.forLanguageTag(args[1]));
         int exit = 1;
         try {
-            exit = agentProcess(provider, Arrays.asList(args).subList(3, args.length), Path.of(args[2])).start().waitFor();
+            var process = agentProcess(provider, Arrays.asList(args).subList(4, args.length), Path.of(args[2]));
+            process.environment().put(StudioUiBridge.ENV, args[3]);
+            exit = process.start().waitFor();
             if (exit != 0) System.err.printf(words.getString("terminal.exit") + "%n", exit);
         } catch (IOException e) {
             System.err.println(words.getString("terminal.failed"));

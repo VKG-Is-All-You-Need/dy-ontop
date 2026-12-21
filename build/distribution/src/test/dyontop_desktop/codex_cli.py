@@ -4,6 +4,7 @@
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tomllib
@@ -18,7 +19,8 @@ def bot(args):
             "model_provider=\"openai\"", "features.shell_tool=false"} <= set(args)
     assert not any(value.startswith(("features.unified_exec", "features.image_generation", "features.plugins")) for value in args)
     assert not {"--remote", "--trust", "app-server"} & set(args)
-    assert args[-1] == "-" and "Panel rehearsal" in sys.stdin.read()
+    prompt = sys.stdin.read()
+    assert args[-1] == "-" and "Panel rehearsal" in prompt
     assert not {"OPENAI_BASE_URL", "HTTPS_PROXY", "ALL_PROXY", "DYONTOP_JDBC_PASSWORD", "DYONTOP_ACTION_TOKEN",
                 "DYONTOP_STUDIO_ACTION_TOKEN"} & set(os.environ)
     assert Path(".agents/skills/dyontop-bot/SKILL.md").is_file() and not Path(".codex/config.toml").exists()
@@ -34,10 +36,29 @@ def bot(args):
         rpc(6, "tools/call", name="workspace_graph", arguments={"workspace": "other-project.zip"}),
         rpc(7, "tools/call", name="workspace_import", arguments={}),
     ]
-    process = subprocess.run([server["command"], *server["args"]],
-                             input="".join(json.dumps(item) + "\n" for item in messages),
-                             text=True, capture_output=True, check=True, timeout=45)
-    replies = {value["id"]: value for value in map(json.loads, process.stdout.splitlines())}
+    visual = "[[Room policy]]" in prompt
+    if visual:
+        attachment = Path(args[args.index("--image") + 1])
+        image = attachment.read_bytes()
+        assert attachment.parent == Path.cwd().parent
+        assert image[:8] == b"\x89PNG\r\n\x1a\n"
+        assert 200 <= struct.unpack_from(">I", image, 16)[0] <= 1400
+        messages += [
+            rpc(8, "tools/call", name="wiki_read", arguments={"title": "Room policy"}),
+            rpc(9, "tools/call", name="studio_commands"),
+            rpc(10, "tools/call", name="wiki_save", arguments={}),
+        ]
+
+    def exchange(requests):
+        process = subprocess.run([server["command"], *server["args"]],
+                                 input="".join(json.dumps(item) + "\n" for item in requests),
+                                 text=True, capture_output=True, check=True, timeout=45)
+        return {value["id"]: value for value in map(json.loads, process.stdout.splitlines())}
+
+    def response(replies, identifier):
+        return json.loads(replies[identifier]["result"]["content"][0]["text"])
+
+    replies = exchange(messages)
     assert replies[1]["result"]["protocolVersion"] == "2025-11-25"
     names = {tool["name"] for tool in replies[2]["result"]["tools"]}
     assert {"workspace_objects", "workspace_graph", "workspace_preflight"} <= names
@@ -46,6 +67,22 @@ def bot(args):
     assert not replies[4]["result"]["isError"] and "actionRevision" in replies[4]["result"]["content"][0]["text"]
     assert all(replies[i]["error"]["code"] == -32602 for i in (5, 6, 7))
     answer = {"state": "NEEDS_YOU", "next": "REVIEW", "summary": "Panel rehearsal passed its current booking rules."}
+    if visual:
+        assert {"studio_commands", "studio_invoke", "wiki_list", "wiki_read"} <= names
+        assert "wiki_save" not in names and replies[10]["error"]["code"] == -32602
+        note = response(replies, 8)
+        assert note["markdown"] == "Room services open at eight." and note["backlinks"] == ["Booking policy"]
+        catalog = response(replies, 9)
+        commands = {command["id"]: command for command in catalog["commands"]}
+        assert catalog["view"] == "assistant" and "global.nav.ontology" in commands
+        identifier = "view.studio.assistant.wiki"
+        assert commands[identifier]["review"]
+        actions = exchange([
+            rpc(11, "tools/call", name="studio_invoke", arguments={"id": identifier, "catalog": "expired"}),
+            rpc(12, "tools/call", name="studio_invoke", arguments={"id": identifier, "catalog": catalog["catalog"]}),
+        ])
+        assert not response(actions, 11)["ok"] and response(actions, 12)["state"] == "awaitingReview"
+        answer["summary"] += "\n\nSee [[Room policy]] for context."
     Path(args[args.index("--output-last-message") + 1]).write_text(json.dumps(answer))
     print("Codex progress is separate from the final answer file.")
 
@@ -57,7 +94,7 @@ if __name__ == "__main__":
     elif options == ["exec", "--help"]:
         print("  -s, --sandbox <MODE>\n      --skip-git-repo-check\n      --ignore-user-config\n      --ephemeral\n      --output-schema <FILE>")
         if Path(sys.argv[0]).name != "codex-old":
-            print("  -o, --output-last-message <FILE>")
+            print("  -o, --output-last-message <FILE>\n  -i, --image <FILE>...")
     elif options[-2:] == ["login", "status"]:
         print("Logged in using ChatGPT", file=sys.stderr)
     else:

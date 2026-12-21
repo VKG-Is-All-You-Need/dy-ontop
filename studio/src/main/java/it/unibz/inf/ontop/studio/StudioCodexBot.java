@@ -2,9 +2,12 @@ package it.unibz.inf.ontop.studio;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -22,6 +25,11 @@ final class StudioCodexBot {
 
     static ObjectNode run(String override, String goal, ObjectNode workspace, String endpoint, String actionToken,
                           Path applicationData) throws Exception {
+        return run(override, goal, workspace, endpoint, actionToken, applicationData, null, null, null);
+    }
+
+    static ObjectNode run(String override, String goal, ObjectNode workspace, String endpoint, String actionToken,
+                          Path applicationData, Path project, Path uiSession, BufferedImage image) throws Exception {
         if (goal.isBlank() || goal.length() > 1600) throw new IllegalArgumentException("Enter a Bot request of up to 1,600 characters.");
         if (workspace == null) throw new IllegalArgumentException("Open a Studio workspace before starting the project Bot.");
         var executable = StudioAiCli.find(CODEX, override);
@@ -44,6 +52,8 @@ final class StudioCodexBot {
             var scope = StudioProject.readWorkspace(workspace);
             scope.withObjectProperty("documents").retain("ontology", "mapping", "jdbc");
             payload.set("workspace", scope);
+            if (project != null) payload.put("project", StudioAgentProject.root(project).toString());
+            if (uiSession != null) payload.put("uiSession", uiSession.toString());
             byte[] data = JSON.writeValueAsBytes(payload);
             if (data.length > CONTEXT_LIMIT) throw new IllegalArgumentException("The Bot workspace exceeds its input limit.");
             // Only the Dy-Ontop stdio child reads this private session file. No credentials are put in Codex's input or environment.
@@ -51,7 +61,13 @@ final class StudioCodexBot {
             String prompt = "Use the $dyontop-bot skill. Reply in the user's language and finish with the required JSON response.\n\n"
                     + "User request:\n" + goal;
             try {
-                var reported = StudioAiCli.generate(CODEX, executable, prompt, working, options(working, launcher, context, schema));
+                var arguments = new ArrayList<>(options(working, launcher, context, schema));
+                if (image != null) {
+                    var attachment = run.resolve("studio-view.png");
+                    if (!ImageIO.write(image, "PNG", attachment.toFile())) throw new IOException("Studio could not encode the screenshot.");
+                    arguments.addAll(List.of("--image", attachment.toString()));
+                }
+                var reported = StudioAiCli.generate(CODEX, executable, prompt, working, arguments);
                 return result(reported);
             } catch (StudioAiCli.Failure failure) {
                 if (failure.reason.equals("upgrade")) return problem(failure.reason, failure.getMessage());

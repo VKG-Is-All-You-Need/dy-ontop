@@ -77,8 +77,16 @@ def terminal_workspace(_launcher, folder):
         record = shlex.quote(str(folder / f"{name}.record"))
         scratch = shlex.quote(str(folder / f"{name}.pending"))
         tool = tools / name
+        if name == "claude":
+            session = shlex.quote(str(folder / "claude-session"))
+            catalog = shlex.quote(str(folder / "claude-catalog"))
+            bridge = (f'test -f "$DYONTOP_STUDIO_UI_SESSION"\nprintf "%s" "$DYONTOP_STUDIO_UI_SESSION" > {session}\n'
+                      f'"$studio_cli" agent ui-commands > {catalog}\n')
+        else:
+            bridge = ""
         tool.write_text("#!/bin/sh\nset -eu\ntest -t 0 && test -t 1 || exit 7\n"
                         "studio_cli=$(command -v dyontop)\n"
+                        f"{bridge}"
                         "printf '%s\\n' \"$PWD\" \"${HTTPS_PROXY-unset}\" \"${OPENAI_BASE_URL-unset}\" "
                         "\"${DYONTOP_STUDIO_ACTION_TOKEN-unset}\" \"${OPENAI_API_KEY-unset}\" \"${ANTHROPIC_API_KEY-unset}\" "
                         f"\"$studio_cli\" \"$@\" > {scratch}\nmv {scratch} {record}\n")

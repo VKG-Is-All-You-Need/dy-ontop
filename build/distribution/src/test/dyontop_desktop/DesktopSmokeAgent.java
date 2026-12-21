@@ -420,6 +420,10 @@ public final class DesktopSmokeAgent {
         if (!claude.equals(List.of(project.toRealPath().toString(), "unset", "unset", "unset", "unset", "fixture-claude-key", studioCli))) {
             throw new AssertionError("The selected directory or terminal environment was not applied");
         }
+        if (!Files.readString(fixture.resolve("claude-catalog")).contains("global.nav.ontology")) {
+            throw new AssertionError("Studio command discovery did not work from the real Agent terminal");
+        }
+        verifyCliControls(studioCli, Files.readString(fixture.resolve("claude-session")));
 
         invokeMenu("studio.menu.openAgentCli");
         await("the last opened provider is remembered", () -> {
@@ -459,6 +463,39 @@ public final class DesktopSmokeAgent {
         selectAgentLaunchFile("studio.agentLauncher.executablePicker", fixture.resolve("CLI fixtures/local-agent"));
         click("studio.agentLauncher.open");
         agentRecord(fixture, "local-agent");
+    }
+
+    private static void verifyCliControls(String executable, String session) throws Exception {
+        String catalog = studioCli(executable, session, "ui-commands");
+        var token = java.util.regex.Pattern.compile("\"catalog\":\"([a-f0-9-]+)\"").matcher(catalog);
+        if (!token.find() || !catalog.contains("view.studio.assistant.wiki")) {
+            throw new AssertionError("The external Agent cannot discover commands on its active Studio pane: " + catalog);
+        }
+        String id = token.group(1);
+        String result = studioCli(executable, session, "ui-invoke", "--id", "global.nav.agent", "--catalog", id);
+        if (!result.contains("\"state\":\"dispatched\"")) throw new AssertionError("Navigation was not dispatched: " + result);
+        await("a global command opens its normal Studio tab", () -> find("studio.agent.codexBot") != null);
+        if (!studioCli(executable, session, "ui-invoke", "--id", "global.nav.assistant", "--catalog", id).contains("\"ok\":false")) {
+            throw new AssertionError("The old catalog was accepted in a different tab");
+        }
+        click("studio.nav.assistant");
+        await("Agent returns to the selected tab", () -> find("studio.assistant.openCli") != null);
+    }
+
+    private static String studioCli(String executable, String session, String... arguments) throws Exception {
+        var command = new ArrayList<>(List.of(executable, "agent"));
+        command.addAll(List.of(arguments));
+        var builder = new ProcessBuilder(command).redirectErrorStream(true);
+        builder.environment().put("DYONTOP_STUDIO_UI_SESSION", session);
+        builder.environment().remove("JAVA_TOOL_OPTIONS");
+        // A real Agent inherits the CLI adapter's filtered environment, not jpackage's JVM restart marker.
+        builder.environment().remove("_JPACKAGE_LAUNCHER");
+        var process = builder.start();
+        if (!process.waitFor(15, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            throw new AssertionError("The Studio CLI command timed out");
+        }
+        return new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private static void selectAgentCli(String name) throws Exception {
@@ -956,12 +993,36 @@ public final class DesktopSmokeAgent {
 
     private static void verifyCodexBot() throws Exception {
         await("existing PostgreSQL work queue", () -> row("studio.business.queue", "Panel rehearsal") >= 0);
+        invokeMenu("studio.menu.captureForAgent");
+        await("a real business screenshot is attached before sending", () -> {
+            var image = (JLabel) find("studio.assistant.image.preview");
+            return image != null && image.getIcon() != null && image.getIcon().getIconWidth() > 20;
+        });
+        click("studio.assistant.wiki");
+        click("studio.wiki.createProject");
+        await("project directory chooser", () -> find("studio.assistant.projectFolder") instanceof JFileChooser);
+        onEdt(() -> {
+            ((JTextField) find("studio.assistant.projectName")).setText("Rehearsal Wiki");
+            return null;
+        });
+        selectAgentLaunchFile("studio.assistant.projectFolder", Path.of(System.getProperty("java.io.tmpdir")));
+        await("project Wiki opens", () -> find("studio.wiki.markdown") != null);
+        editWiki("Booking policy", "Check [[Room policy|Rules for the room]].");
+        click("studio.wiki.link");
+        await("follow an unresolved link to a new note", () -> text("studio.wiki.title").equals("Room policy"));
+        editWiki("Room policy", "Room services open at eight.");
+        await("the reverse link is displayed", () -> {
+            var link = (AbstractButton) find("studio.wiki.link");
+            return link != null && "Booking policy".equals(link.getText());
+        });
+        click("studio.wiki.mention");
+        await("the note link is added to chat", () -> text("studio.assistant.goal").contains("[[Room policy]]"));
         click("studio.nav.agent");
         click("studio.agent.codexBot");
         await("Codex installation and sign-in are recognized automatically", () -> text("studio.assistant.codexStatus")
                 .equals("Codex CLI 0.170.0 is ready"));
         onEdt(() -> {
-            ((JTextComponent) find("studio.assistant.goal")).setText("Can Panel rehearsal be confirmed for 45 minutes?");
+            ((JTextComponent) find("studio.assistant.goal")).setText("Can Panel rehearsal be confirmed for 45 minutes? [[Room policy]]");
             return null;
         });
         click("studio.assistant.send");
@@ -970,10 +1031,30 @@ public final class DesktopSmokeAgent {
         if (!onEdt(() -> text("studio.assistant.reply").startsWith("Needs your decision"))) {
             throw new AssertionError("The preflight was not presented as a decision for the user");
         }
+        await("image upload is cleared and the Agent command awaits review", () ->
+                find("studio.assistant.image.preview") == null && find("studio.ui.review") != null && find("studio.wiki") == null);
+        click("studio.ui.review");
+        click("studio.ui.accept");
+        await("an accepted MCP request invokes the current tab button", () -> find("studio.wiki") != null);
+        click("studio.wiki.close");
+        await("Wiki closes", () -> find("studio.wiki") == null);
         click("studio.assistant.next.review");
         await("the Bot hands off to the existing Action form", () -> containsText(find("studio.business.action.form"), "Panel rehearsal"));
         click("studio.business.action.cancel");
         await("the operator can decline the review", () -> find("studio.business.action.form") == null);
+    }
+
+    private static void editWiki(String title, String markdown) throws Exception {
+        onEdt(() -> {
+            ((JTextField) find("studio.wiki.title")).setText(title);
+            ((JTextComponent) find("studio.wiki.markdown")).setText(markdown);
+            return null;
+        });
+        click("studio.wiki.save");
+        await("saved note " + title, () -> {
+            var editor = (JTextField) find("studio.wiki.title");
+            return editor != null && !editor.isEditable() && editor.getText().equals(title);
+        });
     }
 
     private static void verifyAssistant() throws Exception {

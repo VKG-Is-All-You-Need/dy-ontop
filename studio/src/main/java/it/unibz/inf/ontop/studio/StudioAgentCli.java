@@ -73,6 +73,24 @@ public final class StudioAgentCli {
     }
 
     private static int agent(String command, String[] args, PrintStream output) throws Exception {
+        if (command.equals("ui-commands") || command.equals("ui-invoke")) {
+            boolean invoke = command.equals("ui-invoke");
+            var request = options(args, invoke ? Set.of("id", "catalog") : Set.of());
+            request.put("operation", invoke ? "invoke" : "commands");
+            return print(output, StudioUiBridge.call(StudioUiBridge.environment(), request));
+        }
+        if (Set.of("wiki-list", "wiki-read", "wiki-save").contains(command)) {
+            var input = options(args, command.equals("wiki-list") ? Set.of("project") : command.equals("wiki-read")
+                    ? Set.of("project", "title") : Set.of("project", "title", "markdown", "revision"));
+            Path folder = project(input);
+            switch (command) {
+                case "wiki-list": return print(output, StudioWiki.list(folder));
+                case "wiki-read": return print(output, StudioWiki.read(folder, required(input, "title")));
+                default:
+                    return print(output, StudioWiki.save(folder, required(input, "title"),
+                            wikiMarkdown(input), required(input, "revision")));
+            }
+        }
         if (command.equals("skill")) {
             if (args.length != 2) throw new IllegalArgumentException("Use dyontop agent skill to print the skill.");
             output.print(new String(StudioAgentProject.skill(), StandardCharsets.UTF_8));
@@ -91,7 +109,8 @@ public final class StudioAgentCli {
                 var draft = workspace.activeDraft();
                 var endpoint = input.path("endpoint").asText(draft == null ? "" : draft.path("business").path("endpoint").asText());
                 return print(output, StudioCodexBot.run(input.path("codex").asText(""), required(input, "goal"), draft,
-                        endpoint, System.getenv("DYONTOP_ACTION_TOKEN"), StudioMain.dataDirectory()));
+                        endpoint, System.getenv("DYONTOP_ACTION_TOKEN"), StudioMain.dataDirectory(), wikiProject(input),
+                        StudioUiBridge.environment(), null));
             }
         }
         if (command.equals("mcp")) {
@@ -102,13 +121,18 @@ public final class StudioAgentCli {
                 try (var workspace = new StudioWorkspaceTools(draft, context.path("endpoint").asText(),
                         context.path("actionToken").asText(), bundle(), null, null,
                         Path.of(context.path("applicationData").asText()))) {
-                    new StudioAgentMcp(workspace, true).serve(System.in, output);
+                    new StudioAgentMcp(workspace, true, contextPath(context, "project"), contextPath(context, "uiSession"))
+                            .serve(System.in, output);
                 }
                 return 0;
             }
             var input = options(args, CONTEXT);
-            try (var workspace = context(input, false)) {
-                new StudioAgentMcp(workspace).serve(System.in, output);
+            var session = StudioUiBridge.environment();
+            if (session != null && !input.has("project") && !input.has("workspace") && !input.has("import-dir")) {
+                input.put("project", project(input).toString());
+            }
+            try (var workspace = context(input, session != null)) {
+                new StudioAgentMcp(workspace, false, wikiProject(input), session).serve(System.in, output);
             } catch (Exception failure) {
                 System.err.println(message(failure));
                 return 1;
@@ -242,6 +266,19 @@ public final class StudioAgentCli {
         return Path.of(input.path("project").asText("."));
     }
 
+    private static Path wikiProject(ObjectNode input) {
+        return input.has("workspace") || input.has("import-dir") && !input.has("project") ? null : project(input);
+    }
+
+    private static Path contextPath(ObjectNode context, String field) {
+        return context.path(field).isTextual() ? Path.of(context.path(field).asText()) : null;
+    }
+
+    static String wikiMarkdown(ObjectNode input) {
+        if (!input.path("markdown").isTextual()) throw new IllegalArgumentException("Supply Markdown note text.");
+        return input.path("markdown").asText();
+    }
+
     private static ObjectNode options(String[] args, Set<String> allowed) throws IOException {
         var result = JSON.createObjectNode();
         for (int i = 2; i < args.length; i++) {
@@ -283,6 +320,11 @@ public final class StudioAgentCli {
                     + "\n    install takes --workspace PROJECT_RELATIVE_ZIP"
                     + "\n    skill prints the project skill"
                     + "\n    business-skills [--project DIR] lists saved business Action skills"
+                    + "\n    wiki-list [--project DIR]"
+                    + "\n    wiki-read [--project DIR] --title TITLE"
+                    + "\n    wiki-save [--project DIR] --title TITLE --markdown TEXT --revision (new | REVISION)"
+                    + "\n    ui-commands lists commands in a Studio-launched Agent session"
+                    + "\n    ui-invoke --id ID --catalog TOKEN requests one discovered Studio command"
                     + "\n    mcp starts a local stdio tool server [--project DIR | --workspace ZIP] [--import-dir DIR] [--endpoint URL]"
                     + "\n    codex-status [--codex EXECUTABLE]"
                     + "\n    bot [--project DIR | --workspace ZIP] [--endpoint URL] [--codex EXECUTABLE] --goal TEXT"

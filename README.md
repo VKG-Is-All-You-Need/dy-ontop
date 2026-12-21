@@ -25,6 +25,8 @@ A purchase order belongs in a decision alongside its supplier and destination. T
 
 ## Watch Agent take a task from import to execution
 
+The development build adds linked project notes in **Ask Agent**, business-view screenshots for Codex Bot, and workspace-scoped Studio commands through CLI and MCP. Agents can reuse project context and request the same commands available in the native window. [Agent workspace guide](docs/dy-ontop/14-agent-workspace.md)
+
 Open **Ask Agent** in the development build and describe the work you want to do. The walkthrough creates a project, imports source files, opens the live ontology, and follows a booking from Action review through its audit receipt. See the native version timeline and restore an earlier configuration from inside Studio. The video also shows tips pointing to real controls, project-scoped skills, and actual MCP import, relationship, and preflight calls. It includes Chinese on-screen instructions, optional English captions, and chapter markers.
 
 [![Dy-Ontop Studio Agent walkthrough showing an imported ontology and its live booking relationships](docs/dy-ontop/assets/dy-ontop-studio-agent-zh.jpg)](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)

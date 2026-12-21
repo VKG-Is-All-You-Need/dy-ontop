@@ -57,6 +57,18 @@ to record a staged workspace. To examine an old version, export it with
 inside the project uses `--confirm` and records a new version with the source ID.
 Action receipts are available through the authorized audit service.
 
+## Use the project Wiki and the Studio window
+
+- Use `dyontop agent wiki-list` and `wiki-read --title TITLE` to explore notes and their backlinks.
+  Use `wiki-save --title TITLE --markdown TEXT --revision new` to create a note.
+  When editing, use the revision from the most recent read.
+- In an Agent launched via Studio, use `dyontop agent ui-commands` and pass the
+  returned id and catalog token to `dyontop agent ui-invoke --id ID --catalog TOKEN`.
+  Studio requests a human review for commands that need it and reports `awaitingReview`.
+  Rediscover commands after a workspace or tab change.
+- MCP exposes `wiki_list`, `wiki_read`, `wiki_save`, `studio_commands` and
+  `studio_invoke` when their respective context is bound.
+
 ## Work with published Actions
 
 Use the Action service address supplied for this task as `--endpoint`.

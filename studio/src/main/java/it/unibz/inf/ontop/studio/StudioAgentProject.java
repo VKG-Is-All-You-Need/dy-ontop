@@ -234,7 +234,7 @@ final class StudioAgentProject {
         return digest(read(path, MAX_SKILL)).equals(manifest.path("skillDigest").asText()) ? "managed" : "changed";
     }
 
-    private static String digest(byte[] data) throws Exception {
+    static String digest(byte[] data) throws Exception {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(data));
     }
 
@@ -271,7 +271,7 @@ final class StudioAgentProject {
         }
     }
 
-    private static void ensureDirectory(Path root, String name) throws IOException {
+    static void ensureDirectory(Path root, String name) throws IOException {
         Path dir = local(root, name);
         if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
             try { Files.createDirectory(dir); }
