@@ -102,16 +102,21 @@ def stage_desktop(package, upstream_asset, native_app, version):
 
 def build_windows_launchers(work, destination, source, version):
     app_icon(work, "Windows")
+    compiler = shutil.which("cl.exe")
+    if not compiler:
+        raise RuntimeError("Start Windows packaging in the MSVC developer environment.")
+    msvc_bin = Path(compiler).parent
     subprocess.run(["rc.exe", "/nologo", "/fo", "launcher.res", str(HERE / "windows-launcher.rc")],
                    cwd=work, check=True)
-    subprocess.run(["cl.exe", "/nologo", "/O2", "/MT", str(HERE / "windows-launcher.c"),
+    subprocess.run([compiler, "/nologo", "/O2", "/MT", str(HERE / "windows-launcher.c"),
                     "launcher.res", "/link", "/SUBSYSTEM:WINDOWS", "user32.lib",
                     f"/OUT:{destination / 'Dy-Ontop Studio.exe'}"], cwd=work, check=True)
     crate = source / "native/windows-cli-launcher"
     cargo_target = work / "cargo"
     subprocess.run(["cargo", "build", "--locked", "--release", "--bin", "orca",
                     "--target", "x86_64-pc-windows-msvc", "--target-dir", str(cargo_target)],
-                   cwd=crate, env={**os.environ, "ORCA_LAUNCHER_VERSION": version.replace("~", "-"),
+                   cwd=crate, env={**os.environ, "PATH": str(msvc_bin) + os.pathsep + os.environ["PATH"],
+                                   "ORCA_LAUNCHER_VERSION": version.replace("~", "-"),
                                    "ORCA_LAUNCHER_ICON": str(work / "studio.ico")}, check=True)
     shutil.copy2(cargo_target / "x86_64-pc-windows-msvc" / "release" / "orca.exe",
                  destination / "runtime/resources/bin/orca.exe")
