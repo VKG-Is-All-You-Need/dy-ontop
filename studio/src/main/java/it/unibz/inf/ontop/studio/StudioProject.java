@@ -138,7 +138,7 @@ final class StudioProject {
         return workspace;
     }
 
-    private static Properties jdbc(String source) {
+    static Properties jdbc(String source) {
         var properties = new Properties();
         try (var reader = new StringReader(source)) {
             properties.load(reader);
@@ -148,7 +148,7 @@ final class StudioProject {
         }
     }
 
-    private static String store(Properties properties) throws IOException {
+    static String store(Properties properties) throws IOException {
         var output = new StringWriter();
         properties.store(output, null);
         return output.toString();

@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { OntologyGraph, type ObjectNode, type Scene } from './OntologyGraph'
 import { ImportPanel, QueryPanel, RuntimePanel } from './OntologyTools'
+import { ProjectConfiguration, type ProjectConfig } from './ProjectConfiguration'
 
 type Value = string | boolean
 type Parameter = { name: string; datatype: string; required: boolean }
@@ -19,7 +20,12 @@ export type Result = Partial<Scene> & {
   ok: boolean
   message?: string
   canceled?: boolean
-  name?: string
+  configured?: boolean
+  graphAvailable?: boolean
+  config?: ProjectConfig
+  revision?: string
+  content?: string
+  inherited?: boolean
   sample?: boolean
   connected?: boolean
   fields?: Field[]
@@ -42,13 +48,15 @@ export type Result = Partial<Scene> & {
   choose?: { role: string; options: string[] }[]
   response?: { ontology?: string; suggestions?: Suggestion[]; message?: string }
 }
-type Operation = 'open' | 'sample' | 'graph' | 'object' | 'neighbors' | 'database-password' | 'connect' | 'suggest' | 'preflight' | 'apply' |
-  'query' | 'plan' | 'runtime-status' | 'start-sparql' | 'stop-sparql' | 'choose-deployment' | 'start-actions' | 'stop-actions' |
+type Operation = 'project-config' | 'save-config' | 'read-config-file' | 'save-config-file' | 'open' | 'graph' | 'object' | 'neighbors' | 'database-password' | 'connect' | 'suggest' | 'preflight' | 'apply' |
+  'query' | 'plan' | 'runtime-status' | 'start-sparql' | 'stop-sparql' | 'start-actions' | 'stop-actions' |
   'preview-import' | 'import-workspace'
+
+export type Request = (operation: Operation, input?: Record<string, unknown>) => Promise<Result>
 
 declare global {
   interface Window {
-    dyontop?: { ontology: (operation: Operation, input?: Record<string, unknown>) => Promise<Result> }
+    dyontop?: { ontology: Request }
   }
 }
 
@@ -58,26 +66,28 @@ const isEvidence = (node: ObjectNode): boolean =>
 const displayName = (identifier: string): string =>
   identifier.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/^./, first => first.toUpperCase())
 
-export async function ask(operation: Operation, input?: Record<string, unknown>): Promise<Result> {
+async function ask(projectId: string, operation: Operation, input?: Record<string, unknown>): Promise<Result> {
   try {
-    return await window.dyontop!.ontology(operation, input)
+    return await window.dyontop!.ontology(operation, { ...input, projectId })
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }
 }
 
-export default function OntologyWorkspace({ chinese }: { chinese: boolean }): React.JSX.Element {
+export default function OntologyWorkspace({ projectId, chinese }: { projectId: string; chinese: boolean }): React.JSX.Element {
+  const request = useCallback<Request>((operation, input) => ask(projectId, operation, input), [projectId])
   const t = (en: string, zh: string): string => chinese ? zh : en
   const [scene, setScene] = useState<Scene>(empty)
   const [selection, select] = useState<string | null>(null)
-  const [workspace, setWorkspace] = useState('')
+  const [project, setProject] = useState<Result>()
   const [example, setExample] = useState(true)
   const [search, setSearch] = useState('')
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState('')
   const [service, setService] = useState(0)
+  const [settingsKey, setSettingsKey] = useState(0)
   const [graphKey, setGraphKey] = useState(0)
-  const [active, setActive] = useState('graph')
+  const [active, setActive] = useState('config')
   const [showEvidence, setShowEvidence] = useState(false)
   const hasEvidence = scene.nodes.some(isEvidence)
   const visible = useMemo(() => {
@@ -92,8 +102,7 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
   const refresh = useCallback(async (query = '', preserveSelection = false) => {
     setPending(true)
     setFailure('')
-    const result = await ask('graph', { search: query })
-    setWorkspace(result.name ?? '')
+    const result = await request('graph', { search: query })
     setExample(result.sample === true)
     if (result.ok && result.nodes && result.edges) {
       setService(current => result.connected ? Math.max(1, current) : 0)
@@ -105,17 +114,38 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
       setFailure(result.message ?? 'Could not load the ontology.')
     }
     setPending(false)
-  }, [])
+  }, [request])
 
-  useEffect(() => { void refresh() }, [refresh])
+  const load = useCallback(async () => {
+    const result = await request('project-config')
+    setProject(result)
+    if (result.graphAvailable) {
+      setActive('graph')
+      void refresh()
+    }
+  }, [request, refresh])
 
-  async function choose(operation: 'open' | 'sample'): Promise<void> {
+  useEffect(() => { void load() }, [load])
+
+  function changed(result?: Result): void {
+    if (result) setProject(result)
+    setScene(empty)
+    setSettingsKey(key => key + 1)
+    select(null)
+    setService(0)
+    setFailure('')
+    if ((result ?? project)?.graphAvailable) void refresh()
+  }
+
+  async function choose(): Promise<void> {
     setPending(true)
     setFailure('')
-    const result = await ask(operation)
+    const result = await request('open')
     if (result.ok && !result.canceled) {
       setSearch('')
-      await refresh()
+      changed(result)
+      setActive('graph')
+      return
     } else if (!result.ok) {
       setFailure(result.message ?? t('Could not open the workspace.', '无法打开工作区。'))
     }
@@ -125,7 +155,7 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
   async function follow(node: ObjectNode): Promise<void> {
     setPending(true)
     setFailure('')
-    const result = await ask('neighbors', { type: node.type, iri: node.iri })
+    const result = await request('neighbors', { type: node.type, iri: node.iri })
     if (result.ok && result.nodes && result.edges) {
       setScene({ nodes: result.nodes, edges: result.edges, limited: result.limited })
       setGraphKey(key => key + 1)
@@ -138,25 +168,27 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
-        <span className="mr-auto max-w-52 truncate text-sm font-medium" title={workspace}>{workspace}</span>
+        <span className="mr-auto max-w-52 truncate text-xs text-muted-foreground" title={project?.config?.workspace}>
+          {project?.config?.workspace ?? (project?.configured ? 'dyontop.json' : '')}
+        </span>
         {active === 'graph' && <form className="flex gap-1" onSubmit={event => { event.preventDefault(); void refresh(search) }}>
           <Input value={search} onChange={event => setSearch(event.target.value)} aria-label={t('Find an object', '查找对象')} placeholder={t('Find an object', '查找对象')} />
           <Button type="submit" size="icon" variant="outline" disabled={pending} aria-label={t('Search', '搜索')}><Search size={15} /></Button>
         </form>}
-        <Button variant="outline" disabled={pending} onClick={() => void choose('open')}><FolderOpen size={15} />{t('Open workspace', '打开工作区')}</Button>
-        <Button variant="ghost" disabled={pending} onClick={() => void choose('sample')}>{t('Try maintenance example', '试用设备维保示例')}</Button>
+        <Button variant="outline" disabled={!project?.ok || pending} onClick={() => void choose()}><FolderOpen size={15} />{t('Link workspace ZIP', '关联工作区 ZIP')}</Button>
       </div>
       <Tabs value={active} onValueChange={setActive} className="min-h-0 flex-1 gap-0">
         <div className="border-b border-border px-4">
           <TabsList variant="line" size="header" className="h-9">
-            <TabsTrigger value="graph">{t('Objects and Actions', '对象与动作')}</TabsTrigger>
-            <TabsTrigger value="import">{t('Import', '资料导入')}</TabsTrigger>
-            <TabsTrigger value="query">{t('SPARQL', 'SPARQL 查询')}</TabsTrigger>
-            <TabsTrigger value="runtime">{t('Services', '服务管理')}</TabsTrigger>
+            <TabsTrigger value="graph" disabled={!project?.graphAvailable}>{t('Objects and Actions', '对象与动作')}</TabsTrigger>
+            <TabsTrigger value="import" disabled={!project?.ok}>{t('Import', '资料导入')}</TabsTrigger>
+            <TabsTrigger value="query" disabled={!project?.graphAvailable}>{t('SPARQL', 'SPARQL 查询')}</TabsTrigger>
+            <TabsTrigger value="runtime" disabled={!project?.graphAvailable && !project?.config?.files.server}>{t('Services', '服务管理')}</TabsTrigger>
+            <TabsTrigger value="config">{t('Project configuration', '项目配置')}</TabsTrigger>
           </TabsList>
         </div>
+        {failure && <p role="alert" className="border-b border-destructive/40 px-4 py-2 text-sm text-destructive">{failure}</p>}
         <TabsContent value="graph" forceMount className="flex min-h-0 flex-col data-[state=inactive]:hidden">
-          {failure && <p role="alert" className="border-b border-destructive/40 px-4 py-2 text-sm text-destructive">{failure}</p>}
           <div className="grid min-h-0 flex-1 grid-cols-1 overflow-auto md:grid-cols-[minmax(0,1fr)_minmax(290px,340px)] md:overflow-hidden">
         <section aria-label={t('Business relationships', '业务关系')} className="relative min-h-[310px] overflow-hidden md:min-h-0">
           {visible.nodes.length ? <OntologyGraph key={`${graphKey}-${showEvidence}`} scene={visible} selected={selection} onSelect={select} />
@@ -179,37 +211,47 @@ export default function OntologyWorkspace({ chinese }: { chinese: boolean }): Re
           )}
         </section>
         <aside className="min-w-0 space-y-5 overflow-auto border-t border-border bg-card/55 p-4 md:border-l md:border-t-0">
-          {selected && <ObjectInspector key={selected.iri} node={selected} chinese={chinese} service={service}
+          {selected && <ObjectInspector key={selected.iri} request={request} node={selected} chinese={chinese} service={service}
             related={visible.edges.filter(edge => edge.source === selection || edge.target === selection)
               .map(edge => ({ label: edge.label, node: visible.nodes.find(node => node.iri === (edge.source === selection ? edge.target : edge.source)) }))}
             onFollow={() => void follow(selected)} onSelect={select} onApplied={() => void refresh(search, true)} />}
-          <ActionConnection chinese={chinese} connected={service > 0} onConnect={() => setService(current => current + 1)} />
-          {!example && <DatabaseAccess chinese={chinese} onConnect={() => void refresh(search, true)} />}
+          <ActionConnection key={project?.revision} request={request} defaultEndpoint={project?.config?.actionEndpoint} chinese={chinese} connected={service > 0} onConnect={() => setService(current => current + 1)} />
+          {!example && <DatabaseAccess request={request} chinese={chinese} onConnect={() => void refresh(search, true)} />}
         </aside>
           </div>
         </TabsContent>
         <TabsContent value="import" className="min-h-0 overflow-auto">
-          <ImportPanel request={ask} chinese={chinese} onImported={() => { setSearch(''); setActive('graph'); void refresh() }} />
+          <ImportPanel request={request} chinese={chinese} onImported={result => { setSearch(''); setActive('graph'); changed(result) }} />
         </TabsContent>
-        <TabsContent value="query" forceMount className="min-h-0 overflow-auto data-[state=inactive]:hidden">
-          <QueryPanel request={ask} chinese={chinese} />
+        <TabsContent value="query" className="min-h-0 overflow-auto">
+          <QueryPanel key={settingsKey} request={request} chinese={chinese} />
         </TabsContent>
         <TabsContent value="runtime" className="min-h-0 overflow-auto">
-          <RuntimePanel request={ask} chinese={chinese} onConnectionChange={connected => setService(current => connected ? current + 1 : 0)} />
+          <RuntimePanel request={request} chinese={chinese} onConfigure={() => setActive('config')}
+            onConnectionChange={connected => setService(current => connected ? current + 1 : 0)} />
+        </TabsContent>
+        <TabsContent value="config" className="min-h-0 overflow-auto">
+          {project?.config && <ProjectConfiguration key={projectId} request={request} chinese={chinese}
+            project={project} onChanged={changed} />}
+          {project && !project.ok && <div className="space-y-3 p-6">
+            <p role="alert" className="text-sm text-destructive">{project.message}</p>
+            <Button variant="outline" onClick={() => void load()}>{t('Reload project', '重新读取项目')}</Button>
+          </div>}
+          {!project && <p role="status" className="p-6 text-sm">{t('Reading project configuration…', '正在读取项目配置…')}</p>}
         </TabsContent>
       </Tabs>
     </div>
   )
 }
 
-function DatabaseAccess({ chinese, onConnect }: { chinese: boolean; onConnect: () => void }): React.JSX.Element {
+function DatabaseAccess({ request, chinese, onConnect }: { request: Request; chinese: boolean; onConnect: () => void }): React.JSX.Element {
   const [password, setPassword] = useState('')
   return (
     <details className="rounded-lg border border-border px-3 py-2">
       <summary className="cursor-pointer text-sm font-medium">{chinese ? '数据库密码' : 'Database password'}</summary>
       <form className="mt-3 space-y-2" onSubmit={async event => {
         event.preventDefault()
-        const result = await ask('database-password', { password })
+        const result = await request('database-password', { password })
         if (result.ok) {
           setPassword('')
           onConnect()
@@ -223,10 +265,12 @@ function DatabaseAccess({ chinese, onConnect }: { chinese: boolean; onConnect: (
   )
 }
 
-function ActionConnection({ chinese, connected, onConnect }: {
+function ActionConnection({ request, defaultEndpoint, chinese, connected, onConnect }: {
+  request: Request
+  defaultEndpoint?: string
   chinese: boolean; connected: boolean; onConnect: () => void
 }): React.JSX.Element {
-  const [endpoint, setEndpoint] = useState('')
+  const [endpoint, setEndpoint] = useState(defaultEndpoint ?? '')
   const [token, setToken] = useState('')
   const [feedback, setFeedback] = useState('')
   const [busy, setBusy] = useState(false)
@@ -239,7 +283,7 @@ function ActionConnection({ chinese, connected, onConnect }: {
         event.preventDefault()
         setFeedback('')
         setBusy(true)
-        const result = await ask('connect', { endpoint, token })
+        const result = await request('connect', { endpoint, token })
         setBusy(false)
         if (result.ok) {
           onConnect()
@@ -262,7 +306,8 @@ function ActionConnection({ chinese, connected, onConnect }: {
   )
 }
 
-function ObjectInspector({ node, related, service, chinese, onFollow, onSelect, onApplied }: {
+function ObjectInspector({ request, node, related, service, chinese, onFollow, onSelect, onApplied }: {
+  request: Request
   node: ObjectNode
   related: { label: string; node?: ObjectNode }[]
   service: number
@@ -283,14 +328,14 @@ function ObjectInspector({ node, related, service, chinese, onFollow, onSelect, 
     let current = true
     setActions(undefined)
     setAction(undefined)
-    if (node.type) void ask('object', { type: node.type, iri: node.iri }).then(result => {
+    if (node.type) void request('object', { type: node.type, iri: node.iri }).then(result => {
       if (current) setDetails(result)
     })
-    if (service) void ask('suggest', { iri: node.iri }).then(result => {
+    if (service) void request('suggest', { iri: node.iri }).then(result => {
       if (current) setActions(result)
     })
     return () => { current = false }
-  }, [node.iri, node.type, service, revision])
+  }, [node.iri, node.type, request, service, revision])
 
   return (
     <div className="space-y-5">
@@ -316,7 +361,7 @@ function ObjectInspector({ node, related, service, chinese, onFollow, onSelect, 
                 ? t('Needs input', '需要填写') : item.message ?? t('Blocked', '前置条件未通过')}</p>
           </div>
         ))}
-        {action && actions?.response?.ontology && <ActionForm key={action.actionType.apiName} action={action}
+        {action && actions?.response?.ontology && <ActionForm request={request} key={action.actionType.apiName} action={action}
           ontology={actions.response.ontology} chinese={chinese}
           onApplied={id => { setReceipt(id); setAction(undefined); setRevision(n => n + 1); onApplied() }} />}
       </section>
@@ -344,7 +389,8 @@ function ObjectInspector({ node, related, service, chinese, onFollow, onSelect, 
   )
 }
 
-function ActionForm({ action, ontology, chinese, onApplied }: {
+function ActionForm({ request, action, ontology, chinese, onApplied }: {
+  request: Request
   action: Suggestion; ontology: string; chinese: boolean; onApplied: (id: string) => void
 }): React.JSX.Element {
   const [values, setValues] = useState<Record<string, Value>>(action.parameters)
@@ -364,7 +410,7 @@ function ActionForm({ action, ontology, chinese, onApplied }: {
       event.preventDefault()
       setBusy(true)
       setFeedback('')
-      setReview(await ask('preflight', {
+      setReview(await request('preflight', {
         ontology, action: action.actionType.apiName,
         parameters: Object.fromEntries(Object.entries(values).filter(([, value]) => value !== ''))
       }))
@@ -387,7 +433,7 @@ function ActionForm({ action, ontology, chinese, onApplied }: {
         : review.message ?? review.response?.message ?? review.validationCode ?? t('Checks failed', '预检未通过')}</p>}
       {review?.ok && <Button type="button" size="sm" disabled={busy} onClick={async () => {
         setBusy(true)
-        const result = await ask('apply', { reviewId: review.reviewId })
+        const result = await request('apply', { reviewId: review.reviewId })
         setBusy(false)
         if (result.ok && result.executionId) onApplied(result.executionId)
         else if (!result.canceled) setFeedback(result.message ?? result.response?.message ?? result.validationCode ?? t('Action failed to finish.', '动作未执行完成。'))

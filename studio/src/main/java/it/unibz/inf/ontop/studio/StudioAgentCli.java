@@ -64,6 +64,12 @@ public final class StudioAgentCli {
         if (args[0].equals("agent")) return agent(command, args, output);
         if (!args[0].equals("workspace")) throw new IllegalArgumentException("Choose an agent or workspace command.");
         if (command.equals("capabilities")) return print(output, StudioWorkspaceTools.capabilities());
+        if (command.equals("project-ontology")) {
+            var input = options(args, Set.of("project"));
+            byte[] request = System.in.readNBytes(2 * StudioWorkspace.MAX_BYTES + 1);
+            if (request.length > 2 * StudioWorkspace.MAX_BYTES) throw new IOException("The ontology request is too large");
+            return print(output, StudioProjectOntology.command(Path.of(required(input, "project")), JSON.readTree(request)));
+        }
         var tool = StudioWorkspaceTools.Tool.command(command);
         var allowed = new HashSet<>(CONTEXT);
         allowed.addAll(tool.arguments);
@@ -218,10 +224,15 @@ public final class StudioAgentCli {
         Path importDirectory = input.has("import-dir") ? StudioAgentProject.root(Path.of(required(input, "import-dir"))) : null;
         if (archive == null && !input.has("jdbc-file") && (!optional || input.has("project"))) {
             Path selected = input.has("project") || importDirectory == null ? project(input) : importDirectory;
-            var history = StudioAgentHistory.find(selected);
-            if (history != null) saved = history.draft("latest");
-            else archive = importDirectory == null && !optional ? StudioAgentProject.workspace(selected)
-                    : StudioAgentProject.attachedWorkspace(selected);
+            var ontology = input.has("project") ? StudioProjectOntology.open(selected) : null;
+            if (ontology != null && ontology.configured()) {
+                saved = ontology.draft();
+            } else {
+                var history = StudioAgentHistory.find(selected);
+                if (history != null) saved = history.draft("latest");
+                else archive = importDirectory == null && !optional ? StudioAgentProject.workspace(selected)
+                        : StudioAgentProject.attachedWorkspace(selected);
+            }
         }
         String password = System.getenv("DYONTOP_JDBC_PASSWORD");
         ObjectNode draft = input.has("jdbc-file") ? StudioWorkspaceTools.connectionDraft(input, password)

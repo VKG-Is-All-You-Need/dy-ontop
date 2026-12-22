@@ -2,7 +2,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@electron/asar": "4.2.0"
+    "@electron/asar": "4.2.0",
+    "resedit": "1.7.2"
   },
   "devDependencies": {
     "playwright-core": "1.66.0"

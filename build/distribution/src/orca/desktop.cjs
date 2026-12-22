@@ -1,6 +1,6 @@
 const { app } = require('electron');
-const { copyFileSync, constants, mkdirSync, readdirSync, writeFileSync } = require('node:fs');
-const { isAbsolute, join } = require('node:path');
+const { copyFileSync, constants, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } = require('node:fs');
+const { dirname, isAbsolute, join } = require('node:path');
 const { registerOntologyWorkbench } = require('./ontology.cjs');
 const { desktopName } = require('./package.json');
 
@@ -23,6 +23,17 @@ app.setPath('userData', profile);
 app.setPath('sessionData', profile);
 app.commandLine.appendSwitch('user-data-dir', profile);
 if (process.platform === 'linux') app.setDesktopName(desktopName);
+if (process.platform === 'win32') {
+  const appId = 'DyOntop.Studio';
+  const executable = join(dirname(dirname(process.execPath)), 'Dy-Ontop Studio.exe');
+  app.setAppUserModelId(appId);
+  app.on('browser-window-created', (_event, window) => {
+    window.setAppDetails({
+      appId, appIconPath: executable,
+      relaunchCommand: `"${executable}"`, relaunchDisplayName: app.getName()
+    });
+  });
+}
 
 function createOnce(create) {
   try {
@@ -39,24 +50,50 @@ for (const file of readdirSync(join(engine, 'starter'))) {
 
 mkdirSync(registry, { recursive: true, mode: 0o700 });
 const java = join(engine, 'runtime', 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
-const tools = {
-  servers: [
-    {
-      name: 'dyontop',
-      command: java,
-      args: [
-        `-Ddyontop.home=${engine}`,
-        `-Ddyontop.data=${join(profile, 'engine-data')}`,
-        '-jar', join(engine, 'workspace-cli.jar'),
-        'agent', 'mcp', '--workspace', join(example, 'Maintenance.zip'), '--import-dir', example
-      ]
-    }
+const bundledServer = {
+  name: 'dyontop',
+  command: java,
+  args: [
+    `-Ddyontop.home=${engine}`,
+    `-Ddyontop.data=${join(profile, 'engine-data')}`,
+    '-jar', join(engine, 'workspace-cli.jar'),
+    'agent', 'mcp', '--project', '.', '--import-dir', '.'
   ]
 };
-createOnce(() => writeFileSync(join(registry, 'bot-tools.json'), JSON.stringify(tools, null, 2), {
+const registryFile = join(registry, 'bot-tools.json');
+createOnce(() => writeFileSync(registryFile, JSON.stringify({ servers: [bundledServer] }, null, 2), {
   flag: 'wx',
   mode: 0o600
 }));
+
+// Migrate the exact built-in sample registration while preserving user-defined servers.
+let saved;
+try {
+  saved = JSON.parse(readFileSync(registryFile, 'utf8'));
+} catch (error) {
+  console.warn('Could not read the Studio MCP registry:', error.code ?? error.name);
+}
+const previousServer = Array.isArray(saved?.servers) && saved.servers.find(server =>
+  server?.name === 'dyontop' && Array.isArray(server.args) && server.args.length === 10 &&
+  typeof server.args[0] === 'string' && server.args[0].startsWith('-Ddyontop.home=') &&
+  server.args[1] === bundledServer.args[1] &&
+  server.args[2] === '-jar' &&
+  server.args[3] === join(server.args[0].slice('-Ddyontop.home='.length), 'workspace-cli.jar') &&
+  server.command === join(dirname(server.args[3]), 'runtime', 'bin', process.platform === 'win32' ? 'java.exe' : 'java') &&
+  JSON.stringify(server.args.slice(4)) === JSON.stringify([
+    'agent', 'mcp', '--workspace', join(example, 'Maintenance.zip'), '--import-dir', example
+  ])
+);
+if (previousServer) {
+  Object.assign(previousServer, bundledServer);
+  const temporary = `${registryFile}.${process.pid}.tmp`;
+  try {
+    writeFileSync(temporary, JSON.stringify(saved, null, 2), { flag: 'wx', mode: 0o600 });
+    renameSync(temporary, registryFile);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
 
 registerOntologyWorkbench({ engine, profile, dataHome, sample: example });
 require('./out/main/index.js');

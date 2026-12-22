@@ -8,15 +8,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import '@/lib/editor/monaco/monaco-setup'
 import 'monaco-editor/esm/vs/basic-languages/sparql/sparql.contribution'
-import type { Result, ask } from './OntologyWorkspace'
-
-type Request = typeof ask
+import type { Request, Result } from './OntologyWorkspace'
 const starterQuery = 'SELECT ?object ?type WHERE {\n  ?object a ?type .\n}\nLIMIT 25'
 
 export function QueryPanel({ request, chinese }: { request: Request; chinese: boolean }): React.JSX.Element {
   const t = (en: string, zh: string): string => chinese ? zh : en
   const theme = useMonacoTheme()
   const [query, setQuery] = useState(starterQuery)
+  const queryEdited = useRef(false)
+  useEffect(() => {
+    let current = true
+    void request('read-config-file', { role: 'query' }).then(result => {
+      if (current && !queryEdited.current && result.ok && result.content?.trim()) setQuery(result.content)
+    })
+    return () => { current = false }
+  }, [request])
   const [result, setResult] = useState<Result>()
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
@@ -43,7 +49,7 @@ export function QueryPanel({ request, chinese }: { request: Request; chinese: bo
           <Button disabled={busy} onClick={() => void run('query')}><Play size={15} />{t('Run query', '运行查询')}</Button>
         </div>
         <Editor height="180px" language="sparql" theme={theme} value={query}
-          onChange={value => setQuery(value ?? '')}
+          onChange={value => { queryEdited.current = true; setQuery(value ?? '') }}
           onMount={(editor, monaco) => editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => void runCurrent.current('query'))}
           options={{ ariaLabel: t('SPARQL query text', 'SPARQL 查询文本'), minimap: { enabled: false },
             padding: { top: 12, bottom: 12 }, wordWrap: 'on', scrollBeyondLastLine: false, automaticLayout: true }}
@@ -77,7 +83,7 @@ export function QueryPanel({ request, chinese }: { request: Request; chinese: bo
 }
 
 export function ImportPanel({ request, chinese, onImported }: {
-  request: Request; chinese: boolean; onImported: () => void
+  request: Request; chinese: boolean; onImported: (result: Result) => void
 }): React.JSX.Element {
   const t = (en: string, zh: string): string => chinese ? zh : en
   const primary: Record<string, string> = {
@@ -131,7 +137,7 @@ export function ImportPanel({ request, chinese, onImported }: {
             setBusy(true)
             const result = await request('import-workspace', { sources })
             setBusy(false)
-            if (result.ok && !result.canceled) onImported()
+            if (result.ok && !result.canceled) onImported(result)
             else if (!result.ok) setFailure(result.message ?? t('Could not save the workspace.', '无法保存工作区。'))
           }}>{t('Save and open workspace', '保存并打开工作区')}</Button>}
         </CardContent>
@@ -140,8 +146,8 @@ export function ImportPanel({ request, chinese, onImported }: {
   )
 }
 
-export function RuntimePanel({ request, chinese, onConnectionChange }: {
-  request: Request; chinese: boolean; onConnectionChange: (connected: boolean) => void
+export function RuntimePanel({ request, chinese, onConnectionChange, onConfigure }: {
+  request: Request; chinese: boolean; onConnectionChange: (connected: boolean) => void; onConfigure: () => void
 }): React.JSX.Element {
   const t = (en: string, zh: string): string => chinese ? zh : en
   const [status, setStatus] = useState<Result>()
@@ -161,7 +167,7 @@ export function RuntimePanel({ request, chinese, onConnectionChange }: {
     return () => window.clearInterval(timer)
   }, [update])
 
-  async function operate(operation: 'start-sparql' | 'stop-sparql' | 'choose-deployment' | 'start-actions' | 'stop-actions' | 'connect'): Promise<void> {
+  async function operate(operation: 'start-sparql' | 'stop-sparql' | 'start-actions' | 'stop-actions' | 'connect'): Promise<void> {
     setBusy(operation)
     setNotice(undefined)
     const input = operation === 'connect' ? { endpoint: status?.actionUrl, token } : operation === 'start-actions' ? { password, key } : undefined
@@ -210,8 +216,8 @@ export function RuntimePanel({ request, chinese, onConnectionChange }: {
             </form>
             <Button variant="outline" disabled={!!busy} onClick={() => void operate('stop-actions')}><Square size={15} />{t('Stop dynamic ontology', '停止动态本体')}</Button>
           </> : <>
-            <Button variant="outline" disabled={!!busy} onClick={() => void operate('choose-deployment')}>
-              <FolderOpen size={15} />{t('Choose deployment', '选择部署配置')}
+            <Button variant="outline" disabled={!!busy} onClick={onConfigure}>
+              <FolderOpen size={15} />{t('Edit deployment configuration', '编辑部署配置')}
             </Button>
             {status?.deployment && (
               <div className="space-y-3">

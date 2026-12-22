@@ -1,3 +1,92 @@
+diff --git a/native/windows-cli-launcher/build.rs b/native/windows-cli-launcher/build.rs
+index eb66b08d..ea672e57 100644
+--- a/native/windows-cli-launcher/build.rs
++++ b/native/windows-cli-launcher/build.rs
+@@ -24,9 +24,9 @@ fn main() {
+     let (major, minor, patch) = numeric_version_parts(&version);
+
+     let mut resource = winresource::WindowsResource::new();
+-    resource.set("ProductName", "Orca");
+-    resource.set("FileDescription", "Orca CLI Launcher");
+-    resource.set("CompanyName", "Stably AI");
++    resource.set("ProductName", "Dy-Ontop Studio");
++    resource.set("FileDescription", "Dy-Ontop Studio CLI Launcher");
++    resource.set("CompanyName", "Dy-Ontop contributors");
+     resource.set(
+         "LegalCopyright",
+         "Copyright (C) Stably AI. All rights reserved.",
+diff --git a/native/windows-cli-launcher/src/main.rs b/native/windows-cli-launcher/src/main.rs
+index a63ef5dd..3ea8dd7e 100644
+--- a/native/windows-cli-launcher/src/main.rs
++++ b/native/windows-cli-launcher/src/main.rs
+@@ -1,4 +1,4 @@
+-//! Launches the Orca CLI by running the packaged Electron binary as Node.
++//! Launches the Dy-Ontop Studio CLI by running the packaged Electron binary as Node.
+ //!
+ //! Why a native binary rather than the `.cmd` alone: `cmd.exe` reparses `%*` and
+ //! executes or truncates embedded newlines, so orchestration message bodies
+@@ -29,7 +29,7 @@ fn main() {
+     administrator_status::run_if_requested();
+     let launcher = match env::current_exe() {
+         Ok(path) => path,
+-        Err(error) => fail(&format!("Unable to start the Orca CLI: {error}")),
++        Err(error) => fail(&format!("Unable to start the Dy-Ontop Studio CLI: {error}")),
+     };
+     if let Some(config) = launcher
+         .parent()
+@@ -41,21 +41,21 @@ fn main() {
+
+     let Some(resources_directory) = launcher.parent().and_then(Path::parent) else {
+         fail(&format!(
+-            "Unable to locate Orca.exe next to \"{}\"",
++            "Unable to locate Dy-Ontop Studio.exe next to \"{}\"",
+             launcher.display()
+         ))
+     };
+     let Some(app_directory) = resources_directory.parent() else {
+         fail(&format!(
+-            "Unable to locate Orca.exe next to \"{}\"",
++            "Unable to locate Dy-Ontop Studio.exe next to \"{}\"",
+             resources_directory.display()
+         ))
+     };
+
+-    let electron_path = app_directory.join("Orca.exe");
++    let electron_path = app_directory.join("Dy-Ontop Studio.exe");
+     if !electron_path.is_file() {
+         fail(&format!(
+-            "Unable to locate Orca.exe next to \"{}\"",
++            "Unable to locate Dy-Ontop Studio.exe next to \"{}\"",
+             resources_directory.display()
+         ));
+     }
+@@ -67,7 +67,7 @@ fn main() {
+         .join("index.js");
+     if !cli_path.is_file() {
+         fail(&format!(
+-            "Unable to locate the Orca CLI entrypoint at \"{}\"",
++            "Unable to locate the Dy-Ontop Studio CLI entrypoint at \"{}\"",
+             cli_path.display()
+         ));
+     }
+@@ -192,7 +192,7 @@ fn resolve_desktop_bun_aot_runtime(resources_directory: &Path) -> Option<PathBuf
+ fn run_server_cli(config_path: &Path) -> ! {
+     let config = fs::read_to_string(config_path).unwrap_or_else(|error| {
+         fail(&format!(
+-            "Unable to read the Orca CLI configuration at \"{}\": {error}",
++            "Unable to read the Dy-Ontop Studio CLI configuration at \"{}\": {error}",
+             config_path.display()
+         ))
+     });
+@@ -293,7 +293,7 @@ fn run_cli_with_prefix(program: &Path, prefix_args: &[OsString], cli_path: &Path
+
+     match command.status() {
+         Ok(status) => exit(status.code().unwrap_or(1)),
+-        Err(error) => fail(&format!("Unable to start the Orca CLI: {error}")),
++        Err(error) => fail(&format!("Unable to start the Dy-Ontop Studio CLI: {error}")),
+     }
+ }
+
 diff --git a/package.json b/package.json
 index 6c82b9a0..e46299ed 100644
 --- a/package.json
@@ -786,8 +875,28 @@ index ce93703d..f093874e 100644
  }
 
  async function ensureOrcaDir(): Promise<void> {
+diff --git a/src/main/startup/main-process-ready-backend.ts b/src/main/startup/main-process-ready-backend.ts
+index c15f2d6f..52b738ae 100644
+--- a/src/main/startup/main-process-ready-backend.ts
++++ b/src/main/startup/main-process-ready-backend.ts
+@@ -93,9 +93,13 @@ export async function initializeBackendOwnedMainProcessReady(
+     throw new Error('Development identity is unavailable')
+   }
+   if (process.platform === 'win32') {
+-    app.setAppUserModelId(getWindowsNotificationAppUserModelId())
++    app.setAppUserModelId(
++      process.env.DYONTOP_STUDIO === '1' ? identity.appUserModelId : getWindowsNotificationAppUserModelId()
++    )
++  }
++  if (process.env.DYONTOP_STUDIO !== '1') {
++    scheduleWindowsToastActivatorRegistration()
+   }
+-  scheduleWindowsToastActivatorRegistration()
+   app.setName(identity.appName)
+   if (process.platform === 'darwin') {
+     app.dock?.setBadge('')
 diff --git a/src/main/startup/main-process-ready-foundation.ts b/src/main/startup/main-process-ready-foundation.ts
-index 79f0de56..f3e499b9 100644
+index 79f0de56..82e36cab 100644
 --- a/src/main/startup/main-process-ready-foundation.ts
 +++ b/src/main/startup/main-process-ready-foundation.ts
 @@ -96,9 +96,13 @@ export async function initializeReadyFoundation(): Promise<void> {
@@ -796,7 +905,7 @@ index 79f0de56..f3e499b9 100644
    if (process.platform === 'win32') {
 -    app.setAppUserModelId(getWindowsNotificationAppUserModelId())
 +    app.setAppUserModelId(
-+      process.env.DYONTOP_STUDIO === '1' ? 'DyOntop.Studio' : getWindowsNotificationAppUserModelId()
++      process.env.DYONTOP_STUDIO === '1' ? identity.appUserModelId : getWindowsNotificationAppUserModelId()
 +    )
 +  }
 +  if (process.env.DYONTOP_STUDIO !== '1') {
@@ -906,6 +1015,59 @@ index 64b47b2e..0206e760 100644
      return false
    }
    // Armed first: nothing below may leave the uninstaller waiting on an error box.
+diff --git a/src/main/tray/system-tray-menu.ts b/src/main/tray/system-tray-menu.ts
+index 1e906a78..38246105 100644
+--- a/src/main/tray/system-tray-menu.ts
++++ b/src/main/tray/system-tray-menu.ts
+@@ -1,4 +1,5 @@
+-import { translateMain } from '../i18n/main-i18n'
++import { app } from 'electron'
++import { mainI18n, translateMain } from '../i18n/main-i18n'
+ import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
+ import { quitAndStopAllSessionsMenuText } from '../menu/app-menu-quit-item'
+ import type { TrayMenuItem } from './mac-menu-bar-tray'
+@@ -26,7 +27,9 @@ export function buildTrayMenu(opts: SystemTrayOptions, devLabel: string | null):
+       : []),
+     {
+       id: 'open',
+-      label: translateMain('tray.openOrca', 'Open Orca'),
++      label: process.env.DYONTOP_STUDIO === '1'
++        ? `${mainI18n.language?.startsWith('zh') ? '打开 ' : 'Open '}${app.getName()}`
++        : translateMain('tray.openOrca', 'Open Orca'),
+       click: safeMenuAction(() => opts.onOpen())
+     },
+     { type: 'separator' },
+diff --git a/src/main/tray/system-tray.ts b/src/main/tray/system-tray.ts
+index 4233d1f5..07268b15 100644
+--- a/src/main/tray/system-tray.ts
++++ b/src/main/tray/system-tray.ts
+@@ -1,4 +1,4 @@
+-import { Menu, Tray, nativeTheme, type NativeImage } from 'electron'
++import { app, Menu, Tray, nativeTheme, type NativeImage } from 'electron'
+ import { isLinuxTrayHostRegistered } from './linux-tray-host'
+ import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
+ import { createAppIconImage } from '../window/desktop-integration/app-icon'
+@@ -61,7 +61,7 @@ let nativeThemeUpdatedListener: (() => void) | null = null
+ // Per-worktree tooltips distinguish concurrent dev instances.
+ function baseTooltip(): string {
+   if (!devIndicator) {
+-    return 'Orca'
++    return app.getName()
+   }
+   return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
+ }
+@@ -228,7 +228,10 @@ function createNativeTray(image: NativeImage, opts: SystemTrayOptions): Tray {
+     // Tagged before creation, which can itself hit the AppKit deadlock.
+     reportMenuBarHost(inProcessMenuBarHost())
+   }
+-  const nativeTray = new Tray(image)
++  const studioGuid = process.platform === 'win32' && process.env.DYONTOP_STUDIO === '1'
++    ? '86abec03-6072-40a9-b6c2-f6ec10257b20'
++    : undefined
++  const nativeTray = new Tray(image, studioGuid)
+   if (process.platform !== 'darwin') {
+     // Left-click restores on Windows; on Linux, activation depends on the desktop environment.
+     nativeTray.on(
 diff --git a/src/main/updater/lifecycle/updater-menu-checks.ts b/src/main/updater/lifecycle/updater-menu-checks.ts
 index 8f77546e..0a67636a 100644
 --- a/src/main/updater/lifecycle/updater-menu-checks.ts
@@ -945,6 +1107,35 @@ index c89093b3..82f05968 100644
        return
      }
 
+diff --git a/src/main/window/attach-main-window-services.ts b/src/main/window/attach-main-window-services.ts
+index ee666be8..ac4cdcfd 100644
+--- a/src/main/window/attach-main-window-services.ts
++++ b/src/main/window/attach-main-window-services.ts
+@@ -9,6 +9,7 @@ import {
+   dismissTccPromptNotice,
+   releasePendingTccPromptNotice
+ } from '../macos-permissions/macos-tcc-prompt-notice'
++import { isRepoOnCatalogHost } from '../../shared/execution-host/execution-host'
+ import { registerRepoHandlers } from '../ipc/repos'
+ import { setRepoRemoteClientNotifier } from '../ipc/repos/repos-changed-notification'
+ import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
+@@ -90,6 +91,16 @@ export async function attachMainWindowServices(
+ ): Promise<void> {
+   registerAppReloadHandler(options?.onBeforeRendererReload)
+   registerRepoHandlers(mainWindow, store, runtime)
++  if (process.env.DYONTOP_STUDIO === '1') {
++    Object.assign(mainWindow.webContents, {
++      resolveDyOntopProject: (id: string): string | undefined => {
++        const repo = store.getRepo(id)
++        if (repo) return isRepoOnCatalogHost(repo) ? repo.path : undefined
++        const group = store.getProjectGroup(id)
++        return group && isRepoOnCatalogHost(group) ? group.parentPath ?? undefined : undefined
++      }
++    })
++  }
+   // Repo IPC mutations must invalidate paired-client catalogs too (#11994).
+   setRepoRemoteClientNotifier(runtime)
+   setWorktreeCatalogRemoteClientNotifier(runtime)
 diff --git a/src/main/window/createMainWindow.ts b/src/main/window/createMainWindow.ts
 index 8bd8813a..da5ae7a8 100644
 --- a/src/main/window/createMainWindow.ts
@@ -958,8 +1149,28 @@ index 8bd8813a..da5ae7a8 100644
      show: initiallyShown,
      // Save menu-bar space on Windows/Linux; Alt reveals it and macOS uses the system menu.
      autoHideMenuBar: true,
+diff --git a/src/main/window/desktop-integration/app-icon.ts b/src/main/window/desktop-integration/app-icon.ts
+index 61d1a89c..e0fa2d72 100644
+--- a/src/main/window/desktop-integration/app-icon.ts
++++ b/src/main/window/desktop-integration/app-icon.ts
+@@ -5,6 +5,7 @@ import {
+ } from 'node:child_process'
+ import { dirname, resolve } from 'node:path'
+ import { app, BrowserWindow, nativeImage } from 'electron'
++import studioIcon from '../../../../resources/dyontop-studio.png?asset'
+ import classicIcon from '../../../../resources/icon.png?asset'
+ import classicDevIcon from '../../../../resources/icon-dev.png?asset'
+ import classicDevMacIcon from '../../../../resources/icon-dev-mac.png?asset'
+@@ -84,6 +85,7 @@ let macDockIconPersistenceGeneration = 0
+ let macDockIconPersistenceQueue = Promise.resolve()
+
+ export function getAppIconPath(value: unknown): string {
++  if (process.env.DYONTOP_STUDIO === '1') return studioIcon
+   const iconId = normalizeAppIconId(value)
+   if (iconId === CUSTOM_APP_ICON_ID) {
+     // A missing import (removed file, copied settings) falls back instead of showing a blank tile.
 diff --git a/src/main/window/desktop-integration/async-window-icon.ts b/src/main/window/desktop-integration/async-window-icon.ts
-index 079316f4..050cc370 100644
+index 079316f4..c27d24ae 100644
 --- a/src/main/window/desktop-integration/async-window-icon.ts
 +++ b/src/main/window/desktop-integration/async-window-icon.ts
 @@ -1,6 +1,7 @@
@@ -970,15 +1181,14 @@ index 079316f4..050cc370 100644
  import classicDevIcon from '../../../../resources/icon-dev.png?asset'
  import classicDevMacIcon from '../../../../resources/icon-dev-mac.png?asset'
  import watercolorIcon from '../../../../resources/app-icons/orca-watercolor.png?asset'
-@@ -21,7 +22,7 @@ function builtinIconPath(iconId: BuiltInAppIconId): string {
-     watercolor: isMac ? watercolorMacIcon : watercolorIcon,
-     blue: blueIcon
-   }
--  return paths[iconId]
-+  return iconId === 'classic' && process.env.DYONTOP_STUDIO === '1' ? studioIcon : paths[iconId]
- }
+@@ -26,6 +27,7 @@ function builtinIconPath(iconId: BuiltInAppIconId): string {
 
  /** Resolve the window icon path without synchronous fs calls. */
+ export async function resolveAsyncWindowIconPath(value: unknown): Promise<string> {
++  if (process.env.DYONTOP_STUDIO === '1') return studioIcon
+   const iconId = normalizeAppIconId(value)
+   if (iconId !== CUSTOM_APP_ICON_ID) {
+     return builtinIconPath(iconId)
 diff --git a/src/main/window/window-title-status.ts b/src/main/window/window-title-status.ts
 index 09938cd4..0d83c91a 100644
 --- a/src/main/window/window-title-status.ts
@@ -1090,13 +1300,12 @@ index 8a057b38..5bcb7c9d 100644
    <body>
      <div id="root"></div>
 diff --git a/src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx b/src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx
-index 9c60b94d..d27e1ab6 100644
+index 9c60b94d..09012c82 100644
 --- a/src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx
 +++ b/src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx
-@@ -1,7 +1,9 @@
+@@ -1,7 +1,8 @@
  import { useCallback, useLayoutEffect, useRef, useState } from 'react'
  import { ArrowLeft, ArrowRight, LogIn, MoreHorizontal } from 'lucide-react'
-+import { OntologyLauncher } from '@/components/dyontop/OntologyLauncher'
  import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 -import logo from '../../../../../resources/logo.svg'
 +import logo from '../../../../../resources/dyontop-studio.png'
@@ -1104,7 +1313,7 @@ index 9c60b94d..d27e1ab6 100644
  import { useTranslate } from '@/i18n/use-translate'
  import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
  import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
-@@ -163,6 +165,11 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
+@@ -163,6 +164,11 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
              {/* Clears native buttons the desktop layout puts on the left (e.g. GNOME "close:"). */}
              <div className="window-controls-leading-spacer" aria-hidden />
              <img src={logo} alt="" aria-hidden className="titlebar-logo" />
@@ -1116,7 +1325,7 @@ index 9c60b94d..d27e1ab6 100644
              <Tooltip>
                <TooltipTrigger asChild>
                  <button
-@@ -188,8 +195,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
+@@ -188,8 +194,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
          {showSidebar && !hasCustomTitleBar && showTitlebarAppName && !isSecondaryWindow && (
            <ContextMenu onOpenChange={setAppNameMenuOpen}>
              <ContextMenuTrigger asChild>
@@ -1127,14 +1336,6 @@ index 9c60b94d..d27e1ab6 100644
                </div>
              </ContextMenuTrigger>
              {hasOpenedAppNameMenu ? (
-@@ -205,6 +212,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
-             ) : null}
-           </ContextMenu>
-         )}
-+        {!isSecondaryWindow && <OntologyLauncher />}
-         {showSidebar && (
-           <Tooltip>
-             <TooltipTrigger asChild>
 diff --git a/src/renderer/src/assets/main.css b/src/renderer/src/assets/main.css
 index ba74050d..7f562043 100644
 --- a/src/renderer/src/assets/main.css
@@ -1228,6 +1429,51 @@ index a8646a38..fa20ea27 100644
 +    className: cn('object-contain', className)
    })
  }
+diff --git a/src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx b/src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx
+index eeb1f0ff..528ffaac 100644
+--- a/src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx
++++ b/src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx
+@@ -11,7 +11,7 @@ import { RepoMark } from '@/components/repo/RepoMark'
+ import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
+
+ import '@/store/project-groups/project-group-owner-routing'
+-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
++import { getRepoExecutionHostId, isRepoOnCatalogHost } from '../../../../../../shared/execution-host/execution-host'
+ import {
+   getHeaderDragRepo,
+   isSingleHostProjectHeader,
+@@ -24,6 +24,7 @@ import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/pres
+ import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
+ import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
+ import { resolveProjectGroupHeaderColor } from './project-header-color'
++import { OntologyLauncher } from '@/components/dyontop/OntologyLauncher'
+ import { ProjectHeaderActions } from './ProjectHeaderActions'
+ import {
+   getProjectGroupHeaderPaddingLeft,
+@@ -155,6 +156,10 @@ export function renderWorktreeSectionHeaderRow(
+     badgeColor: row.repo?.badgeColor
+   })
+   const folderBackedProjectGroup = folderBackedProjectGroupOf(row, isProjectGroupHeader)
++  const ontologyProject = isRepoHeader ? row.repo : folderBackedProjectGroup
++  const ontologyProjectId = window.dyontop && ontologyProject && isRepoOnCatalogHost(ontologyProject)
++    ? ontologyProject.id
++    : undefined
+   const projectGroupPathStatus = folderBackedProjectGroupPathStatus(ctx, folderBackedProjectGroup)
+   const collapseKey = row.collapseKey ?? row.key
+   const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
+@@ -364,8 +369,11 @@ export function renderWorktreeSectionHeaderRow(
+               </div>
+             </div>
+
++            {ontologyProjectId && (
++              <OntologyLauncher key={ontologyProjectId} projectId={ontologyProjectId} projectName={label} />
++            )}
+             {isPinnedHeader ? null : (
+-              <ProjectHeaderActions>
++              <ProjectHeaderActions className={ontologyProjectId ? 'can-hover:static can-hover:translate-y-0' : undefined}>
+                 {collapseAffordance}
+
+                 {isProjectGroupHeader && !row.repo && projectGroupIdForHeader ? (
 diff --git a/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts b/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts
 index 3d3a75bb..db97ad03 100644
 --- a/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts

@@ -15,20 +15,44 @@ flowchart LR
 
 ## 打开并试用
 
-1. Windows 版解压整个 ZIP 后双击 `Dy-Ontop Studio.exe`。Linux 版从应用菜单打开 **Dy-Ontop Studio**。点击标题栏的 **动态本体**，试用设备维保示例。选择 Pump P-17 可查看场站、服务商和对象属性。
-2. 点击 **打开工作区**可加载自己的 Dy-Ontop ZIP。图中的对象和关系从工作区读取。连接已发布的 Action 服务后，选中节点即可查看对应动作、填写所需参数并预检。点击执行后，核对系统确认框中的动作和服务地址。成功时界面显示回执并刷新图谱。
-3. 在 **Chat UI** 的 Agent 选择器中选择本机 Codex。账号和模型可从原生控件管理。
-4. 在 Chat 输入「用 dyontop 打开设备维保示例。P-17 在哪个场站？PDF 和 Word 为哪些关系提供了证据？」工具会读取随包提供的 RDF、本体、PDF 和 DOCX。**New bot** 创建的 Bot 启用 **Host MCP servers** 后也能调用这些工具。
-5. 要在聊天中使用自己的工作区，添加一个文件夹项目，再在 **Settings → MCP servers** 注册 `dyontop agent mcp`，将 `--workspace` 指向对应 ZIP，并用 `--import-dir` 指定资料目录。 [工作区工具](14-agent-workspace.md) · [混合数据源](15-mixed-sources.md)
+1. Windows 版解压整个 ZIP 后双击 `Dy-Ontop Studio.exe`。任务栏和通知区使用 Dy-Ontop Studio 图标。Linux 版从应用菜单打开 **Dy-Ontop Studio**。
+2. 在左侧 **项目**中添加本地项目文件夹，再点击项目名称旁边的 **动态本体**。试用设备维保示例时，添加应用数据目录下的 `Maintenance example` 文件夹，然后选中 Pump P-17 查看场站、服务商和属性。
+3. 工作台自动读取该项目根目录的 `dyontop.json`。现有项目可以在 **项目配置**中指定已有文件，也可以通过 **关联工作区 ZIP** 选择项目内的 Studio ZIP。项目根目录下已有的 `workspace.zip` 可直接使用。
+4. 在项目的 **Chat UI** 中选择本机 Codex。聊天工具使用其启动目录里的项目配置，也可在 **Settings → MCP servers** 中用 `dyontop agent mcp --project <项目根目录> --import-dir <资料目录>` 指定项目和资料目录。 [工作区工具](14-agent-workspace.md) · [混合数据源](15-mixed-sources.md)
+
+## 项目配置
+
+`dyontop.json` 使用版本 1。文件路径相对于项目根目录，`workspace` 和各个 `files` 字段可按需填写。关联 ZIP 时，单独配置的文件覆盖 ZIP 中对应的内容。
+
+```json
+{
+  "schemaVersion": 1,
+  "workspace": "ontology/workspace.zip",
+  "actionEndpoint": "https://actions.example.org",
+  "files": {
+    "ontology": "ontology/model.ttl",
+    "mapping": "ontology/read.obda",
+    "jdbc": "ontology/database.properties",
+    "facts": "ontology/facts.nq",
+    "definitions": "ontology/actions.ttl",
+    "writes": "ontology/writes.yaml",
+    "workflows": "ontology/workflows.yaml",
+    "server": "ontology/server.properties",
+    "identities": "ontology/callers.properties",
+    "query": "ontology/query.rq",
+    "business": "ontology/business.json"
+  }
+}
+```
+
+在 **动态本体 → 项目配置** 中保存路径，再用对应行的编辑按钮查看或修改文件内容。应用内输入的 JDBC 密码、Action 令牌和部署密钥用于当前项目会话。发布服务仍由操作者手动启动。项目配置也可随项目一同版本管理。
 
 ## 查询、导入和启动服务
 
 - **资料导入**识别目录里的本体、映射、数据库连接和资料。发生文件选择冲突时，先在界面选择对应文件，再把结果保存为新的工作区 ZIP。
 - **SPARQL 查询**对当前工作区提供代码编辑器、查询结果和 SQL 计划。支持 SELECT、ASK、CONSTRUCT 和 DESCRIBE。运行查询使用现有 Ontop 引擎。
 - **服务管理**可启动当前工作区的标准 Ontop SPARQL endpoint，或使用现有 `server.properties` 启动 Dy-Ontop Action 服务。两项服务都在本机选用可用端口。界面显示连接地址，并提供停止按钮。
-- 动态本体服务沿用部署文件里的本体、读写映射、身份和工作流配置。启动后输访问令牌，便可回到对象视图预检和执行动作。Studio 为本地部署保留独立密钥，也可在启动时输入已有密钥。 [部署和 Action 契约](09-configured-workflows.md)
-
-启动 Studio 时可用 `--dyontop-workspace=绝对路径.zip` 和 `--dyontop-deployment=绝对路径.properties` 预选文件。服务由界面中的启动按钮开启。
+- 动态本体服务以部署文件为基础，优先使用项目清单指定的本体、读写映射、身份和工作流。其余部署文件路径相对于部署文件所在目录，也应位于项目中。启动后输入访问令牌，便可回到对象视图预检和执行动作。Studio 为本地部署保留独立密钥，也可在启动时输入已有密钥。 [部署和 Action 契约](09-configured-workflows.md)
 
 Agent 可按现有权限生成配置草稿、查询本体、预览导入、编写 Action 草稿和执行预检。实际提交使用已有 Action 服务和人工确认，回执仍从事务审计读取。
 
@@ -36,7 +60,7 @@ Studio 使用自己的应用标识、配置、项目和缓存。Windows 的设�
 
 ## 构建方式
 
-固定版本和各平台原始安装包的校验值记录在 [upstream.json](../../build/distribution/src/orca/upstream.json)。[上游补丁](../../build/distribution/src/orca/orca-desktop.patch)接入 Studio 工作台并设置应用的身份及数据目录。Bot、会话恢复和模型选择继续由上游原生实现提供。
+Windows 打包使用 MSVC 和 Rust 的 `x86_64-pc-windows-msvc` 工具链，重建随包提供的命令行启动器。固定版本和各平台原始安装包的校验值记录在 [upstream.json](../../build/distribution/src/orca/upstream.json)。[上游补丁](../../build/distribution/src/orca/orca-desktop.patch)接入 Studio 工作台并设置应用的身份及数据目录。Bot、会话恢复和模型选择继续由上游原生实现提供。
 
 ```sh
 orca_source=$(mktemp -d)

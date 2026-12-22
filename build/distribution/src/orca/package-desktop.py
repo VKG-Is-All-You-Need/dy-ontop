@@ -52,6 +52,9 @@ def stage_engine(engine, distribution, jdk, system):
         ], encoding="utf-8", stdout=subprocess.PIPE)
         if result.returncode or not (sample / name).is_file():
             raise RuntimeError(f"The bundled workspace import did not create {name}.\n{result.stdout}")
+    (sample / "dyontop.json").write_text(json.dumps({
+        "schemaVersion": 1, "workspace": "Maintenance graph.zip"
+    }, indent=2) + "\n", encoding="utf-8")
 
 
 def stage_desktop(package, upstream_asset, native_app, version):
@@ -95,14 +98,21 @@ def stage_desktop(package, upstream_asset, native_app, version):
     (native_app / "chrome-sandbox").chmod(0o4755)
 
 
-def build_windows_launcher(work, destination):
-    # Brand the user entry point without rewriting the upstream Electron executable.
+def build_windows_launchers(work, destination, source, version):
     app_icon(work, "Windows")
     subprocess.run(["rc.exe", "/nologo", "/fo", "launcher.res", str(HERE / "windows-launcher.rc")],
                    cwd=work, check=True)
     subprocess.run(["cl.exe", "/nologo", "/O2", "/MT", str(HERE / "windows-launcher.c"),
                     "launcher.res", "/link", "/SUBSYSTEM:WINDOWS", "user32.lib",
                     f"/OUT:{destination / 'Dy-Ontop Studio.exe'}"], cwd=work, check=True)
+    crate = source / "native/windows-cli-launcher"
+    cargo_target = work / "cargo"
+    subprocess.run(["cargo", "build", "--locked", "--release", "--bin", "orca",
+                    "--target", "x86_64-pc-windows-msvc", "--target-dir", str(cargo_target)],
+                   cwd=crate, env={**os.environ, "ORCA_LAUNCHER_VERSION": version.replace("~", "-"),
+                                   "ORCA_LAUNCHER_ICON": str(work / "studio.ico")}, check=True)
+    shutil.copy2(cargo_target / "x86_64-pc-windows-msvc" / "release" / "orca.exe",
+                 destination / "runtime/resources/bin/orca.exe")
 
 
 def extract_desktop(work, asset, system, seven_zip):
@@ -173,7 +183,11 @@ def main():
             if args.output.suffix != ".zip":
                 parser.error("Use a .zip output for the Windows portable package.")
             application = native_app.parent
-            build_windows_launcher(work, application)
+            build_windows_launchers(work, application, args.source.resolve(), args.version)
+            runtime = native_app / "Dy-Ontop Studio.exe"
+            subprocess.run(["node", str(HERE / "brand-windows.mjs"),
+                            str(native_app / "Orca.exe"), str(application / runtime.name), str(runtime)], check=True)
+            (native_app / "Orca.exe").unlink()
             shutil.make_archive(str(args.output.resolve().with_suffix("")), "zip", package, application.name)
 
 

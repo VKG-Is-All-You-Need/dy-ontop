@@ -6,7 +6,10 @@ import studioIcon from '../../../../../resources/dyontop-studio.png'
 
 const Workspace = lazy(() => import('./OntologyWorkspace'))
 
-export function OntologyLauncher(): React.JSX.Element | null {
+export function OntologyLauncher({ projectId, projectName }: {
+  projectId: string
+  projectName: string
+}): React.JSX.Element | null {
   const [open, setOpen] = useState(false)
   const chinese = useIntlLocale().startsWith('zh')
   const name = chinese ? '动态本体' : 'Ontology'
@@ -14,25 +17,33 @@ export function OntologyLauncher(): React.JSX.Element | null {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <button className="titlebar-icon-button items-center gap-1.5 whitespace-nowrap" type="button" title={name}>
-          <Network size={15} aria-hidden />
-          <span className="text-xs font-semibold">{name}</span>
+        <button type="button" data-repo-header-action=""
+          aria-label={`${name} · ${projectName}`} title={`${name} · ${projectName}`}
+          className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          onPointerDown={event => event.stopPropagation()}
+          onClick={event => event.stopPropagation()}
+          onKeyDown={event => event.stopPropagation()}>
+          <Network size={14} aria-hidden />
+          <span>{name}</span>
         </button>
       </DialogTrigger>
       {open && (
         <DialogContent
           size="flush"
+          onClick={event => event.stopPropagation()}
+          onPointerDown={event => event.stopPropagation()}
+          onKeyDown={event => event.stopPropagation()}
           className="flex h-[min(820px,calc(100dvh-2rem))] max-w-[min(1380px,calc(100vw-2rem))] flex-col overflow-hidden sm:max-w-[min(1380px,calc(100vw-2rem))]"
         >
           <div className="border-b border-border px-6 py-4">
             <DialogTitle className="flex items-center gap-2">
               <img src={studioIcon} alt="" aria-hidden className="size-6" />
-              {chinese ? '动态本体工作台' : 'Dynamic ontology'}
+              {projectName} · {chinese ? '动态本体' : 'Dynamic ontology'}
             </DialogTitle>
             <DialogDescription>{chinese ? '从业务对象出发，跟踪关系、检查并执行动作。' : 'Explore business objects, follow relationships, and review Actions.'}</DialogDescription>
           </div>
           <Suspense fallback={<p role="status" className="p-6 text-sm">{chinese ? '正在打开工作台…' : 'Opening the workbench…'}</p>}>
-            <Workspace chinese={chinese} />
+            <Workspace key={projectId} projectId={projectId} chinese={chinese} />
           </Suspense>
         </DialogContent>
       )}

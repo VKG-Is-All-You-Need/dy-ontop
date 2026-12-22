@@ -10,12 +10,14 @@ import { chromium } from 'playwright-core';
 
 const app = resolve(process.argv[2]);
 const linux = process.platform === 'linux';
-const runtime = linux ? app : join(dirname(app), 'runtime', 'Orca.exe');
+const runtime = linux ? app : join(dirname(app), 'runtime', 'Dy-Ontop Studio.exe');
 const resources = join(dirname(runtime), 'resources');
 const scratch = await mkdtemp(join(process.env.DYONTOP_SMOKE_PARENT || tmpdir(), 'dyontop-desktop-smoke-'));
 const home = join(scratch, 'home');
 const config = join(scratch, 'config');
 const profile = join(config, 'Dy-Ontop Studio');
+const sampleProject = join(linux ? join(scratch, 'data', 'dyontop-studio') : profile, 'Maintenance example');
+const unconfiguredProject = join(scratch, 'second-project');
 const registry = join(profile, 'mcp-servers', '.orca', 'bot-tools.json');
 const desktopLog = join(scratch, 'desktop.log');
 const personal = join(home, '.codex', 'config.toml');
@@ -41,11 +43,11 @@ for (const directory of [stockProfile, stockConfig, stockCache]) {
 
 const running = child => child.exitCode === null && child.signalCode === null;
 
-function cli(args, input) {
+function cli(args, input, cwd) {
   const script = join(resources, 'app.asar.unpacked', 'out', 'cli', 'index.js');
   const executable = linux ? runtime : join(resources, 'bin', 'orca.exe');
   const result = spawnSync(executable, linux ? [script, ...args] : args, {
-    input, encoding: 'utf8', timeout: 45000,
+    input, cwd, encoding: 'utf8', timeout: 45000,
     env: {
       ...environment, ELECTRON_RUN_AS_NODE: '1', ORCA_USER_DATA_PATH: profile,
       ORCA_APP_EXECUTABLE: runtime, DYONTOP_STUDIO: '1'
@@ -68,7 +70,7 @@ function verifyTools() {
     ['tools/call', { name: 'workspace_document_review', arguments: {} }]
   ];
   const input = calls.map(([method, params], id) => JSON.stringify({ jsonrpc: '2.0', id, method, params })).join('\n');
-  const output = cli(['mcp', 'exec', dyontop.id, '--agent', 'codex', '--outside-workspace'], input + '\n');
+  const output = cli(['mcp', 'exec', dyontop.id, '--agent', 'codex', '--outside-workspace'], input + '\n', sampleProject);
   const [hello, tools, graph, documents] = output.trim().split('\n').map(line => JSON.parse(line));
   assert.equal(hello.result.serverInfo.name, 'dyontop-workspace');
   const names = tools.result.tools.map(tool => tool.name);
@@ -148,9 +150,16 @@ try {
   assert.equal(await icon.evaluate(img => img.naturalWidth), 256);
   const shortcutFile = await desktop.page.evaluate(() => window.api.keybindings.ensureFile());
   assert.equal(resolve(shortcutFile.path), join(profile, 'keybindings.json'));
-  const ontologyButton = desktop.page.getByRole('button', { name: 'Ontology', exact: true }).first();
+  await mkdir(unconfiguredProject);
+  for (const [path, displayName] of [[sampleProject, 'Maintenance example'], [unconfiguredProject, 'Second project']]) {
+    const added = await desktop.page.evaluate(
+      args => window.api.repos.add(args), { path, displayName, kind: 'folder' }
+    );
+    assert.ok(added.repo, added.error);
+  }
+  const ontologyButton = desktop.page.getByRole('button', { name: 'Ontology · Maintenance example', exact: true }).first();
   await ontologyButton.click();
-  const ontology = desktop.page.getByRole('dialog', { name: 'Dynamic ontology' });
+  const ontology = desktop.page.getByRole('dialog', { name: 'Maintenance example · Dynamic ontology' });
   await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
   await ontology.getByLabel('Riverside Plant', { exact: true }).click();
   await ontology.getByRole('heading', { name: 'Riverside Plant', exact: true }).waitFor();
@@ -188,7 +197,26 @@ try {
   }
   console.log('The Studio editor ran a real Ontop query and SQL plan, then started and stopped its local endpoint.');
   await ontology.getByRole('button', { name: 'Close', exact: true }).click();
-  console.log('The branded ontology workbench opened, rendered connected objects, and followed a relationship.');
+  const secondButton = desktop.page.getByRole('button', { name: 'Ontology · Second project', exact: true }).first();
+  await secondButton.click();
+  const second = desktop.page.getByRole('dialog', { name: 'Second project · Dynamic ontology' });
+  await second.getByRole('tab', { name: 'Project configuration' }).waitFor();
+  assert.equal(await second.getByRole('tab', { name: 'Objects and Actions' }).isDisabled(), true);
+  assert.equal(await second.getByText('Pump P-17', { exact: true }).count(), 0);
+  await second.getByRole('textbox', { name: 'Default SPARQL query', exact: true }).fill('ontology/project.rq');
+  await second.getByRole('button', { name: 'Save project configuration' }).click();
+  await second.getByText('Saved in this project.', { exact: true }).waitFor();
+  await second.getByRole('button', { name: 'Edit Default SPARQL query', exact: true }).click();
+  await second.getByRole('textbox', { name: 'Default SPARQL query content' }).fill('ASK { <urn:second> ?p ?o }');
+  await second.getByRole('button', { name: 'Save file', exact: true }).click();
+  await second.getByText('Saved in this project.', { exact: true }).waitFor();
+  assert.equal(await readFile(join(unconfiguredProject, 'ontology', 'project.rq'), 'utf8'), 'ASK { <urn:second> ?p ?o }');
+  assert.equal(JSON.parse(await readFile(join(sampleProject, 'dyontop.json'), 'utf8')).workspace, 'Maintenance graph.zip');
+  await second.getByRole('button', { name: 'Close', exact: true }).click();
+  await ontologyButton.click();
+  await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
+  await ontology.getByRole('button', { name: 'Close', exact: true }).click();
+  console.log('Two project rows opened separate ontologies and saved changes only in the second project.');
   const composer = desktop.page.locator('[data-native-chat-prompt-editor="true"]');
   await composer.pressSequentially('/');
   await desktop.page.getByText('/clear', { exact: true }).waitFor();
@@ -209,6 +237,8 @@ try {
   console.log('The first desktop instance closed.');
   desktop = await openDesktop();
   await desktop.page.getByText('Dy-Ontop test bot', { exact: true }).first().waitFor();
+  await desktop.page.getByRole('button', { name: 'Ontology · Second project', exact: true }).first().click();
+  await desktop.page.getByRole('dialog', { name: 'Second project · Dynamic ontology' }).getByText('dyontop.json', { exact: true }).first().waitFor();
   assert.equal(await readFile(registry, 'utf8'), initialRegistry);
   assert.equal(await readFile(personal, 'utf8'), savedConfig);
   for (const directory of [stockProfile, stockConfig, stockCache]) {

@@ -5,8 +5,12 @@ on:
     branches: [dy-ontop/studio]
     paths:
       - '.github/orca-windows-verification.json'
-      - '.github/workflows/orca-windows-verification.yml'
   workflow_dispatch:
+    inputs:
+      build_run:
+        description: Native desktop build run for this revision
+        required: false
+        type: string
 
 permissions:
   actions: read
@@ -26,8 +30,14 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          CANDIDATE_BUILD_RUN: ${{ inputs.build_run }}
         run: |
           $config = Get-Content .github/orca-windows-verification.json | ConvertFrom-Json
+          if ($env:CANDIDATE_BUILD_RUN) {
+            if ($env:CANDIDATE_BUILD_RUN -notmatch '^\d+$') { throw 'Use a numeric build run ID.' }
+            $config.build_run = $env:CANDIDATE_BUILD_RUN
+            $config.source = $env:GITHUB_SHA
+          }
           $run = gh run view $config.build_run --json headSha,workflowName | ConvertFrom-Json
           if ($run.headSha -ne $config.source -or $run.workflowName -ne 'Orca desktop') {
             throw 'The Windows package must come from the recorded Orca desktop build.'
@@ -57,13 +67,16 @@ jobs:
           $installed = Join-Path $root 'installed'
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $installed
           $app = Join-Path $installed 'Dy-Ontop Studio/Dy-Ontop Studio.exe'
-          $runtime = Join-Path $installed 'Dy-Ontop Studio/runtime/Orca.exe'
-          if (Test-Path (Join-Path $installed 'Dy-Ontop Studio/Orca.exe')) {
-            throw 'The Windows entry point still exposes Orca.'
+          $runtime = Join-Path $installed 'Dy-Ontop Studio/runtime/Dy-Ontop Studio.exe'
+          if ((Test-Path (Join-Path $installed 'Dy-Ontop Studio/Orca.exe')) -or
+              (Test-Path (Join-Path $installed 'Dy-Ontop Studio/runtime/Orca.exe'))) {
+            throw 'The Windows package still exposes an Orca executable.'
           }
-          $version = (Get-Item -LiteralPath $app).VersionInfo
-          if ($version.ProductName -ne 'Dy-Ontop Studio' -or $version.FileDescription -ne 'Dy-Ontop Studio') {
-            throw "Unexpected Windows product metadata. Product '$($version.ProductName)'. Description '$($version.FileDescription)'."
+          foreach ($executable in @($app, $runtime)) {
+            $version = (Get-Item -LiteralPath $executable).VersionInfo
+            if ($version.ProductName -ne 'Dy-Ontop Studio' -or $version.FileDescription -ne 'Dy-Ontop Studio') {
+              throw "Unexpected Windows product metadata on $executable."
+            }
           }
           Add-Type -AssemblyName System.Drawing
           $productIcon = [System.Drawing.Icon]::ExtractAssociatedIcon($app)
@@ -73,8 +86,8 @@ jobs:
             $runtimeStream = [System.IO.MemoryStream]::new()
             $productIcon.Save($productStream)
             $runtimeIcon.Save($runtimeStream)
-            if ([Convert]::ToBase64String($productStream.ToArray()) -eq [Convert]::ToBase64String($runtimeStream.ToArray())) {
-              throw 'The Windows launcher still uses the Orca icon.'
+            if ([Convert]::ToBase64String($productStream.ToArray()) -ne [Convert]::ToBase64String($runtimeStream.ToArray())) {
+              throw 'The Windows runtime and launcher do not share the Studio icon.'
             }
           } finally {
             $productIcon.Dispose()

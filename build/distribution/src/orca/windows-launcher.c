@@ -21,7 +21,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
 
     wchar_t runtime[32768];
     wchar_t command[32768];
-    if (swprintf_s(runtime, ARRAYSIZE(runtime), L"%ls\\runtime\\Orca.exe", folder) < 0 ||
+    if (swprintf_s(runtime, ARRAYSIZE(runtime), L"%ls\\runtime\\Dy-Ontop Studio.exe", folder) < 0 ||
         swprintf_s(command, ARRAYSIZE(command), L"\"%ls\" %ls", runtime, arguments) < 0)
         return show_error(L"The Dy-Ontop Studio launch path is too long.");
 
