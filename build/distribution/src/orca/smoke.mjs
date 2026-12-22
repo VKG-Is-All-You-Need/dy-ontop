@@ -169,8 +169,9 @@ try {
   await ontology.getByText('Actions on this object', { exact: true }).waitFor();
   if (process.env.DYONTOP_SMOKE_SCREENSHOT) await desktop.page.screenshot({ path: process.env.DYONTOP_SMOKE_SCREENSHOT });
   await ontology.getByRole('tab', { name: 'SPARQL' }).click();
+  await ontology.locator('.monaco-editor').getByText(/SELECT.*\?item.*\?type/).first().waitFor();
   await ontology.getByRole('button', { name: 'Run query' }).click();
-  await ontology.getByRole('columnheader', { name: 'subject' }).waitFor();
+  await ontology.getByRole('columnheader', { name: 'item' }).waitFor();
   await ontology.getByRole('button', { name: 'SQL plan' }).click();
   await ontology.getByLabel('Query result').locator('pre').waitFor();
   await ontology.getByRole('tab', { name: 'Services' }).click();

@@ -52,8 +52,10 @@ def stage_engine(engine, distribution, jdk, system):
         ], encoding="utf-8", stdout=subprocess.PIPE)
         if result.returncode or not (sample / name).is_file():
             raise RuntimeError(f"The bundled workspace import did not create {name}.\n{result.stdout}")
+    (sample / "maintenance.rq").write_text(
+        "SELECT ?item ?type WHERE { ?item a ?type } LIMIT 25\n", encoding="utf-8")
     (sample / "dyontop.json").write_text(json.dumps({
-        "schemaVersion": 1, "workspace": "Maintenance graph.zip"
+        "schemaVersion": 1, "workspace": "Maintenance graph.zip", "files": {"query": "maintenance.rq"}
     }, indent=2) + "\n", encoding="utf-8")
 
 
