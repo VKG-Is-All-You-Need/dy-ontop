@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import '@/lib/editor/monaco/monaco-setup'
-import 'monaco-editor/esm/vs/basic-languages/sparql/sparql.contribution'
 import type { Request, Result } from './OntologyWorkspace'
 const starterQuery = 'SELECT ?object ?type WHERE {\n  ?object a ?type .\n}\nLIMIT 25'
 

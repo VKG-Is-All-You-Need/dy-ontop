@@ -1038,7 +1038,7 @@ index 1e906a78..38246105 100644
      },
      { type: 'separator' },
 diff --git a/src/main/tray/system-tray.ts b/src/main/tray/system-tray.ts
-index 4233d1f5..07268b15 100644
+index 4233d1f5..dd95b7dc 100644
 --- a/src/main/tray/system-tray.ts
 +++ b/src/main/tray/system-tray.ts
 @@ -1,4 +1,4 @@
@@ -1064,7 +1064,7 @@ index 4233d1f5..07268b15 100644
 +  const studioGuid = process.platform === 'win32' && process.env.DYONTOP_STUDIO === '1'
 +    ? '86abec03-6072-40a9-b6c2-f6ec10257b20'
 +    : undefined
-+  const nativeTray = new Tray(image, studioGuid)
++  const nativeTray = studioGuid ? new Tray(image, studioGuid) : new Tray(image)
    if (process.platform !== 'darwin') {
      // Left-click restores on Windows; on Linux, activation depends on the desktop environment.
      nativeTray.on(
