@@ -43,7 +43,10 @@ for (const directory of [stockProfile, stockConfig, stockCache]) {
 
 const oldEngine = join(scratch, 'previous-build', 'dyontop-engine');
 const javaName = linux ? 'java' : 'java.exe';
-const customServer = { name: 'custom', command: process.execPath, args: ['--version'] };
+const customServer = {
+  id: '643ea941-0dd5-4ef1-a35d-5f399b41e228',
+  name: 'custom', command: process.execPath, args: ['--version']
+};
 await mkdir(dirname(registry), { recursive: true });
 await writeFile(registry, JSON.stringify({
   servers: [
