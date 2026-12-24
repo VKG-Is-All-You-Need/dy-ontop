@@ -33,7 +33,7 @@ public final class StudioMain {
                 System.getenv("DYONTOP_STUDIO_ACTION_TOKEN"), bundle, dataDirectory());
         Runtime.getRuntime().addShutdownHook(new Thread(server::close));
         server.start();
-        System.out.printf("Dy-Ontop Studio http://127.0.0.1:%d/%n", server.port());
+        System.out.printf("Dynamic Ontop Studio http://127.0.0.1:%d/%n", server.port());
     }
 
     static Path dataDirectory() {

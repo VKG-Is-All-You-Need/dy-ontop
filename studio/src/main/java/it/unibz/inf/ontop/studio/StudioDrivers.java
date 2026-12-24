@@ -66,7 +66,7 @@ final class StudioDrivers implements AutoCloseable {
         Spec spec = CATALOG.stream().filter(item -> item.id.equals(id)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Choose a driver from the catalog"));
         if (available(spec.driver)) return catalog();
-        if (spec.artifact == null) throw new IOException("The bundled driver is missing. Reinstall Dy-Ontop Studio.");
+        if (spec.artifact == null) throw new IOException("The bundled driver is missing. Reinstall Dynamic Ontop Studio.");
         if (!verified(spec)) {
             Files.createDirectories(directory);
             var connection = (HttpURLConnection) URI.create(CENTRAL + spec.artifact).toURL().openConnection();

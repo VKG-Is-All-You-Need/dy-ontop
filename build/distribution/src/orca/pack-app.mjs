@@ -48,7 +48,7 @@ try {
   await writeFile(manifest, JSON.stringify({
     ...originalPackage,
     name: 'dyontop-studio',
-    productName: 'Dy-Ontop Studio',
+    productName: 'Dynamic Ontop Studio',
     ...(desktopName ? { desktopName } : {}),
     main: './desktop.cjs'
   }, null, 2) + '\n');

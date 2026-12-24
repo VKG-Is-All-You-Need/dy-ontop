@@ -1,4 +1,4 @@
-# 在项目里用 CLI 和 Agent 操作 Dy-Ontop
+# 在项目里用 CLI 和 Agent 操作 Dynamic Ontop
 
 功能导览用采购和预约数据展示实时业务关系、Action 的前置规则和关联影响、Agent 导入、截图、Wiki 双链、界面命令与审计。片中提交和回执来自 PostgreSQL，Codex 使用本地 CLI 夹具调用真实工作区工具。视频有中文字幕、可选英文字幕及章节。 [观看 3 分 15 秒的原生桌面实录](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
 

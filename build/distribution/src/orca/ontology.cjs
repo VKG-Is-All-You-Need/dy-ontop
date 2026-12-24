@@ -87,7 +87,7 @@ function registerOntologyWorkbench({ engine, profile, dataHome, sample }) {
       try {
         return JSON.parse(error.stdout);
       } catch {
-        return { ok: false, message: 'The Dy-Ontop engine could not finish this request.' };
+        return { ok: false, message: 'The Dynamic Ontop engine could not finish this request.' };
       }
     }
   }
@@ -163,7 +163,7 @@ function registerOntologyWorkbench({ engine, profile, dataHome, sample }) {
             if (!before.ok) return before;
             const choice = await dialog.showOpenDialog(window, {
               title: 'Open a workspace in this project', defaultPath: root, properties: ['openFile'],
-              filters: [{ name: 'Dy-Ontop workspace', extensions: ['zip'] }]
+              filters: [{ name: 'Dynamic Ontop workspace', extensions: ['zip'] }]
             });
             if (choice.canceled) return { ok: true, canceled: true };
             const archive = await realpath(choice.filePaths[0]);
@@ -181,7 +181,7 @@ function registerOntologyWorkbench({ engine, profile, dataHome, sample }) {
             if (!before.ok) return before;
             const target = await dialog.showSaveDialog(window, {
               title: 'Save the workspace in this project', defaultPath: join(root, 'workspace.zip'),
-              filters: [{ name: 'Dy-Ontop workspace', extensions: ['zip'] }]
+              filters: [{ name: 'Dynamic Ontop workspace', extensions: ['zip'] }]
             });
             if (target.canceled) return { ok: true, canceled: true };
             const parent = await realpath(dirname(target.filePath));
@@ -302,7 +302,7 @@ function registerOntologyWorkbench({ engine, profile, dataHome, sample }) {
           state.deployed = launch(java, ['-jar', join(engine, 'action', 'server.jar'),
             '--config', prepared.deployment, '--host', '127.0.0.1', '--port', '0'], {
             env: { ...process.env, DY_ACTION_HMAC_KEY: key, DY_ACTION_JDBC_PASSWORD: password },
-            ready: /Dy-Ontop Action API listening on .*127\.0\.0\.1:(\d+)/,
+            ready: /(?:Dynamic Ontop|Dy-Ontop) Action API listening on .*127\.0\.0\.1:(\d+)/,
             cleanup: folder, secrets: [key, password]
           });
           folder = undefined;
@@ -359,7 +359,7 @@ function registerOntologyWorkbench({ engine, profile, dataHome, sample }) {
         try {
           const decision = await dialog.showMessageBox(window, {
             type: 'question', buttons: ['Cancel', 'Apply Action'], defaultId: 0, cancelId: 0,
-            title: 'Dy-Ontop Studio', message: 'Apply the reviewed Action?',
+            title: 'Dynamic Ontop Studio', message: 'Apply the reviewed Action?',
             detail: `${state.review.action} · ${state.review.ontology}\n${state.review.endpoint}` +
               (state.review.reviewedVersion ? `\nReviewed object version: ${state.review.reviewedVersion}` : '')
           });

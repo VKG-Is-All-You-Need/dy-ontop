@@ -1,16 +1,18 @@
-# Dy-Ontop
+# Dynamic Ontop
 
-Dy-Ontop is an open-source dynamic ontology platform built on Ontop. It connects business concepts such as orders and approvals to live data, so teams can query them with SPARQL and execute controlled actions on the same objects.
+**Dynamic Ontop** (**Dyn Ontop**) is an open-source dynamic ontology platform built on Ontop. It connects business concepts such as orders and approvals to live data, so teams can query them with SPARQL and execute controlled actions on the same objects.
 
 Our goal is to make an ontology something a team can build, test, and run from its own repository. Ontology definitions, read mappings, write rules, and automations are editable files. Teams keep control of their data and choose where to run the system.
 
-Dy-Ontop 以 Ontop 为底座，把业务本体、数据查询、动作和自动化连接在一起。配置可以版本管理，并在本地用真实引擎验证。 [中文设计与使用文档](https://github.com/VKG-Is-All-You-Need/dy-ontop/tree/dy-ontop/studio/docs/dy-ontop)
+Dynamic Ontop 以 Ontop 为底座，把业务本体、数据查询、动作和自动化连接在一起。配置可以版本管理，并在本地用真实引擎验证。 [中文设计与使用文档](https://github.com/VKG-Is-All-You-Need/dy-ontop/tree/dy-ontop/studio/docs/dy-ontop)
 
-## Download Studio
+## Dynamic Ontop Studio
 
-**Dy-Ontop Studio Preview 16** is a standalone desktop app built on Orca's TypeScript workspace and the Ontop engine. It has its own app identity, settings, keyboard shortcuts, chats, and projects. Java and the maintenance example are bundled. [Studio desktop guide](docs/dy-ontop/16-orca-desktop.md)
+Dynamic Ontop Studio is the desktop workbench for projects, live SPARQL queries, and governed Actions. Open **Ontology** next to a project to load its configuration and explore business objects. [Studio desktop guide](docs/dy-ontop/16-orca-desktop.md)
 
-Open **Ontology** to explore the maintenance graph, import your own data, and review Actions on selected objects. Use **SPARQL** for queries and SQL plans, and **Services** to start or stop a local Ontop endpoint or a configured dynamic ontology deployment.
+### Published desktop previews
+
+Preview 16 was published as **Dy-Ontop Studio**. It bundles Java and the maintenance example.
 
 | System | Open Studio |
 | --- | --- |
@@ -40,7 +42,7 @@ A purchase order belongs in a decision alongside its supplier and destination. T
 
 Follow business relationships, model an object type in a form, and see how pausing a supplier affects approvals for its orders. In **Ask Agent**, import JSON, text and external RDF, attach a business-view screenshot, and navigate linked Wiki notes. The Codex CLI fixture exercises the actual tools, including a workspace-scoped command, before handing a booking back for review. The walkthrough ends with a PostgreSQL Action receipt and the project version timeline. [Agent workspace guide](docs/dy-ontop/14-agent-workspace.md) · [Mixed-source import](docs/dy-ontop/15-mixed-sources.md)
 
-[![Dy-Ontop Studio feature walkthrough showing a live procurement ontology and its available Actions](docs/dy-ontop/assets/dy-ontop-studio-agent-zh.jpg)](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
+[![Dynamic Ontop Studio feature walkthrough showing a live procurement ontology and its available Actions](docs/dy-ontop/assets/dy-ontop-studio-agent-zh.jpg)](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
 
 The 3:15 native walkthrough includes Chinese on-screen captions and selectable English captions. [Watch or download the video](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-agent-zh.mp4)
 
@@ -48,7 +50,7 @@ The 3:15 native walkthrough includes Chinese on-screen captions and selectable E
 
 Explore the ontology graph, import relationships from a database, and review governed Actions and their receipts. The tour also shows form-based modeling, automation, and native workspace splitting. The Chinese desktop recording includes on-screen explanations, light interface sound effects, chapters, and selectable English captions.
 
-[![Dy-Ontop Studio feature tour showing the live ontology in the desktop app](docs/dy-ontop/assets/dy-ontop-studio-guide-zh.jpg)](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-guide-zh.mp4)
+[![Dynamic Ontop Studio feature tour showing the live ontology in the desktop app](docs/dy-ontop/assets/dy-ontop-studio-guide-zh.jpg)](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-guide-zh.mp4)
 
 [Download the 1:25 feature tour](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-guide-zh.mp4) · [Download the 30-second procurement example](https://raw.githubusercontent.com/VKG-Is-All-You-Need/dy-ontop/refs/heads/dy-ontop/studio/docs/dy-ontop/assets/dy-ontop-studio-demo.mp4)
 
@@ -85,4 +87,4 @@ cd dy-ontop
 
 The ZIP is in `build/distribution/target/`. Use `dyontop --help` for the optional browser-based developer workbench, the SPARQL endpoint, embedded demos, and the Action service. [Architecture and development docs](https://github.com/VKG-Is-All-You-Need/dy-ontop/tree/dy-ontop/studio/docs/dy-ontop)
 
-Dy-Ontop builds on the open-source Ontop virtual knowledge graph engine. [Ontop project](https://ontop-vkg.org/) · [Apache 2.0 license](LICENSE.txt)
+Dynamic Ontop builds on the open-source Ontop virtual knowledge graph engine. [Ontop project](https://ontop-vkg.org/) · [Apache 2.0 license](LICENSE.txt)

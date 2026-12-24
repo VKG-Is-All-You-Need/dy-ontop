@@ -157,7 +157,7 @@ def configure_uninstaller(installer, actions):
 def release_version(tag):
     match = re.fullmatch(r"dyontop-studio-v(\d+)\.(\d+)\.(\d+)-preview\.(\d+)", tag)
     if not match:
-        raise ValueError("Expected a Dy-Ontop Studio preview tag")
+        raise ValueError("Expected a Dynamic Ontop Studio preview tag")
     major, minor, patch, preview = map(int, match.groups())
     return f"{major}.{minor}.{patch * 1000 + preview}"
 

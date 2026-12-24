@@ -1,4 +1,4 @@
-name: Dy-Ontop Action tests
+name: Dynamic Ontop Action tests
 
 on:
   push:
@@ -99,7 +99,7 @@ jobs:
           java-version: '11'
           cache: maven
       - uses: ./.github/actions/setup-maven-wrapper
-      - name: Build the Dy-Ontop CLI archive
+      - name: Build the Dynamic Ontop CLI archive
         env:
           DYONTOP_TEST_NEO4J: http://127.0.0.1:7474
           DYONTOP_TEST_NEO4J_PASSWORD: studio-test-password
@@ -267,7 +267,7 @@ jobs:
 
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --prerelease --verify-tag \
-              --title "Dy-Ontop Studio ${tag#dyontop-studio-v}" --generate-notes
+              --title "Dynamic Ontop Studio ${tag#dyontop-studio-v}" --generate-notes
           fi
           release="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets,url)"
           if [[ "$(jq -r .isPrerelease <<< "$release")" != true ]]; then

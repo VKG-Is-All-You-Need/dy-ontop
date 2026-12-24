@@ -132,7 +132,7 @@ def stage(repository, tag, append_apple):
             release_info(repository, tag)
         except subprocess.CalledProcessError:
             gh('release', 'create', tag, '--repo', repository, '--draft', '--prerelease', '--verify-tag',
-               '--title', f'Dy-Ontop Studio {tag.removeprefix("dyontop-studio-")}', '--generate-notes')
+               '--title', f'Dynamic Ontop Studio {tag.removeprefix("dyontop-studio-")}', '--generate-notes')
     release = release_info(repository, tag)
     require(release['tagName'] == tag and release['isPrerelease'], 'Expected this Studio prerelease')
     require(not append_apple or not release['isDraft'], 'Publish the other verified platforms first')

@@ -56,7 +56,7 @@ final class StudioCodexBot {
             if (uiSession != null) payload.put("uiSession", uiSession.toString());
             byte[] data = JSON.writeValueAsBytes(payload);
             if (data.length > CONTEXT_LIMIT) throw new IllegalArgumentException("The Bot workspace exceeds its input limit.");
-            // Only the Dy-Ontop stdio child reads this private session file. No credentials are put in Codex's input or environment.
+            // Only the Dynamic Ontop stdio child reads this private session file. No credentials are put in Codex's input or environment.
             Files.write(context, data, java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
             String prompt = "Use the $dyontop-bot skill. Reply in the user's language and finish with the required JSON response.\n\n"
                     + "User request:\n" + goal;

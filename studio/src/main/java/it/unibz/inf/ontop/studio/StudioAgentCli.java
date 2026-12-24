@@ -324,7 +324,7 @@ public final class StudioAgentCli {
 
     private static void usage(String group, PrintStream output) {
         if (group.isEmpty() || group.equals("--help") || group.equals("-h") || group.equals("help")) {
-            output.println("Dy-Ontop Workspace CLI");
+            output.println("Dynamic Ontop Workspace CLI");
             output.println("  dyontop agent --help       Attach or inspect a project and start a stdio MCP server");
             output.println("  dyontop workspace --help   Explore a live ontology and work with its Actions");
         } else if (group.equals("agent")) {

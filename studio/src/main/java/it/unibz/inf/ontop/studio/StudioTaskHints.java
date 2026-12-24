@@ -108,7 +108,7 @@ final class StudioTaskHints {
             targets.add(topic.targets.get(i) + " | " + step.title + " | " + step.instruction);
         }
         var answer = StudioAiCli.generate(provider, command,
-                "Write an on-screen walkthrough for Dy-Ontop Studio in " + locale.toLanguageTag()
+                "Write an on-screen walkthrough for Dynamic Ontop Studio in " + locale.toLanguageTag()
                         + ". Select one to three listed targets. Describe their documented behavior and label user-supplied notes. "
                         + "Return a JSON object with schemaVersion 1 and steps, an array of objects with target and text. "
                         + "Each text must be one short sentence at most 180 characters.\n" + String.join("\n", targets)

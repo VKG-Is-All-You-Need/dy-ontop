@@ -27,7 +27,7 @@ public final class StudioDesktop {
             }
         }
         if (GraphicsEnvironment.isHeadless()) {
-            throw new IllegalStateException("Dy-Ontop Studio needs a graphical desktop session");
+            throw new IllegalStateException("Dynamic Ontop Studio needs a graphical desktop session");
         }
         Locale.setDefault(locale);
         var text = new StudioText(locale);

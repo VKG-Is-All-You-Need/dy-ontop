@@ -3,10 +3,10 @@
 
 101 DIALOGEX 0, 0, 260, 115
 STYLE DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Uninstall Dy-Ontop Studio"
+CAPTION "Uninstall Dynamic Ontop Studio"
 FONT 9, "Segoe UI"
 BEGIN
-    LTEXT "Remove Dy-Ontop Studio from this computer?", -1, 12, 13, 236, 12
+    LTEXT "Remove Dynamic Ontop Studio from this computer?", -1, 12, 13, 236, 12
     AUTOCHECKBOX "Also clean up local data", 1001, 12, 33, 236, 13, WS_TABSTOP
     LTEXT "Removes Studio's saved workspace, preferences, and downloaded JDBC cache. Your databases and exported files are kept.", -1, 25, 51, 220, 30
     PUSHBUTTON "Cancel", IDCANCEL, 189, 88, 59, 15
@@ -15,10 +15,10 @@ END
 
 102 DIALOGEX 0, 0, 260, 115
 STYLE DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "卸载 Dy-Ontop Studio"
+CAPTION "卸载 Dynamic Ontop Studio"
 FONT 9, "Microsoft YaHei UI"
 BEGIN
-    LTEXT "要从此电脑卸载 Dy-Ontop Studio 吗？", -1, 12, 13, 236, 12
+    LTEXT "要从此电脑卸载 Dynamic Ontop Studio 吗？", -1, 12, 13, 236, 12
     AUTOCHECKBOX "同时清理本地数据", 1001, 12, 33, 236, 13, WS_TABSTOP
     LTEXT "清理 Studio 保存的工作区、偏好设置和已下载的 JDBC 缓存。保留自有数据库和导出的文件。", -1, 25, 51, 220, 30
     PUSHBUTTON "取消", IDCANCEL, 189, 88, 59, 15

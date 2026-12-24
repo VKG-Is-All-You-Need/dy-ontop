@@ -66,15 +66,15 @@ jobs:
           $archive = Get-ChildItem candidate -Filter '*.zip' | Select-Object -First 1
           $installed = Join-Path $root 'installed'
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $installed
-          $app = Join-Path $installed 'Dy-Ontop Studio/Dy-Ontop Studio.exe'
-          $runtime = Join-Path $installed 'Dy-Ontop Studio/runtime/Dy-Ontop Studio.exe'
-          if ((Test-Path (Join-Path $installed 'Dy-Ontop Studio/Orca.exe')) -or
-              (Test-Path (Join-Path $installed 'Dy-Ontop Studio/runtime/Orca.exe'))) {
+          $app = Join-Path $installed 'Dynamic Ontop Studio/Dynamic Ontop Studio.exe'
+          $runtime = Join-Path $installed 'Dynamic Ontop Studio/runtime/Dynamic Ontop Studio.exe'
+          if ((Test-Path (Join-Path $installed 'Dynamic Ontop Studio/Orca.exe')) -or
+              (Test-Path (Join-Path $installed 'Dynamic Ontop Studio/runtime/Orca.exe'))) {
             throw 'The Windows package still exposes an Orca executable.'
           }
           foreach ($executable in @($app, $runtime)) {
             $version = (Get-Item -LiteralPath $executable).VersionInfo
-            if ($version.ProductName -ne 'Dy-Ontop Studio' -or $version.FileDescription -ne 'Dy-Ontop Studio') {
+            if ($version.ProductName -ne 'Dynamic Ontop Studio' -or $version.FileDescription -ne 'Dynamic Ontop Studio') {
               throw "Unexpected Windows product metadata on $executable."
             }
           }
@@ -95,7 +95,7 @@ jobs:
             if (images.length !== 1 || groups.length !== 1 ||
                 groups[0].getIconItemsFromEntries(entries).length !== 1 ||
                 !Buffer.from(images[0].bin).equals(image)) {
-              throw new Error('The executable does not embed the Dy-Ontop Studio icon: ' + file);
+              throw new Error('The executable does not embed the Dynamic Ontop Studio icon: ' + file);
             }
             console.log('Verified the embedded Studio icon: ' + file);
           }
@@ -112,7 +112,7 @@ jobs:
           $process = Start-Process -FilePath (Get-Command node.exe).Source `
             -ArgumentList @("`"$script`"", "`"$app`"") -PassThru -WindowStyle Hidden `
             -RedirectStandardOutput $log -RedirectStandardError $diagnostics
-          $passed = 'Dy-Ontop Studio identity, ontology, Bot persistence, and Orca profile isolation passed.'
+          $passed = 'Dynamic Ontop Studio identity, ontology, Bot persistence, and Orca profile isolation passed.'
           try {
             for ($i = 0; $i -lt 180; $i++) {
               if ($process.HasExited -or (Select-String -LiteralPath $log -SimpleMatch -Quiet -Pattern $passed)) { break }

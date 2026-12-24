@@ -1,6 +1,6 @@
 const { app } = require('electron');
 const { copyFileSync, constants, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } = require('node:fs');
-const { dirname, isAbsolute, join } = require('node:path');
+const { basename, dirname, isAbsolute, join } = require('node:path');
 const { registerOntologyWorkbench } = require('./ontology.cjs');
 const { desktopName } = require('./package.json');
 
@@ -25,7 +25,7 @@ app.commandLine.appendSwitch('user-data-dir', profile);
 if (process.platform === 'linux') app.setDesktopName(desktopName);
 if (process.platform === 'win32') {
   const appId = 'DyOntop.Studio';
-  const executable = join(dirname(dirname(process.execPath)), 'Dy-Ontop Studio.exe');
+  const executable = join(dirname(dirname(process.execPath)), 'Dynamic Ontop Studio.exe');
   app.setAppUserModelId(appId);
   app.on('browser-window-created', (_event, window) => {
     window.setAppDetails({
@@ -66,25 +66,27 @@ createOnce(() => writeFileSync(registryFile, JSON.stringify({ servers: [bundledS
   mode: 0o600
 }));
 
-// Migrate the exact built-in sample registration while preserving user-defined servers.
+// Refresh Studio-managed registrations when an upgrade moves the bundled runtime.
 let saved;
 try {
   saved = JSON.parse(readFileSync(registryFile, 'utf8'));
 } catch (error) {
   console.warn('Could not read the Studio MCP registry:', error.code ?? error.name);
 }
+const projectScope = JSON.stringify(bundledServer.args.slice(4));
+const legacySampleScope = JSON.stringify([
+  'agent', 'mcp', '--workspace', join(example, 'Maintenance.zip'), '--import-dir', example
+]);
 const previousServer = Array.isArray(saved?.servers) && saved.servers.find(server =>
   server?.name === 'dyontop' && Array.isArray(server.args) && server.args.length === 10 &&
   typeof server.args[0] === 'string' && server.args[0].startsWith('-Ddyontop.home=') &&
   server.args[1] === bundledServer.args[1] &&
   server.args[2] === '-jar' &&
   server.args[3] === join(server.args[0].slice('-Ddyontop.home='.length), 'workspace-cli.jar') &&
-  server.command === join(dirname(server.args[3]), 'runtime', 'bin', process.platform === 'win32' ? 'java.exe' : 'java') &&
-  JSON.stringify(server.args.slice(4)) === JSON.stringify([
-    'agent', 'mcp', '--workspace', join(example, 'Maintenance.zip'), '--import-dir', example
-  ])
+  server.command === join(dirname(server.args[3]), 'runtime', 'bin', basename(java)) &&
+  [projectScope, legacySampleScope].includes(JSON.stringify(server.args.slice(4)))
 );
-if (previousServer) {
+if (previousServer && (previousServer.command !== java || JSON.stringify(previousServer.args.slice(4)) !== projectScope)) {
   Object.assign(previousServer, bundledServer);
   const temporary = `${registryFile}.${process.pid}.tmp`;
   try {

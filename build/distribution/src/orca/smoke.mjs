@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
 
 const app = resolve(process.argv[2]);
 const linux = process.platform === 'linux';
-const runtime = linux ? app : join(dirname(app), 'runtime', 'Dy-Ontop Studio.exe');
+const runtime = linux ? app : join(dirname(app), 'runtime', 'Dynamic Ontop Studio.exe');
 const resources = join(dirname(runtime), 'resources');
 const scratch = await mkdtemp(join(process.env.DYONTOP_SMOKE_PARENT || tmpdir(), 'dyontop-desktop-smoke-'));
 const home = join(scratch, 'home');
@@ -40,6 +40,25 @@ for (const directory of [stockProfile, stockConfig, stockCache]) {
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, 'keybindings.json'), existingOrca);
 }
+
+const oldEngine = join(scratch, 'previous-build', 'dyontop-engine');
+const javaName = linux ? 'java' : 'java.exe';
+const customServer = { name: 'custom', command: process.execPath, args: ['--version'] };
+await mkdir(dirname(registry), { recursive: true });
+await writeFile(registry, JSON.stringify({
+  servers: [
+    {
+      name: 'dyontop',
+      command: join(oldEngine, 'runtime', 'bin', javaName),
+      args: [
+        `-Ddyontop.home=${oldEngine}`, `-Ddyontop.data=${join(profile, 'engine-data')}`,
+        '-jar', join(oldEngine, 'workspace-cli.jar'),
+        'agent', 'mcp', '--project', '.', '--import-dir', '.'
+      ]
+    },
+    customServer
+  ]
+}));
 
 const running = child => child.exitCode === null && child.signalCode === null;
 
@@ -102,7 +121,7 @@ async function openDesktop(extraArgs = []) {
   try {
     const deadline = Date.now() + 60000;
     for (;;) {
-      if (!running(child) || Date.now() > deadline) throw new Error('Dy-Ontop Studio did not start');
+      if (!running(child) || Date.now() > deadline) throw new Error('Dynamic Ontop Studio did not start');
       try {
         const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(3000) });
         if ((await response.json()).some(target => target.type === 'page')) break;
@@ -115,7 +134,7 @@ async function openDesktop(extraArgs = []) {
     const [page] = browser.contexts()[0].pages();
     page.setDefaultTimeout(30000);
     await page.getByRole('button', { name: 'Settings', exact: true }).waitFor({ timeout: 30000 });
-    assert.equal(await page.title(), 'Dy-Ontop Studio');
+    assert.equal(await page.title(), 'Dynamic Ontop Studio');
     return { child, browser, page };
   } catch (error) {
     child.kill();
@@ -137,14 +156,14 @@ async function closeDesktop({ child, browser, page }) {
 let desktop;
 try {
   desktop = await openDesktop();
-  console.log('The packaged Dy-Ontop Studio desktop opened.');
-  await desktop.page.getByRole('dialog', { name: 'Dy-Ontop Studio' }).waitFor();
+  console.log('The packaged Dynamic Ontop Studio desktop opened.');
+  await desktop.page.getByRole('dialog', { name: 'Dynamic Ontop Studio' }).waitFor();
   const skip = desktop.page.getByRole('button', { name: 'Set up later' });
   await skip.click({ timeout: 15000 });
   await desktop.page.getByText('Start a chat with Codex', { exact: true }).waitFor();
   const tour = desktop.page.getByRole('button', { name: 'Skip tour' });
   if (await tour.isVisible()) await tour.click();
-  await desktop.page.getByText('Dy-Ontop Studio', { exact: true }).first().waitFor();
+  await desktop.page.getByText('Dyn Ontop Studio', { exact: true }).first().waitFor();
   const icon = desktop.page.locator('img.titlebar-logo:visible').first();
   await icon.waitFor();
   assert.equal(await icon.evaluate(img => img.naturalWidth), 256);
@@ -226,18 +245,21 @@ try {
   await composer.press('Backspace');
   await desktop.page.getByRole('button', { name: 'New bot', exact: true }).last().click();
   const dialog = desktop.page.getByRole('dialog', { name: 'New bot' });
-  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Dy-Ontop test bot');
+  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Dynamic Ontop test bot');
   await dialog.getByRole('button', { name: /^Create/ }).click();
   await dialog.waitFor({ state: 'hidden' });
-  await desktop.page.getByText('Dy-Ontop test bot', { exact: true }).first().waitFor();
+  await desktop.page.getByText('Dynamic Ontop test bot', { exact: true }).first().waitFor();
   console.log('Created a native Orca Bot after checking Codex commands.');
   verifyTools();
   console.log('The bundled MCP server returned the ontology and both document sources.');
   const initialRegistry = await readFile(registry, 'utf8');
+  const savedServers = JSON.parse(initialRegistry).servers;
+  assert.equal(savedServers[0].command, join(resources, 'dyontop-engine', 'runtime', 'bin', javaName));
+  assert.deepEqual(savedServers[1], customServer);
   await closeDesktop(desktop);
   console.log('The first desktop instance closed.');
   desktop = await openDesktop();
-  await desktop.page.getByText('Dy-Ontop test bot', { exact: true }).first().waitFor();
+  await desktop.page.getByText('Dynamic Ontop test bot', { exact: true }).first().waitFor();
   await desktop.page.getByRole('button', { name: 'Ontology · Second project', exact: true }).first().click();
   await desktop.page.getByRole('dialog', { name: 'Second project · Dynamic ontology' }).getByText('dyontop.json', { exact: true }).first().waitFor();
   assert.equal(await readFile(registry, 'utf8'), initialRegistry);
@@ -247,7 +269,7 @@ try {
     assert.equal(await readFile(join(directory, 'keybindings.json'), 'utf8'), existingOrca);
   }
   await new Promise(resolve => process.stdout.write(
-    'Dy-Ontop Studio identity, ontology, Bot persistence, and Orca profile isolation passed.\n',
+    'Dynamic Ontop Studio identity, ontology, Bot persistence, and Orca profile isolation passed.\n',
     resolve
   ));
 } catch (error) {

@@ -36,7 +36,7 @@ def service(cli, directory, port_pattern, *args, environment=None):
                 if server.poll() is not None:
                     break
                 time.sleep(0.1)
-            raise RuntimeError(f'Dy-Ontop service failed to start\n{log.read_text()}')
+            raise RuntimeError(f'Dynamic Ontop service failed to start\n{log.read_text()}')
         finally:
             if server.poll() is None:
                 server.terminate()
@@ -90,7 +90,7 @@ def verify_workspace_archive(base):
 
 
 def verify_studio(cli, directory):
-    listening = r'Dy-Ontop Studio http://127\.0\.0\.1:(\d+)/'
+    listening = r'Dynamic Ontop Studio http://127\.0\.0\.1:(\d+)/'
     startup_archive = directory / 'Saved order workspace.zip'
     with service(cli, directory, listening, 'studio') as base:
         sample = json_request(f'{base}/api/workspace')
@@ -172,7 +172,7 @@ def verify(archive, directory):
         result = json_request(f'{base}/sparql?{urlencode({"query": ask})}')
         assert result['boolean'] is True, result
         portal = json_request(f'{base}/ontop/portalConfig')
-        assert portal['title'] == 'Dy-Ontop DuckDB Orders', portal
+        assert portal['title'] == 'Dynamic Ontop DuckDB Orders', portal
         assert len(portal['tabGroups'][0]['tabs']) == 2, portal
 
     database = directory / 'orders example.duckdb'
@@ -191,4 +191,4 @@ if __name__ == '__main__':
     archive = Path(sys.argv[1]).resolve()
     with TemporaryDirectory(prefix='dyontop-', dir=archive.parent) as temp:
         verify(archive, Path(temp))
-    print('Packaged Dy-Ontop CLI, DuckDB SELECT/ASK, portal, file database and live Studio checks passed.')
+    print('Packaged Dynamic Ontop CLI, DuckDB SELECT/ASK, portal, file database and live Studio checks passed.')

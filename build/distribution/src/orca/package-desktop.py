@@ -1,4 +1,4 @@
-"""Assemble the pinned Orca desktop and the existing Dy-Ontop distribution."""
+"""Assemble the pinned Orca desktop and the existing Dynamic Ontop distribution."""
 
 import argparse
 import hashlib
@@ -66,7 +66,7 @@ def stage_desktop(package, upstream_asset, native_app, version):
     desktop = package / "usr/share/applications" / f"{LINUX_DESKTOP_ID}.desktop"
     desktop.parent.mkdir(parents=True)
     desktop.write_text(
-        "[Desktop Entry]\nName=Dy-Ontop Studio\n"
+        "[Desktop Entry]\nName=Dynamic Ontop Studio\n"
         "Exec=/opt/dyontop-studio-orca/dyontop-studio\nIcon=dyontop-studio-orca\n"
         f"Terminal=false\nType=Application\nStartupWMClass={LINUX_DESKTOP_ID}\n"
         "Categories=Development;IDE;\n",
@@ -82,10 +82,10 @@ def stage_desktop(package, upstream_asset, native_app, version):
     (metadata / "control").write_text(
         f"Package: dyontop-studio-orca\nVersion: {version}\nArchitecture: amd64\n"
         f"Depends: {dependencies}\n"
-        "Maintainer: Dy-Ontop contributors\n"
+        "Maintainer: Dynamic Ontop contributors\n"
         "Section: devel\nPriority: optional\n"
         "Homepage: https://github.com/VKG-Is-All-You-Need/dy-ontop\n"
-        "Description: Dy-Ontop Studio with the Orca desktop and Ontop knowledge graph engine\n",
+        "Description: Dynamic Ontop Studio with the Orca desktop and Ontop knowledge graph engine\n",
         encoding="utf-8"
     )
     # Installed files can be read by every account, including Electron's sandbox.
@@ -110,7 +110,7 @@ def build_windows_launchers(work, destination, source, version):
                    cwd=work, check=True)
     subprocess.run([compiler, "/nologo", "/O2", "/MT", str(HERE / "windows-launcher.c"),
                     "launcher.res", "/link", "/SUBSYSTEM:WINDOWS", "user32.lib",
-                    f"/OUT:{destination / 'Dy-Ontop Studio.exe'}"], cwd=work, check=True)
+                    f"/OUT:{destination / 'Dynamic Ontop Studio.exe'}"], cwd=work, check=True)
     crate = source / "native/windows-cli-launcher"
     cargo_target = work / "cargo"
     subprocess.run(["cargo", "build", "--locked", "--release", "--bin", "orca",
@@ -135,7 +135,7 @@ def extract_desktop(work, asset, system, seven_zip):
                          or r"C:\Program Files\7-Zip\7z.exe")
         payload = "$PLUGINSDIR/app-64.7z"
         subprocess.run([executable, "e", str(asset), payload, f"-o{work}", "-y"], check=True)
-        native_app = package / "Dy-Ontop Studio" / "runtime"
+        native_app = package / "Dynamic Ontop Studio" / "runtime"
         subprocess.run([executable, "x", str(work / "app-64.7z"), f"-o{native_app}", "-y"], check=True)
     return package, native_app
 
@@ -191,7 +191,7 @@ def main():
                 parser.error("Use a .zip output for the Windows portable package.")
             application = native_app.parent
             build_windows_launchers(work, application, args.source.resolve(), args.version)
-            runtime = native_app / "Dy-Ontop Studio.exe"
+            runtime = native_app / "Dynamic Ontop Studio.exe"
             subprocess.run(["node", str(HERE / "brand-windows.mjs"),
                             str(native_app / "Orca.exe"), str(application / runtime.name), str(runtime)], check=True)
             (native_app / "Orca.exe").unlink()

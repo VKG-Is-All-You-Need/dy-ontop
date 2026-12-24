@@ -209,7 +209,7 @@ final class StudioUpdate {
             response.setConnectTimeout(7000);
             response.setReadTimeout(30000);
             response.setRequestProperty("Accept", accept);
-            response.setRequestProperty("User-Agent", "Dy-Ontop-Studio");
+            response.setRequestProperty("User-Agent", "Dynamic-Ontop-Studio");
             int status = response.getResponseCode();
             if (status == 200) return response;
             String location = response.getHeaderField("Location");

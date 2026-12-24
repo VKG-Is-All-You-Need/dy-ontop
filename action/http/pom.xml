@@ -12,7 +12,7 @@
     </parent>
 
     <artifactId>dy-ontop-action-http</artifactId>
-    <name>Dy-Ontop Action HTTP</name>
+    <name>Dynamic Ontop Action HTTP</name>
 
     <dependencies>
         <dependency>

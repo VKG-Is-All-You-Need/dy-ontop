@@ -1,13 +1,13 @@
-# Dy-Ontop Studio 桌面版
+# Dynamic Ontop Studio 桌面版
 
-Dy-Ontop Studio 是基于 Orca v1.4.316 二次开发的 Electron 桌面软件。菜单、项目、标签页、拆分窗格、右键操作、Bot、Chat、模型选择器和会话记录沿用 Orca。Studio 提供自己的名称、图标和动态本体工作台。主进程、预加载和渲染器从固定源码提交构建，上游 MIT 许可随软件安装。 [Orca v1.4.316](https://github.com/stablyai/orca/tree/2c4d6387ff75d332e5c5189f6b1e575cd877dfef)
+Dynamic Ontop Studio 是基于 Orca v1.4.316 二次开发的 Electron 桌面软件。菜单、项目、标签页、拆分窗格、右键操作、Bot、Chat、模型选择器和会话记录沿用 Orca。Studio 提供自己的名称、图标和动态本体工作台。主进程、预加载和渲染器从固定源码提交构建，上游 MIT 许可随软件安装。 [Orca v1.4.316](https://github.com/stablyai/orca/tree/2c4d6387ff75d332e5c5189f6b1e575cd877dfef)
 
 ```mermaid
 flowchart LR
     Workbench["动态本体工作台"] --> Workspace
     Desktop["Orca 桌面与 Bot"] --> Provider["Orca 原生提供者与官方 CLI"]
     Provider --> Tool["Orca 本机 MCP"]
-    Tool --> Workspace["Dy-Ontop Java 工作区工具"]
+    Tool --> Workspace["Dynamic Ontop Java 工作区工具"]
     Workspace --> Ontop["Ontop 本体与查询"]
     Workspace --> Actions["已发布的 Action 预检"]
     Operator["操作者明确确认"] --> Service["Action 服务、PostgreSQL 事务与审计"]
@@ -15,7 +15,7 @@ flowchart LR
 
 ## 打开并试用
 
-1. Windows 版解压整个 ZIP 后双击 `Dy-Ontop Studio.exe`。任务栏和通知区使用 Dy-Ontop Studio 图标。Linux 版从应用菜单打开 **Dy-Ontop Studio**。
+1. Windows 版解压整个 ZIP 后双击 `Dynamic Ontop Studio.exe`。任务栏和通知区使用 Dynamic Ontop Studio 图标。Linux 版从应用菜单打开 **Dynamic Ontop Studio**。
 2. 在左侧 **项目**中添加本地项目文件夹，再点击项目名称旁边的 **动态本体**。试用设备维保示例时，添加应用数据目录下的 `Maintenance example` 文件夹，然后选中 Pump P-17 查看场站、服务商和属性。
 3. 工作台自动读取该项目根目录的 `dyontop.json`。现有项目可以在 **项目配置**中指定已有文件，也可以通过 **关联工作区 ZIP** 选择项目内的 Studio ZIP。项目根目录下已有的 `workspace.zip` 可直接使用。
 4. 在项目的 **Chat UI** 中选择本机 Codex。聊天工具使用其启动目录里的项目配置，也可在 **Settings → MCP servers** 中用 `dyontop agent mcp --project <项目根目录> --import-dir <资料目录>` 指定项目和资料目录。 [工作区工具](14-agent-workspace.md) · [混合数据源](15-mixed-sources.md)
@@ -51,12 +51,12 @@ flowchart LR
 
 - **资料导入**识别目录里的本体、映射、数据库连接和资料。发生文件选择冲突时，先在界面选择对应文件，再把结果保存为新的工作区 ZIP。
 - **SPARQL 查询**对当前工作区提供代码编辑器、查询结果和 SQL 计划。支持 SELECT、ASK、CONSTRUCT 和 DESCRIBE。运行查询使用现有 Ontop 引擎。
-- **服务管理**可启动当前工作区的标准 Ontop SPARQL endpoint，或使用现有 `server.properties` 启动 Dy-Ontop Action 服务。两项服务都在本机选用可用端口。界面显示连接地址，并提供停止按钮。
+- **服务管理**可启动当前工作区的标准 Ontop SPARQL endpoint，或使用现有 `server.properties` 启动 Dynamic Ontop Action 服务。两项服务都在本机选用可用端口。界面显示连接地址，并提供停止按钮。
 - 动态本体服务以部署文件为基础，优先使用项目清单指定的本体、读写映射、身份和工作流。其余部署文件路径相对于部署文件所在目录，也应位于项目中。启动后输入访问令牌，便可回到对象视图预检和执行动作。Studio 为本地部署保留独立密钥，也可在启动时输入已有密钥。 [部署和 Action 契约](09-configured-workflows.md)
 
 Agent 可按现有权限生成配置草稿、查询本体、预览导入、编写 Action 草稿和执行预检。实际提交使用已有 Action 服务和人工确认，回执仍从事务审计读取。
 
-Studio 使用自己的应用标识、配置、项目和缓存。Windows 的设置、会话、快捷键和 MCP 配置位于 `%APPDATA%\Dy-Ontop Studio`，后台运行库位于 `%LOCALAPPDATA%\Dy-Ontop Studio`。Linux 的设置位于 `${XDG_CONFIG_HOME:-~/.config}/Dy-Ontop Studio`，示例和项目默认位于 `${XDG_DATA_HOME:-~/.local/share}/dyontop-studio`。首次运行注册 Studio 自己的本机工具。后续启动保留已保存的配置和资料。CLI 启动、账户复用和 MCP 配置限定在 Studio 及其工作区，原版 Orca 可并行运行。
+Studio 使用自己的应用标识、配置、项目和缓存。Windows 的设置、会话、快捷键和 MCP 配置位于 `%APPDATA%\Dy-Ontop Studio`，后台运行库位于 `%LOCALAPPDATA%\Dy-Ontop Studio`。Linux 的设置位于 `${XDG_CONFIG_HOME:-~/.config}/Dy-Ontop Studio`，示例和项目默认位于 `${XDG_DATA_HOME:-~/.local/share}/dyontop-studio`。改名后的 Studio 也使用这些目录，已有设置和会话可直接打开。首次运行注册 Studio 自己的本机工具。后续启动保留已保存的配置和资料。CLI 启动、账户复用和 MCP 配置限定在 Studio 及其工作区，原版 Orca 可并行运行。
 
 ## 构建方式
 
@@ -80,4 +80,4 @@ python3 -B build/distribution/src/orca/package-desktop.py \
   --jdk "$JAVA_HOME" --version '0.1.0~preview.16' --output dyontop-studio-linux-x64.deb
 ```
 
-Linux 安装包使用 Debian 的安装和卸载机制。Windows 便携构建用 MSVC 编译带有 Dy-Ontop 图标和版本资源的启动程序，将上游运行库装入独立的 `runtime` 目录。下载更新通过 Dy-Ontop Releases。
+Linux 安装包使用 Debian 的安装和卸载机制。Windows 便携构建用 MSVC 编译带有 Dynamic Ontop 图标和版本资源的启动程序，将上游运行库装入独立的 `runtime` 目录。下载更新通过 Dynamic Ontop Releases。

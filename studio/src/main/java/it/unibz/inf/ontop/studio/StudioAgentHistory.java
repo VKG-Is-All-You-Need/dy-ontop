@@ -260,7 +260,7 @@ final class StudioAgentHistory {
             Files.copy(file, destination, StandardCopyOption.REPLACE_EXISTING);
         }
         git(directory, "add", "--", "workspace.zip", "version.json");
-        git(directory, "commit", "--quiet", "--no-gpg-sign", "--allow-empty", "-m", "Dy-Ontop " + event);
+        git(directory, "commit", "--quiet", "--no-gpg-sign", "--allow-empty", "-m", "Dynamic Ontop " + event);
     }
 
     private static Path gitExecutable() {
@@ -279,7 +279,7 @@ final class StudioAgentHistory {
         if (executable == null) throw new IOException("Git is unavailable. Studio's built-in versions are ready to use.");
         var command = new java.util.ArrayList<>(List.of(executable.toString(), "-C", directory.toString(),
                 "--git-dir=" + directory.resolve(".git"), "--work-tree=" + directory,
-                "-c", "user.name=Dy-Ontop Studio", "-c", "user.email=studio@dyontop.org",
+                "-c", "user.name=Dynamic Ontop Studio", "-c", "user.email=studio@dyontop.org",
                 "-c", "core.hooksPath=" + directory.resolve(".disabled-hooks")));
         command.addAll(List.of(arguments));
         var builder = new ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD)

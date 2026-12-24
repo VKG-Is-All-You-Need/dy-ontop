@@ -104,7 +104,7 @@ public final class ActionServerMain {
             if (options.check) {
                 new BearerAuthentication(identities);
                 pool.close();
-                System.out.println("Dy-Ontop deployment configuration validated");
+                System.out.println("Dynamic Ontop deployment configuration validated");
                 return;
             }
             var server = new ActionHttpServer(address, service, identities, workflows);
@@ -121,7 +121,7 @@ public final class ActionServerMain {
                 if (workflows != null) workflows.close();
                 pool.close();
             }));
-            System.out.println("Dy-Ontop Action API listening on " + server.getAddress());
+            System.out.println("Dynamic Ontop Action API listening on " + server.getAddress());
         } catch (Exception e) {
             pool.close();
             throw e;

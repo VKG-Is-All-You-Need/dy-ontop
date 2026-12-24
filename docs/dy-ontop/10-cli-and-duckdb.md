@@ -1,8 +1,8 @@
-# Dy-Ontop CLI 与 DuckDB 订单示例
+# Dynamic Ontop CLI 与 DuckDB 订单示例
 
 ## 构建和启动
 
-在仓库根目录用 JDK 11 或 17 构建 Dy-Ontop CLI。压缩包包含 DuckDB JDBC 驱动、订单样例和 PostgreSQL Action 服务。也可从 GitHub Actions 的 `cli-demo` 成功运行下载 `dyontop-cli` 工件。 [构建配置](../../build/distribution/pom.xml) · [CI 配置](../../.github/workflows/dy-ontop.yml)
+在仓库根目录用 JDK 11 或 17 构建 Dynamic Ontop CLI。压缩包包含 DuckDB JDBC 驱动、订单样例和 PostgreSQL Action 服务。也可从 GitHub Actions 的 `cli-demo` 成功运行下载 `dyontop-cli` 工件。 [构建配置](../../build/distribution/pom.xml) · [CI 配置](../../.github/workflows/dy-ontop.yml)
 
 ```sh
 ./mvnw -B -ntp -Pdy-ontop -pl build/distribution -am -DskipTests package

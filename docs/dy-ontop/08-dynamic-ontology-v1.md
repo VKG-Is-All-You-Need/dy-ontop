@@ -1,6 +1,6 @@
 # 动态本体 v1
 
-Dy-Ontop 用 Turtle 定义业务本体中的 Action，再用 YAML 绑定显式 SQL。应用可以继续通过原有 SPARQL 接口发现对象，通过 Java 或独立 HTTP 服务执行 Action，并按权限查询历史。订单样例发布 `createOrder`、`approveOrder` 和 `deleteOrder` 三个 `1.0.0` 版本，覆盖 `INSERT`、`UPDATE`、`DELETE` 和同事务的多步写入。 [Action 定义](../../action/runtime/src/main/resources/it/unibz/inf/ontop/action/order-actions.ttl) · [写映射](../../action/runtime/src/main/resources/it/unibz/inf/ontop/action/order-actions.yaml) · [读取映射](../../action/examples/orders/orders.obda)
+Dynamic Ontop 用 Turtle 定义业务本体中的 Action，再用 YAML 绑定显式 SQL。应用可以继续通过原有 SPARQL 接口发现对象，通过 Java 或独立 HTTP 服务执行 Action，并按权限查询历史。订单样例发布 `createOrder`、`approveOrder` 和 `deleteOrder` 三个 `1.0.0` 版本，覆盖 `INSERT`、`UPDATE`、`DELETE` 和同事务的多步写入。 [Action 定义](../../action/runtime/src/main/resources/it/unibz/inf/ontop/action/order-actions.ttl) · [写映射](../../action/runtime/src/main/resources/it/unibz/inf/ontop/action/order-actions.yaml) · [读取映射](../../action/examples/orders/orders.obda)
 
 ## 安装与启动
 

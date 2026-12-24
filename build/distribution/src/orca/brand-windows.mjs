@@ -9,7 +9,7 @@ const resources = NtExecutableResource.from(runtime);
 const identityTypes = new Set([3, 14, 16]); // RT_ICON, RT_GROUP_ICON, RT_VERSION
 const identity = branded.entries.filter(entry => identityTypes.has(entry.type));
 if ([...identityTypes].some(type => !identity.some(entry => entry.type === type))) {
-  throw new Error('The Dy-Ontop launcher is missing its Windows icon or version information.');
+  throw new Error('The Dynamic Ontop launcher is missing its Windows icon or version information.');
 }
 resources.entries = [...resources.entries.filter(entry => !identityTypes.has(entry.type)), ...identity];
 resources.outputResource(runtime);

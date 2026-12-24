@@ -1,8 +1,8 @@
-# Dy-Ontop 仓库开发指南
+# Dynamic Ontop 仓库开发指南
 
 ## 项目目标
 
-Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建模、可授权、可审计的业务 Action。Action 以业务本体中的目标类为语义锚点，用 SPARQL SELECT 绑定必要参数、用 ASK 判断前置条件，并执行显式映射中已审核的参数化 SQL。
+Dynamic Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建模、可授权、可审计的业务 Action。Action 以业务本体中的目标类为语义锚点，用 SPARQL SELECT 绑定必要参数、用 ASK 判断前置条件，并执行显式映射中已审核的参数化 SQL。
 
 [设计目录](docs/dy-ontop/README.md)记录源码基线、模块边界、Action 模型、事务和测试方案。后续改动涉及本体、映射、连接或公开接口时，先核对相关源码和设计。设计提案在架构评审后进入实现。
 
@@ -15,7 +15,7 @@ Dy-Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入可建�
 
 ## 开发规范
 
-- Dy-Ontop Studio 是基于固定版本 Orca 开发的独立桌面软件。菜单、项目视图、Chat、Bot 会话、模型与斜杠命令沿用上游。Studio 的动态本体工作台和 Java MCP 使用同一套工作区、Ontop 和 Action 服务。产品身份、系统注册、数据目录、缓存和全局 CLI 写入边界必须与 Orca 隔离。验收同时检查已有 Orca 配置、个人 CLI 配置和新工作区的实际内容。 [桌面架构](docs/dy-ontop/16-orca-desktop.md)
+- Dynamic Ontop Studio 是基于固定版本 Orca 开发的独立桌面软件。菜单、项目视图、Chat、Bot 会话、模型与斜杠命令沿用上游。Studio 的动态本体工作台和 Java MCP 使用同一套工作区、Ontop 和 Action 服务。产品身份、系统注册、数据目录、缓存和全局 CLI 写入边界必须与 Orca 隔离。验收同时检查已有 Orca 配置、个人 CLI 配置和新工作区的实际内容。 [桌面架构](docs/dy-ontop/16-orca-desktop.md)
 - 项目统一在 `dy-ontop/studio` 开发，以 `version5` 作为默认基线。需要更新默认分支时通过 PR 合并。设计、实现和测试按任务范围提交。源码分析和架构交付位于 `docs/dy-ontop/` 及本指南。
 - 使用 Maven Wrapper，保持根 POM 的 Java 11 源码及目标级别，并兼顾 CI 的 JDK 11 和 17。第三方版本沿用 reactor 版本管理，新增模块应声明实际直接依赖。
 - 沿用相关模块的命名、Guice 构造注入和资源管理惯例。优先用小范围增量接口复用查询代码。保持异常分类、失败原子性和正常入口的兼容性。

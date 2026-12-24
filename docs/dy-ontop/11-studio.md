@@ -1,4 +1,4 @@
-# Dy-Ontop Studio
+# Dynamic Ontop Studio
 
 Preview 13 的 **问 Agent** 使用 Orca 进程管理和 Bot 事件解析，沿用本机 CLI 的登录。可以导入 PDF、Word，也可以直接连接 SPARQL 和 Neo4j 图谱。打开 **示例 → 设备维保文档**，用内置资料试用提取、对齐和审阅。原生包内置 Java、Agent 运行环境、JDBC 驱动和示例专用 PostgreSQL。 [桌面版发布页](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/tag/dyontop-studio-v0.1.0-preview.13) · [多源接入指南](15-mixed-sources.md)
 
@@ -47,7 +47,7 @@ Preview 13 的 **问 Agent** 使用 Orca 进程管理和 Bot 事件解析，沿�
 
 `Ctrl+K` 或 `⌘K` 打开命令面板，`Ctrl+W` 或 `⌘W` 关闭当前标签。可从 **设置** 切换显示语言和待办筛选。 [新版双工作区演示](https://github.com/VKG-Is-All-You-Need/dy-ontop/releases/download/dyontop-studio-v0.1.0-preview.8/dy-ontop-studio-demo.mp4)
 
-Studio 移植了 Orca 的标签组拆分树、空组收拢、标签跨组移动和区域判定规则，以 Swing 标签页和分屏承载 Dy-Ontop 的业务界面。上游采用 MIT 许可，软件包内保留其许可证。 [Orca 标签组源码](https://github.com/stablyai/orca/tree/7922f6f77b9e7f284f32427bffdbfb2ac43133ff/src/shared/workspace-layout/tab-groups) · [Orca 拖放区域源码](https://github.com/stablyai/orca/blob/7922f6f77b9e7f284f32427bffdbfb2ac43133ff/src/renderer/src/components/tab-group/drag/tab-drop-zone.ts)
+Studio 移植了 Orca 的标签组拆分树、空组收拢、标签跨组移动和区域判定规则，以 Swing 标签页和分屏承载 Dynamic Ontop 的业务界面。上游采用 MIT 许可，软件包内保留其许可证。 [Orca 标签组源码](https://github.com/stablyai/orca/tree/7922f6f77b9e7f284f32427bffdbfb2ac43133ff/src/shared/workspace-layout/tab-groups) · [Orca 拖放区域源码](https://github.com/stablyai/orca/blob/7922f6f77b9e7f284f32427bffdbfb2ac43133ff/src/renderer/src/components/tab-group/drag/tab-drop-zone.ts)
 
 ### 外观和工作区侧栏
 

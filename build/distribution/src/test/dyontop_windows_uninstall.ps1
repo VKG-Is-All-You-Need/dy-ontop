@@ -45,8 +45,8 @@ function Invoke-InteractiveUninstall($Entry, [bool] $Clean, [string] $Case) {
     $deadline = [DateTime]::UtcNow.AddSeconds(40)
     $window = [IntPtr]::Zero
     while ($window -eq [IntPtr]::Zero -and !$process.HasExited -and [DateTime]::UtcNow -lt $deadline) {
-        $window = [UninstallDialog]::FindWindow('#32770', 'Uninstall Dy-Ontop Studio')
-        if ($window -eq [IntPtr]::Zero) { $window = [UninstallDialog]::FindWindow('#32770', '卸载 Dy-Ontop Studio') }
+        $window = [UninstallDialog]::FindWindow('#32770', 'Uninstall Dynamic Ontop Studio')
+        if ($window -eq [IntPtr]::Zero) { $window = [UninstallDialog]::FindWindow('#32770', '卸载 Dynamic Ontop Studio') }
         if ($window -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 200 }
     }
     if ($window -eq [IntPtr]::Zero) { throw "The uninstall options did not open for $Case." }

@@ -53,7 +53,7 @@ final class StudioAgentProject {
 
     static byte[] skill() throws IOException {
         try (var input = StudioAgentProject.class.getResourceAsStream("/dyontop/agent/SKILL.md")) {
-            if (input == null) throw new IOException("Dy-Ontop's workspace skill is missing from the bundle.");
+            if (input == null) throw new IOException("Dynamic Ontop's workspace skill is missing from the bundle.");
             return input.readAllBytes();
         }
     }
@@ -190,7 +190,7 @@ final class StudioAgentProject {
                 // Another caller in this process is changing the same project.
             }
         }
-        throw new IOException("Another Dy-Ontop process is changing this project's Agent setup.");
+        throw new IOException("Another Dynamic Ontop process is changing this project's Agent setup.");
     }
 
     static Path workspace(Path directory) throws Exception {
@@ -222,7 +222,7 @@ final class StudioAgentProject {
                 || !Set.of("SHARED", "CLAUDE", "BOTH").contains(data.path("placement").asText())
                 || !data.path("skillDigest").asText().matches("[A-Za-z0-9_-]{43}")
                 || !data.path("workspace").asText().toLowerCase(Locale.ROOT).endsWith(".zip")) {
-            throw new IllegalArgumentException("The existing agent manifest is not managed by this version of Dy-Ontop.");
+            throw new IllegalArgumentException("The existing agent manifest is not managed by this version of Dynamic Ontop.");
         }
         return (ObjectNode) data;
     }

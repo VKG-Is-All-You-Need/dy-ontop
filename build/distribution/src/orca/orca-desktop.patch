@@ -1,5 +1,5 @@
 diff --git a/native/windows-cli-launcher/build.rs b/native/windows-cli-launcher/build.rs
-index eb66b08d..ea672e57 100644
+index eb66b08d..9951c897 100644
 --- a/native/windows-cli-launcher/build.rs
 +++ b/native/windows-cli-launcher/build.rs
 @@ -24,9 +24,9 @@ fn main() {
@@ -9,19 +9,19 @@ index eb66b08d..ea672e57 100644
 -    resource.set("ProductName", "Orca");
 -    resource.set("FileDescription", "Orca CLI Launcher");
 -    resource.set("CompanyName", "Stably AI");
-+    resource.set("ProductName", "Dy-Ontop Studio");
-+    resource.set("FileDescription", "Dy-Ontop Studio CLI Launcher");
-+    resource.set("CompanyName", "Dy-Ontop contributors");
++    resource.set("ProductName", "Dynamic Ontop Studio");
++    resource.set("FileDescription", "Dynamic Ontop Studio CLI Launcher");
++    resource.set("CompanyName", "Dynamic Ontop contributors");
      resource.set(
          "LegalCopyright",
          "Copyright (C) Stably AI. All rights reserved.",
 diff --git a/native/windows-cli-launcher/src/main.rs b/native/windows-cli-launcher/src/main.rs
-index a63ef5dd..3ea8dd7e 100644
+index a63ef5dd..096b98aa 100644
 --- a/native/windows-cli-launcher/src/main.rs
 +++ b/native/windows-cli-launcher/src/main.rs
 @@ -1,4 +1,4 @@
 -//! Launches the Orca CLI by running the packaged Electron binary as Node.
-+//! Launches the Dy-Ontop Studio CLI by running the packaged Electron binary as Node.
++//! Launches the Dynamic Ontop Studio CLI by running the packaged Electron binary as Node.
  //!
  //! Why a native binary rather than the `.cmd` alone: `cmd.exe` reparses `%*` and
  //! executes or truncates embedded newlines, so orchestration message bodies
@@ -30,7 +30,7 @@ index a63ef5dd..3ea8dd7e 100644
      let launcher = match env::current_exe() {
          Ok(path) => path,
 -        Err(error) => fail(&format!("Unable to start the Orca CLI: {error}")),
-+        Err(error) => fail(&format!("Unable to start the Dy-Ontop Studio CLI: {error}")),
++        Err(error) => fail(&format!("Unable to start the Dynamic Ontop Studio CLI: {error}")),
      };
      if let Some(config) = launcher
          .parent()
@@ -39,24 +39,24 @@ index a63ef5dd..3ea8dd7e 100644
      let Some(resources_directory) = launcher.parent().and_then(Path::parent) else {
          fail(&format!(
 -            "Unable to locate Orca.exe next to \"{}\"",
-+            "Unable to locate Dy-Ontop Studio.exe next to \"{}\"",
++            "Unable to locate Dynamic Ontop Studio.exe next to \"{}\"",
              launcher.display()
          ))
      };
      let Some(app_directory) = resources_directory.parent() else {
          fail(&format!(
 -            "Unable to locate Orca.exe next to \"{}\"",
-+            "Unable to locate Dy-Ontop Studio.exe next to \"{}\"",
++            "Unable to locate Dynamic Ontop Studio.exe next to \"{}\"",
              resources_directory.display()
          ))
      };
 
 -    let electron_path = app_directory.join("Orca.exe");
-+    let electron_path = app_directory.join("Dy-Ontop Studio.exe");
++    let electron_path = app_directory.join("Dynamic Ontop Studio.exe");
      if !electron_path.is_file() {
          fail(&format!(
 -            "Unable to locate Orca.exe next to \"{}\"",
-+            "Unable to locate Dy-Ontop Studio.exe next to \"{}\"",
++            "Unable to locate Dynamic Ontop Studio.exe next to \"{}\"",
              resources_directory.display()
          ));
      }
@@ -65,7 +65,7 @@ index a63ef5dd..3ea8dd7e 100644
      if !cli_path.is_file() {
          fail(&format!(
 -            "Unable to locate the Orca CLI entrypoint at \"{}\"",
-+            "Unable to locate the Dy-Ontop Studio CLI entrypoint at \"{}\"",
++            "Unable to locate the Dynamic Ontop Studio CLI entrypoint at \"{}\"",
              cli_path.display()
          ));
      }
@@ -74,7 +74,7 @@ index a63ef5dd..3ea8dd7e 100644
      let config = fs::read_to_string(config_path).unwrap_or_else(|error| {
          fail(&format!(
 -            "Unable to read the Orca CLI configuration at \"{}\": {error}",
-+            "Unable to read the Dy-Ontop Studio CLI configuration at \"{}\": {error}",
++            "Unable to read the Dynamic Ontop Studio CLI configuration at \"{}\": {error}",
              config_path.display()
          ))
      });
@@ -83,7 +83,7 @@ index a63ef5dd..3ea8dd7e 100644
      match command.status() {
          Ok(status) => exit(status.code().unwrap_or(1)),
 -        Err(error) => fail(&format!("Unable to start the Orca CLI: {error}")),
-+        Err(error) => fail(&format!("Unable to start the Dy-Ontop Studio CLI: {error}")),
++        Err(error) => fail(&format!("Unable to start the Dynamic Ontop Studio CLI: {error}")),
      }
  }
 
@@ -532,7 +532,7 @@ index 35f5fd0d..a2a30cbf 100644
    let lastForcedAt = Date.now()
    let restorePending = false
 diff --git a/src/main/cli/cli-installer.ts b/src/main/cli/cli-installer.ts
-index 389cd7c3..4c8b0d1f 100644
+index 389cd7c3..714e9d8e 100644
 --- a/src/main/cli/cli-installer.ts
 +++ b/src/main/cli/cli-installer.ts
 @@ -45,7 +45,9 @@ export class CliInstaller extends CliPathRegistration {
@@ -541,7 +541,7 @@ index 389cd7c3..4c8b0d1f 100644
          unsupportedReason: 'platform_not_supported',
 -        detail: 'CLI registration is not implemented on this platform.'
 +        detail: process.env.DYONTOP_STUDIO === '1'
-+          ? 'Dy-Ontop Studio supplies its bundled tooling in the app’s own sessions.'
++          ? 'Dynamic Ontop Studio supplies its bundled tooling in the app’s own sessions.'
 +          : 'CLI registration is not implemented on this platform.'
        }
      }
@@ -1261,7 +1261,7 @@ index debd8772..75994c98 100644
      console.error(error)
    }
 diff --git a/src/renderer/index.html b/src/renderer/index.html
-index e967602d..7a82d90d 100644
+index e967602d..026b1c8c 100644
 --- a/src/renderer/index.html
 +++ b/src/renderer/index.html
 @@ -6,7 +6,7 @@
@@ -1269,12 +1269,12 @@ index e967602d..7a82d90d 100644
        content="img-src 'self' data: blob: http: https: file: orca-media: orca-preview: orca-jira-image: orca-plugin-image: orca-connector-avatar:"
      />
 -    <title>Orca</title>
-+    <title>Dy-Ontop Studio</title>
++    <title>Dynamic Ontop Studio</title>
      <!-- CSP is relaxed during development; electron-vite injects a stricter policy for production builds -->
    </head>
 
 diff --git a/src/renderer/popout.html b/src/renderer/popout.html
-index a67accd3..aefdffaa 100644
+index a67accd3..c7e08838 100644
 --- a/src/renderer/popout.html
 +++ b/src/renderer/popout.html
 @@ -2,7 +2,7 @@
@@ -1282,12 +1282,12 @@ index a67accd3..aefdffaa 100644
    <head>
      <meta charset="UTF-8" />
 -    <title>Orca Agent Dashboard</title>
-+    <title>Dy-Ontop Studio · Agent Dashboard</title>
++    <title>Dynamic Ontop Studio · Agent Dashboard</title>
      <!-- CSP is relaxed during development; electron-vite injects a stricter policy for production builds -->
    </head>
 
 diff --git a/src/renderer/space.html b/src/renderer/space.html
-index 8a057b38..5bcb7c9d 100644
+index 8a057b38..177e0525 100644
 --- a/src/renderer/space.html
 +++ b/src/renderer/space.html
 @@ -2,7 +2,7 @@
@@ -1295,12 +1295,12 @@ index 8a057b38..5bcb7c9d 100644
    <head>
      <meta charset="UTF-8" />
 -    <title>Orca Space Beta</title>
-+    <title>Dy-Ontop Studio · Space</title>
++    <title>Dynamic Ontop Studio · Space</title>
    </head>
    <body>
      <div id="root"></div>
 diff --git a/src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx b/src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx
-index 9c60b94d..09012c82 100644
+index 9c60b94d..4d092783 100644
 --- a/src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx
 +++ b/src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx
 @@ -1,7 +1,8 @@
@@ -1309,7 +1309,7 @@ index 9c60b94d..09012c82 100644
  import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 -import logo from '../../../../../resources/logo.svg'
 +import logo from '../../../../../resources/dyontop-studio.png'
-+import { DYONTOP_STUDIO_NAME } from '../../../../shared/app-lifecycle/identity/app-identity'
++import { DYONTOP_STUDIO_NAME, DYONTOP_STUDIO_SHORT_NAME } from '../../../../shared/app-lifecycle/identity/app-identity'
  import { useTranslate } from '@/i18n/use-translate'
  import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
  import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
@@ -1318,8 +1318,8 @@ index 9c60b94d..09012c82 100644
              <div className="window-controls-leading-spacer" aria-hidden />
              <img src={logo} alt="" aria-hidden className="titlebar-logo" />
 +            {!isSecondaryWindow ? (
-+              <span className="mr-1 whitespace-nowrap text-xs font-semibold text-foreground">
-+                {DYONTOP_STUDIO_NAME}
++              <span className="mr-1 whitespace-nowrap text-xs font-semibold text-foreground" title={DYONTOP_STUDIO_NAME}>
++                {DYONTOP_STUDIO_SHORT_NAME}
 +              </span>
 +            ) : null}
              <Tooltip>
@@ -1332,7 +1332,7 @@ index 9c60b94d..09012c82 100644
 -              <div className="titlebar-app-name" aria-label={t('auto.App.5096cbbc86', 'Orca')}>
 -                <span className="titlebar-app-name-main">{t('auto.App.5096cbbc86', 'Orca')}</span>
 +              <div className="titlebar-app-name" aria-label={DYONTOP_STUDIO_NAME}>
-+                <span className="titlebar-app-name-main">{DYONTOP_STUDIO_NAME}</span>
++                <span className="titlebar-app-name-main">{DYONTOP_STUDIO_SHORT_NAME}</span>
                </div>
              </ContextMenuTrigger>
              {hasOpenedAppNameMenu ? (
@@ -1488,11 +1488,12 @@ index 3d3a75bb..db97ad03 100644
 
  // Why: turning an agent off removes its hooks, so any install that reads only the global switch writes them back.
 diff --git a/src/shared/app-lifecycle/identity/app-identity.ts b/src/shared/app-lifecycle/identity/app-identity.ts
-index 9a57c484..596e5771 100644
+index 9a57c484..61043fe1 100644
 --- a/src/shared/app-lifecycle/identity/app-identity.ts
 +++ b/src/shared/app-lifecycle/identity/app-identity.ts
-@@ -1,3 +1,5 @@
-+export const DYONTOP_STUDIO_NAME = 'Dy-Ontop Studio'
+@@ -1,3 +1,6 @@
++export const DYONTOP_STUDIO_NAME = 'Dynamic Ontop Studio'
++export const DYONTOP_STUDIO_SHORT_NAME = 'Dyn Ontop Studio'
 +
  export type AppIdentity = {
    name: string

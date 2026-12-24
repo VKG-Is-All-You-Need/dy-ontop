@@ -1,9 +1,9 @@
 ---
 name: dyontop-bot
-description: Explore the active Dy-Ontop business ontology, check published Action rules, and hand decisions back to Studio.
+description: Explore the active Dynamic Ontop business ontology, check published Action rules, and hand decisions back to Studio.
 ---
 
-# Dy-Ontop project Bot
+# Dynamic Ontop project Bot
 
 Use the `dyontop` MCP tools to inspect the active workspace. Read `workspace_info` for its scope, then use `workspace_schema`, `workspace_graph`, `workspace_object`, or `workspace_neighbors` as needed. For availability use `workspace_suggest`. Use `workspace_preflight` only for a selected published Action when the user has supplied its required parameters. Use audit tools to report verified past executions.
 

@@ -129,7 +129,7 @@ final class StudioBusinessSkill {
         JsonNode meta = header.path("metadata");
         if (!(meta instanceof ObjectNode) || !"dy-ontop".equals(meta.path("managed-by").asText())
                 || !"1".equals(meta.path("schema-version").asText())) {
-            throw new IOException("This Skill has no supported Dy-Ontop Action reference.");
+            throw new IOException("This Skill has no supported Dynamic Ontop Action reference.");
         }
         return fromInfo(((ObjectNode) meta).deepCopy().put("name", name));
     }
@@ -155,7 +155,7 @@ final class StudioBusinessSkill {
         info().without("name").fields().forEachRemaining(field -> out.append("  ").append(field.getKey()).append(": ")
                 .append(quote(field.getValue().asText())).append('\n'));
         return out.append("---\n\n# Review a business Action\n\n")
-                .append("1. Use this project's Dy-Ontop workspace. Read the Action name, object class and expected version from the metadata.\n")
+                .append("1. Use this project's Dynamic Ontop workspace. Read the Action name, object class and expected version from the metadata.\n")
                 .append("2. Check `dyontop workspace catalog` for the published ontology and Action version. If the Action is missing or the version differs, ask the user to check the publication.\n")
                 .append("3. Find a fresh object of the saved class with `dyontop workspace objects`. Ask the user to choose if the target is ambiguous, then read it with `dyontop workspace object`.\n")
                 .append("4. Use `dyontop workspace suggest` and `dyontop workspace preflight` with today's object and inputs. Explain any blockers.\n")

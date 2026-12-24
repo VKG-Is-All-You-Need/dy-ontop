@@ -71,7 +71,7 @@ jobs:
       - name: Configure the Windows launcher compiler
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
-      - name: Build the Dy-Ontop Studio desktop
+      - name: Build the Dynamic Ontop Studio desktop
         shell: bash
         run: |
           tag=$(node -p "require('./$DESKTOP_SOURCE/upstream.json').tag")
@@ -107,7 +107,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libgtk-3-0 libnss3 libxss1 libgbm1 libasound2t64 libsecret-1-0
-      - name: Open the packaged app and verify Orca and Dy-Ontop together
+      - name: Open the packaged app and verify Orca and Dynamic Ontop together
         if: runner.os == 'Linux'
         shell: bash
         timeout-minutes: 8

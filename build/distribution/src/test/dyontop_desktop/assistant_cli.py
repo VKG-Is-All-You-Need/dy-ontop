@@ -17,7 +17,7 @@ if "unknown ontology term" in request:
     reply = {"schemaVersion": 1, "name": "Invalid graph", "labels": [
         {"iri": "https://example.org/absent", "name": "Absent object"}
     ]}
-elif "Create a Dy-Ontop Studio VKG" in request:
+elif "Create a Dynamic Ontop Studio VKG" in request:
     assert any(node["iri"] == namespace for node in context["entities"])
     assert any(node["kind"] == "LINK" and node["iri"].endswith("/scheduled_in") for node in context["entities"])
     reply = {

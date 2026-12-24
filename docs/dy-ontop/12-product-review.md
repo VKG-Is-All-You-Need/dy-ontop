@@ -1,12 +1,12 @@
 # 产品对比与实库验证
 
-用订单审批检查从打开配置到验证写回的完整路径。Dy-Ontop 的工作区由本体、读写映射和工作流文件组成。Ontop 将 SPARQL 改写为数据库查询，Action 服务在 PostgreSQL 事务内解析目标、检查前置条件并提交写回和成功审计。 [Studio 操作流程](11-studio.md) · [事务设计](06-action-transaction-boundary.md)
+用订单审批检查从打开配置到验证写回的完整路径。Dynamic Ontop 的工作区由本体、读写映射和工作流文件组成。Ontop 将 SPARQL 改写为数据库查询，Action 服务在 PostgreSQL 事务内解析目标、检查前置条件并提交写回和成功审计。 [Studio 操作流程](11-studio.md) · [事务设计](06-action-transaction-boundary.md)
 
 ## Foundry OSDK 参考
 
 Palantir 的公开 React OSDK 文档以员工对象和新的职称为例，展示从业务对象调用类型化 Action 的方式。`validateAction` 可以单独校验参数和提交条件，`applyAction` 执行写入。SDK 提供结构化的校验原因、提交中的状态和对象编辑摘要，并刷新缓存中受影响的对象。公开的待办应用源码演示了如何在当前项目中填写并提交新任务。 [React Action 指南](https://github.com/palantir/osdk-ts/blob/main/docs/content/react/actions.mdx) · [待办应用示例](https://github.com/palantir/osdk-ts/blob/main/examples/example-tutorial-todo-app-sdk-2.x/src/CreateTaskDialog.tsx)
 
-Dy-Ontop 将这些产品思路用于订单审批。桌面工作区从待审批对象入手，用户查看针对该对象的检查结果，按已发布的参数核对并提交，随后查看带执行 ID 的回执。配置与查询放在单独打开的高级工作台。Action 服务在提交时重新检查授权、前置条件和行版本。 [Studio 操作流程](11-studio.md) · [事务设计](06-action-transaction-boundary.md)
+Dynamic Ontop 将这些产品思路用于订单审批。桌面工作区从待审批对象入手，用户查看针对该对象的检查结果，按已发布的参数核对并提交，随后查看带执行 ID 的回执。配置与查询放在单独打开的高级工作台。Action 服务在提交时重新检查授权、前置条件和行版本。 [Studio 操作流程](11-studio.md) · [事务设计](06-action-transaction-boundary.md)
 
 ## 桌面预览版验收
 
@@ -23,7 +23,7 @@ Dy-Ontop 将这些产品思路用于订单审批。桌面工作区从待审批�
 
 事务 SELECT 在 JDBC 执行前设置最大行数，也把正数 fetch size 限制在调用方需要的范围内。零行、唯一行和多行绑定的判断保持原有语义。上表衡量的是该查询入口在合成输入上的耗时。真实审批还包含授权、ASK、版本校验、DML、审计和提交。 [查询入口](../../engine/system/sql/core/src/main/java/it/unibz/inf/ontop/answering/connection/TransactionalQueryExecutor.java) · [PostgreSQL 回归测试](../../engine/system/sql/core/src/test/java/it/unibz/inf/ontop/answering/connection/TransactionalQueryPostgreSQLTest.java)
 
-在部署检查中，Dy-Ontop 会把写映射解析出的插入列、赋值列、条件列和递增表达式引用与 PostgreSQL 元数据核对。测试将订单状态列改成一个不存在的名字，确认部署检查直接报告具体列。 [实库测试](../../action/runtime/src/test/java/it/unibz/inf/ontop/action/DynamicActionPostgreSQLTest.java)
+在部署检查中，Dynamic Ontop 会把写映射解析出的插入列、赋值列、条件列和递增表达式引用与 PostgreSQL 元数据核对。测试将订单状态列改成一个不存在的名字，确认部署检查直接报告具体列。 [实库测试](../../action/runtime/src/test/java/it/unibz/inf/ontop/action/DynamicActionPostgreSQLTest.java)
 
 ## 较早的验收记录
 

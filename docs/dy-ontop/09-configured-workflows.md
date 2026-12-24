@@ -15,7 +15,7 @@ psql "$PG_ACTION_ADMIN_URL" -v ON_ERROR_STOP=1 --single-transaction \
 
 原有数据库角色授权之外，运行角色需要在 `dy_action.agent_plan` 和 `dy_action.automation_rule` 上有 `SELECT` 与 `INSERT`，并在 `dy_action.automation_run` 上有 `SELECT`、`INSERT` 和 `UPDATE`。部署身份继续由 `identities.file` 提供，同一个租户和操作者的多个令牌必须使用一致的角色。
 
-在 `server.properties` 取消工作流设置的注释。相对路径以该 properties 文件所在目录为基准。`workflows.file` 接受 YAML 和同结构的 JSON，格式随 Dy-Ontop 的 `schemaVersion` 演进。`--check` 读取配置、编译映射并校验数据库表和身份文件，之后退出。
+在 `server.properties` 取消工作流设置的注释。相对路径以该 properties 文件所在目录为基准。`workflows.file` 接受 YAML 和同结构的 JSON，格式随 Dynamic Ontop 的 `schemaVersion` 演进。`--check` 读取配置、编译映射并校验数据库表和身份文件，之后退出。
 
 ```properties
 workflows.file=workflows.yaml
@@ -38,7 +38,7 @@ java -jar "$JAR" "$CONF"
 
 ## Foundry v2 Action 调用
 
-对照官方 SDK 的同步 `apply`，支持 `parameters`、`options.mode` 和 `options.returnEdits`。`mode` 可取 `VALIDATE_ONLY` 或 `VALIDATE_AND_EXECUTE`，默认执行。`returnEdits` 可取 `NONE` 或 `ALL_V2_WITH_DELETIONS`，返回目标对象的增、改、删信息。提交结果由响应中的 `validation.result` 表示，业务前置条件拒绝时为 `INVALID`。`X-Dy-Validation-Code` 提供 Dy-Ontop 的具体拒绝原因。这个协议入口覆盖已声明的单对象同步 Action。 [Foundry Action API](https://github.com/palantir/foundry-platform-typescript/blob/cc3e6fd34a298f1efc4f57cc35fdb76746e6594f/packages/foundry.ontologies/src/v2/public/Action.ts#L47) · [OSDK 请求与编辑结果](https://github.com/palantir/osdk-ts/blob/555023ea459b87fd4550fd858d727a06cd2ffac0/packages/client/src/actions/applyAction.ts#L178)
+对照官方 SDK 的同步 `apply`，支持 `parameters`、`options.mode` 和 `options.returnEdits`。`mode` 可取 `VALIDATE_ONLY` 或 `VALIDATE_AND_EXECUTE`，默认执行。`returnEdits` 可取 `NONE` 或 `ALL_V2_WITH_DELETIONS`，返回目标对象的增、改、删信息。提交结果由响应中的 `validation.result` 表示，业务前置条件拒绝时为 `INVALID`。`X-Dy-Validation-Code` 提供 Dynamic Ontop 的具体拒绝原因。这个协议入口覆盖已声明的单对象同步 Action。 [Foundry Action API](https://github.com/palantir/foundry-platform-typescript/blob/cc3e6fd34a298f1efc4f57cc35fdb76746e6594f/packages/foundry.ontologies/src/v2/public/Action.ts#L47) · [OSDK 请求与编辑结果](https://github.com/palantir/osdk-ts/blob/555023ea459b87fd4550fd858d727a06cd2ffac0/packages/client/src/actions/applyAction.ts#L178)
 
 ```sh
 BASE=http://127.0.0.1:8090
@@ -49,7 +49,7 @@ curl --fail-with-body "$BASE/api/v2/ontologies/orders/actions/approveOrder/apply
 
 把 `mode` 改为 `VALIDATE_AND_EXECUTE` 即可执行。整型键可用整数或十进制字符串传递。需要重试写入时，请发送稳定的 `Idempotency-Key`。提交后用响应头 `X-Dy-Execution-Id` 在原审计接口查找收据。原 `/v1/action-executions` 路径和请求格式继续适用。
 
-Dy-Ontop 的审阅确认扩展通过 HTTP 头传递。预检通过时返回 `X-Dy-Action-Revision`，已有对象还返回 `X-Dy-Reviewed-Version`。Studio 在确认时连同原参数、这两个返回头和 `Idempotency-Key` 一起提交。服务按照当前操作者、目标 IRI、已发布 Action 与类型化输入核对审阅指纹，进入写事务后再次检查行版本。收到 `WRITE_CONFLICT` 后需重新预检。重试同一次确认时复用原版本与幂等键。
+Dynamic Ontop 的审阅确认扩展通过 HTTP 头传递。预检通过时返回 `X-Dy-Action-Revision`，已有对象还返回 `X-Dy-Reviewed-Version`。Studio 在确认时连同原参数、这两个返回头和 `Idempotency-Key` 一起提交。服务按照当前操作者、目标 IRI、已发布 Action 与类型化输入核对审阅指纹，进入写事务后再次检查行版本。收到 `WRITE_CONFLICT` 后需重新预检。重试同一次确认时复用原版本与幂等键。
 
 ## 对象建议
 
@@ -68,7 +68,7 @@ Dy-Ontop 的审阅确认扩展通过 HTTP 头传递。预检通过时返回 `X-D
 
 对样例的 `createOrder` 调用 Foundry v2 `apply`，传入 `{"parameters":{"orderId":1001}}`。启用的 `approveNewOrders` 从 PostgreSQL 成功审计读取已提交的创建事件，并以发起人的当前角色执行审批。创建与审批分别提交，审批请求固定使用来源记录的行版本。低于 `minimumPrimaryKey` 的订单记录为 `SKIPPED`。每个规则修订和来源执行 ID 只登记一个运行，工作进程故障后可以按同一效果键恢复。相同修订重启或停用后重新启用时，会补齐从首次启用时间起登记且已提交的事件。修改阈值或效果会产生新修订。 [Object Sentinel 的事件与效果定义](https://github.com/palantir/osdk-ts/blob/555023ea459b87fd4550fd858d727a06cd2ffac0/packages/client.unstable/src/generated/object-sentinel/api/__components.ts) · [Foundry 执行摘要](https://github.com/palantir/foundry-platform-typescript/blob/cc3e6fd34a298f1efc4f57cc35fdb76746e6594f/packages/foundry.observability/src/v2/public/Resource.ts)
 
-Agent 在这个部署中编排已配置的预检和确认流程。`agent_plan`、`automation_rule`、`automation_run` 是 Dy-Ontop 的 PostgreSQL 执行状态。自动审批采用当前规则修订中的配置，并在写事务中再次检查权限、版本和 ASK。
+Agent 在这个部署中编排已配置的预检和确认流程。`agent_plan`、`automation_rule`、`automation_run` 是 Dynamic Ontop 的 PostgreSQL 执行状态。自动审批采用当前规则修订中的配置，并在写事务中再次检查权限、版本和 ASK。
 
 ## 部署验收
 

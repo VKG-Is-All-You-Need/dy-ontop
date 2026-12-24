@@ -8,7 +8,7 @@ public final class DyOntop {
     }
 
     public static void main(String... args) {
-        var cli = EnvCli.wrap(Ontop.commandBuilder("dyontop", "Dy-Ontop ontology CLI")
+        var cli = EnvCli.wrap(Ontop.commandBuilder("dyontop", "Dynamic Ontop ontology CLI")
                 .withCommands(Version.class, DyOntopDemo.class).build());
         if (args.length == 1 && isHelp(args[0])) {
             args = new String[]{"help"};
@@ -29,7 +29,7 @@ public final class DyOntop {
         return option.equals("--help") || option.equals("-h");
     }
 
-    @Command(name = "--version", description = "Show the Dy-Ontop version")
+    @Command(name = "--version", description = "Show the Dynamic Ontop version")
     public static final class Version implements OntopCommand {
         @Override
         public void run() {

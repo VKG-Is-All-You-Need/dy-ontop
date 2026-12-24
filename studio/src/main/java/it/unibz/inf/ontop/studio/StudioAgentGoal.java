@@ -51,7 +51,7 @@ enum StudioAgentGoal {
         if (command.isEmpty()) throw new StudioAiCli.Failure("missing");
         String allowed = Arrays.stream(values()).map(Enum::name).collect(Collectors.joining(", "));
         var answer = StudioAiCli.generate(provider, command,
-                "Classify the user's Dy-Ontop Studio goal into one of " + allowed
+                "Classify the user's Dynamic Ontop Studio goal into one of " + allowed
                         + ". Return only a JSON object with schemaVersion 1 and a string intent from that list.\n"
                         + "User goal:\n" + goal);
         if (answer.path("schemaVersion").asInt() != 1 || !Set.of("schemaVersion", "intent").containsAll(fieldNames(answer))) {

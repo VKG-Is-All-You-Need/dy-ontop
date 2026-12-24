@@ -1,14 +1,14 @@
 ---
 name: dyontop-workspace
-description: Explore a Dy-Ontop workspace, build an ontology draft, inspect linked business objects, and review governed Actions through the dyontop CLI.
+description: Explore a Dynamic Ontop workspace, build an ontology draft, inspect linked business objects, and review governed Actions through the dyontop CLI.
 ---
 
-# Dy-Ontop workspace
+# Dynamic Ontop workspace
 
 Run commands from the project directory that contains `.dyontop/agent.json`.
 Use `dyontop` on PATH when available. Otherwise check the manifest's
-`launcher` field for the local Dy-Ontop installation, or ask for the command
-copied from Studio's Agent workspace. Invoke the known Dy-Ontop launcher with
+`launcher` field for the local Dynamic Ontop installation, or ask for the command
+copied from Studio's Agent workspace. Invoke the known Dynamic Ontop launcher with
 the arguments below.
 Use `dyontop workspace capabilities` for the versioned JSON command catalog
 and `dyontop workspace info` to check the bound workspace.
