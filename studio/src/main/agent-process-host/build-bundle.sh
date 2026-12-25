@@ -4,7 +4,7 @@ set -euo pipefail
 # Pass a checkout of https://github.com/stablyai/orca with this revision available.
 orca_revision=a7598f09b34db8dd3cad55acf69f08fe23e69cb0
 studio_sources=$(cd "$(dirname "$0")" && pwd)
-output="$studio_sources/../resources/dyontop/agent/orca-agent.cjs"
+output="$studio_sources/../resources/dyontop/agent/agent-process-host.cjs"
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 

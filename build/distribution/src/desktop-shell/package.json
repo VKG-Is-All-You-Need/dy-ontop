@@ -1,4 +1,5 @@
 {
+  "name": "dyontop-desktop-shell",
   "private": true,
   "type": "module",
   "dependencies": {

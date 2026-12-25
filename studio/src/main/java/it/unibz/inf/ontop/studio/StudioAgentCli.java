@@ -40,7 +40,7 @@ public final class StudioAgentCli {
         return "The workspace operation failed (" + failure.getClass().getSimpleName() + ").";
     }
 
-    private static int run(String[] args, PrintStream output) throws Exception {
+    static int run(String[] args, PrintStream output) throws Exception {
         if (args.length == 0 || args[0].equals("help") || args.length == 1 || args[1].equals("help")
                 || Set.of("--help", "-h").contains(args[1])) {
             usage(args.length == 0 ? "" : args[0].equals("help") && args.length > 1 ? args[1] : args[0], output);
@@ -121,9 +121,10 @@ public final class StudioAgentCli {
             }
         }
         if (command.equals("mcp")) {
-            if (args.length > 2 && args[2].equals("--codex-context")) {
-                var input = options(args, Set.of("codex-context"));
-                var context = StudioCodexBot.readContext(Path.of(required(input, "codex-context")));
+            if (args.length > 2 && (args[2].equals("--session-context") || args[2].equals("--codex-context"))) {
+                String contextFlag = args[2].substring(2);
+                var input = options(args, Set.of(contextFlag));
+                var context = StudioCodexBot.readContext(Path.of(required(input, contextFlag)));
                 var draft = (ObjectNode) context.get("workspace");
                 try (var workspace = new StudioWorkspaceTools(draft, context.path("endpoint").asText(),
                         context.path("actionToken").asText(), bundle(), null, null,

@@ -7,30 +7,32 @@ import java.util.List;
 
 import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 
-/** Starts the vendored Orca runtime with Studio's existing workspace and provider boundaries. */
-final class StudioOrcaAgent {
+/** Starts the vendored agent process host with Studio's existing workspace and provider boundaries. */
+final class StudioAgentProcessHost {
     private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
     private static final String NODE = WINDOWS ? "node.exe" : "node";
     private static final int BRIDGE_OUTPUT_LIMIT = 2 * 1024 * 1024;
 
-    private StudioOrcaAgent() {}
+    private StudioAgentProcessHost() {}
 
     static String run(StudioAiCli.Provider provider, List<String> command, String input,
                       Path directory, int timeoutSeconds, int maxOutputBytes) throws Exception {
         var node = node();
         if (node == null) throw new StudioAiCli.Failure("runtime");
-        var script = directory.resolve("orca-agent.cjs");
-        try (var resource = StudioOrcaAgent.class.getResourceAsStream("/dyontop/agent/orca-agent.cjs")) {
+        var script = directory.resolve("agent-process-host.cjs");
+        try (var resource = StudioAgentProcessHost.class.getResourceAsStream("/dyontop/agent/agent-process-host.cjs")) {
             if (resource == null) throw new StudioAiCli.Failure("runtime");
             Files.copy(resource, script);
         }
         boolean codex = provider == StudioAiCli.Provider.CODEX;
-        var request = JSON.createObjectNode().put("input", input).put("codex", codex)
+        var request = JSON.createObjectNode()
+                .put("input", input)
+                .put("outputFormat", codex ? "codex-jsonl" : "raw")
                 .put("timeoutMs", timeoutSeconds * 1000)
                 .put("maxOutputBytes", codex ? 4 * 1024 * 1024 : maxOutputBytes);
         var arguments = request.putArray("command");
         command.forEach(arguments::add);
-        var spec = directory.resolve("orca-request.json");
+        var spec = directory.resolve("agent-request.json");
         JSON.writeValue(spec.toFile(), request);
         var bridge = StudioAiCli.process(provider, List.of(node.toString(), script.toString()), directory);
         var result = StudioAiCli.execute(bridge.redirectInput(spec.toFile())
@@ -49,7 +51,7 @@ final class StudioOrcaAgent {
     }
 
     private static Path node() throws java.net.URISyntaxException {
-        var source = Path.of(StudioOrcaAgent.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        var source = Path.of(StudioAgentProcessHost.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         var bundled = source.getParent().resolve("agent-runtime").resolve(NODE);
         return Files.isRegularFile(bundled) && (WINDOWS || Files.isExecutable(bundled))
                 ? bundled : StudioAiCli.programOnPath(NODE);

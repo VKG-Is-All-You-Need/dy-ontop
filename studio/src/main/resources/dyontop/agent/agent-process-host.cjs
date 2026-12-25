@@ -1749,7 +1749,8 @@ function parseCodex(stdout) {
 
 // stdio-bridge.ts
 async function main() {
-  const { command, input, codex, timeoutMs, maxOutputBytes } = JSON.parse((0, import_node_fs5.readFileSync)(0, "utf8"));
+  const { command, input, outputFormat, codex, timeoutMs, maxOutputBytes } = JSON.parse((0, import_node_fs5.readFileSync)(0, "utf8"));
+  const useCodexJsonl = outputFormat ? outputFormat === "codex-jsonl" : Boolean(codex);
   const [program, ...args] = command;
   const result = await runProcess({
     program,
@@ -1766,7 +1767,7 @@ async function main() {
   if (result.timedOut) return write({ error: "timeout" });
   if (result.outputTruncated) return write({ error: "output" });
   if (result.code !== 0) return write({ error: "provider", exitCode: result.code });
-  write({ reply: codex ? parseCodex(result.stdout).reply : result.stdout });
+  write({ reply: useCodexJsonl ? parseCodex(result.stdout).reply : result.stdout });
 }
 function write(result) {
   process.stdout.write(JSON.stringify(result));

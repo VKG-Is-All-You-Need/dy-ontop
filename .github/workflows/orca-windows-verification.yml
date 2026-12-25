@@ -43,7 +43,7 @@ jobs:
             throw 'The Windows package must come from the recorded Orca desktop build.'
           }
           git fetch --no-tags --depth 1 origin $config.source
-          git diff --exit-code $config.source HEAD -- . ':!README.md' ':!.github/**' ':!build/distribution/src/orca/smoke.mjs'
+          git diff --exit-code $config.source HEAD -- . ':!README.md' ':!.github/**' ':!build/distribution/src/desktop-shell/smoke.mjs'
           if ($LASTEXITCODE -ne 0) { throw 'Release inputs changed after the Windows build.' }
           "run=$($config.build_run)" >> $env:GITHUB_OUTPUT
       - uses: actions/download-artifact@v4
@@ -69,8 +69,14 @@ jobs:
           $app = Join-Path $installed 'Dynamic Ontop Studio/Dynamic Ontop Studio.exe'
           $runtime = Join-Path $installed 'Dynamic Ontop Studio/runtime/Dynamic Ontop Studio.exe'
           if ((Test-Path (Join-Path $installed 'Dynamic Ontop Studio/Orca.exe')) -or
-              (Test-Path (Join-Path $installed 'Dynamic Ontop Studio/runtime/Orca.exe'))) {
-            throw 'The Windows package still exposes an Orca executable.'
+              (Test-Path (Join-Path $installed 'Dynamic Ontop Studio/runtime/Orca.exe')) -or
+              (Test-Path (Join-Path $installed 'Dynamic Ontop Studio/runtime/resources/bin/orca.exe')) -or
+              (Test-Path (Join-Path $installed 'Dynamic Ontop Studio/runtime/resources/bin/orca.cmd')) -or
+              (Test-Path (Join-Path $installed 'Dynamic Ontop Studio/runtime/resources/app-update.yml'))) {
+            throw 'The Windows package still exposes an Orca executable or upstream updater config.'
+          }
+          if (!(Test-Path (Join-Path $installed 'Dynamic Ontop Studio/runtime/resources/bin/dyontop-studio-cli.exe'))) {
+            throw 'The Windows package is missing dyontop-studio-cli.exe.'
           }
           foreach ($executable in @($app, $runtime)) {
             $version = (Get-Item -LiteralPath $executable).VersionInfo
@@ -78,7 +84,7 @@ jobs:
               throw "Unexpected Windows product metadata on $executable."
             }
           }
-          $script = Join-Path $PWD 'build/distribution/src/orca/smoke.mjs'
+          $script = Join-Path $PWD 'build/distribution/src/desktop-shell/smoke.mjs'
           $expectedIcon = Join-Path $PWD 'build/distribution/src/desktop/studio-icon.png'
           npm ci --prefix (Split-Path $script) --ignore-scripts
           if ($LASTEXITCODE -ne 0) { throw 'Desktop test dependencies could not be installed.' }

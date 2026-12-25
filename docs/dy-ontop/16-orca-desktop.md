@@ -5,8 +5,8 @@ Dynamic Ontop Studio 是基于 Orca v1.4.316 二次开发的 Electron 桌面软�
 ```mermaid
 flowchart LR
     Workbench["动态本体工作台"] --> Workspace
-    Desktop["Orca 桌面与 Bot"] --> Provider["Orca 原生提供者与官方 CLI"]
-    Provider --> Tool["Orca 本机 MCP"]
+    Desktop["Dynamic Ontop Studio 桌面与 Bot"] --> Provider["原生提供者与官方 CLI"]
+    Provider --> Tool["Studio 本机 MCP"]
     Tool --> Workspace["Dynamic Ontop Java 工作区工具"]
     Workspace --> Ontop["Ontop 本体与查询"]
     Workspace --> Actions["已发布的 Action 预检"]
@@ -56,28 +56,29 @@ flowchart LR
 
 Agent 可按现有权限生成配置草稿、查询本体、预览导入、编写 Action 草稿和执行预检。实际提交使用已有 Action 服务和人工确认，回执仍从事务审计读取。
 
-Studio 使用自己的应用标识、配置、项目和缓存。Windows 的设置、会话、快捷键和 MCP 配置位于 `%APPDATA%\Dy-Ontop Studio`，后台运行库位于 `%LOCALAPPDATA%\Dy-Ontop Studio`。Linux 的设置位于 `${XDG_CONFIG_HOME:-~/.config}/Dy-Ontop Studio`，示例和项目默认位于 `${XDG_DATA_HOME:-~/.local/share}/dyontop-studio`。改名后的 Studio 也使用这些目录，已有设置和会话可直接打开。首次运行注册 Studio 自己的本机工具。后续启动保留已保存的配置和资料。CLI 启动、账户复用和 MCP 配置限定在 Studio 及其工作区，原版 Orca 可并行运行。
+Studio 使用自己的应用标识、配置、项目和缓存。Windows 的设置、会话、快捷键和 MCP 配置位于 `%APPDATA%\Dy-Ontop Studio`，后台运行库位于 `%LOCALAPPDATA%\Dy-Ontop Studio`。Linux 的安装目录为 `/opt/dyontop-studio`（包名 `dyontop-studio`），设置位于 `${XDG_CONFIG_HOME:-~/.config}/Dy-Ontop Studio`，示例和项目默认位于 `${XDG_DATA_HOME:-~/.local/share}/dyontop-studio`。Studio 内部 MCP 注册表位于 `<profile>/mcp-servers/.dyontop/bot-tools.json`（首次启动自动迁移 Studio 自己配置目录下的旧 `.orca` 子目录，不触碰宿主 `~/.orca`）。CLI 启动、账户复用和 MCP 配置限定在 Studio 及其工作区，不注入 `ORCA_*` 或 `orca` `PATH` shim，原版 Orca 可并行运行。
 
 ## 构建方式
 
-Windows 打包使用 MSVC 和 Rust 的 `x86_64-pc-windows-msvc` 工具链，重建随包提供的命令行启动器。固定版本和各平台原始安装包的校验值记录在 [upstream.json](../../build/distribution/src/orca/upstream.json)。[上游补丁](../../build/distribution/src/orca/orca-desktop.patch)接入 Studio 工作台并设置应用的身份及数据目录。Bot、会话恢复和模型选择继续由上游原生实现提供。
+Windows 打包使用 MSVC 和 Rust 的 `x86_64-pc-windows-msvc` 工具链，重建随包提供的命令行启动器 `dyontop-studio-cli.exe`。固定版本和各平台原始安装包的校验值记录在 [upstream.json](../../build/distribution/src/desktop-shell/upstream.json)。[上游补丁](../../build/distribution/src/desktop-shell/upstream-orca.patch)接入 Studio 工作台并设置完全隔离的应用身份、进程命名、数据目录与环境变量防火墙。Bot、会话恢复和模型选择继续由上游原生实现提供。
 
 ```sh
 orca_source=$(mktemp -d)
 git clone --branch v1.4.316 --depth 1 https://github.com/stablyai/orca.git "$orca_source"
-git -C "$orca_source" apply "$PWD/build/distribution/src/orca/orca-desktop.patch"
+git -C "$orca_source" apply "$PWD/build/distribution/src/desktop-shell/upstream-orca.patch"
 cp build/distribution/src/desktop/studio-icon.png "$orca_source/resources/dyontop-studio.png"
 mkdir -p "$orca_source/src/renderer/src/components/dyontop"
-cp build/distribution/src/orca/renderer/*.tsx "$orca_source/src/renderer/src/components/dyontop/"
+cp build/distribution/src/desktop-shell/renderer/*.tsx "$orca_source/src/renderer/src/components/dyontop/"
 (cd "$orca_source" && pnpm install --frozen-lockfile --ignore-scripts)
+(cd "$orca_source" && pnpm run build:packages && node config/scripts/cli-build/build-cli.mjs && node config/scripts/cli-build/verify-cli-bin.mjs --fix-executable --fix-package-json)
 (cd "$orca_source" && pnpm run build:electron-vite --mode production)
-npm ci --prefix build/distribution/src/orca
+npm ci --prefix build/distribution/src/desktop-shell
 gh release download v1.4.316 --repo stablyai/orca --pattern orca-ide_1.4.316_amd64.deb
 ./mvnw -B -ntp -Pdy-ontop -pl build/distribution -am -Dmaven.test.skip=true package
-python3 -B build/distribution/src/orca/package-desktop.py \
+python3 -B build/distribution/src/desktop-shell/package-desktop.py \
   --orca-asset orca-ide_1.4.316_amd64.deb --source "$orca_source" \
   --distribution build/distribution/target/dyontop-5.6.0-SNAPSHOT.zip \
-  --jdk "$JAVA_HOME" --version '0.1.0~preview.16' --output dyontop-studio-linux-x64.deb
+  --jdk "$JAVA_HOME" --version '0.1.0~preview.17' --output dyontop-studio-linux-x64.deb
 ```
 
 Linux 安装包使用 Debian 的安装和卸载机制。Windows 便携构建用 MSVC 编译带有 Dynamic Ontop 图标和版本资源的启动程序，将上游运行库装入独立的 `runtime` 目录。下载更新通过 Dynamic Ontop Releases。

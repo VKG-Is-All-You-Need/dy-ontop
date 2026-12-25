@@ -1,24 +1,83 @@
 const { app } = require('electron');
-const { copyFileSync, constants, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } = require('node:fs');
-const { basename, dirname, isAbsolute, join } = require('node:path');
-const { registerOntologyWorkbench } = require('./ontology.cjs');
+const {
+  copyFileSync,
+  constants,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} = require('node:fs');
+const { basename, delimiter, dirname, isAbsolute, join } = require('node:path');
+
+// Capture Studio-owned overrides before the ingress firewall scrubs foreign Orca/Stably state.
+const studioProfileOverride = process.env.DYONTOP_STUDIO_PROFILE?.trim() || '';
+const studioDataOverride = process.env.DYONTOP_STUDIO_DATA?.trim() || '';
+const studioBackgroundLaunch = process.env.DYONTOP_STUDIO_BACKGROUND_LAUNCH?.trim() || '';
+const studioAppExecutable = process.env.DYONTOP_STUDIO_APP_EXECUTABLE?.trim() || '';
+
+const FOREIGN_ENV_KEY_RE = /^(?:ORCA|STABLY)_/i;
+const POISONED_PATH_VALUE_RE = new RegExp('(?:^|[\\\\/])(?:\\.[o]rca|[o]rca|opt[\\\\/][o]rca|linux-[o]rca-cli-shim)(?:[\\\\/]|$)', 'i');
+const FOREIGN_SHIM_SEGMENT_RE = new RegExp('(?:linux-[o]rca-cli-shim|[\\\\/]opt[\\\\/][o]rca(?:[\\\\/]|$))', 'i');
+const PATH_SCOPED_ENV_KEYS = new Set([
+  'CLAUDE_CODE_PLUGIN_DIRS',
+  'CODEX_HOME',
+  'ANTIGRAVITY_APP_DATA_DIR',
+  'ANTIGRAVITY_CONVERSATION_ID'
+]);
+
+for (const key of Object.keys(process.env)) {
+  if (FOREIGN_ENV_KEY_RE.test(key)) {
+    delete process.env[key];
+    continue;
+  }
+  const upper = key.toUpperCase();
+  const value = process.env[key];
+  if (PATH_SCOPED_ENV_KEYS.has(upper) && typeof value === 'string' && POISONED_PATH_VALUE_RE.test(value)) {
+    delete process.env[key];
+    continue;
+  }
+  if (upper === 'PATH' && typeof value === 'string') {
+    const filtered = value
+      .split(delimiter)
+      .filter(segment => segment.length > 0 && !FOREIGN_SHIM_SEGMENT_RE.test(segment));
+    process.env[key] = filtered.join(delimiter);
+  }
+}
+
+if (studioBackgroundLaunch) {
+  process.env.DYONTOP_STUDIO_BACKGROUND_LAUNCH = studioBackgroundLaunch;
+}
+if (studioAppExecutable) {
+  process.env.DYONTOP_STUDIO_APP_EXECUTABLE = studioAppExecutable;
+}
+
+const { registerOntologyWorkbench } = require('./workbench-ipc.cjs');
 const { desktopName } = require('./package.json');
 
 const engine = join(process.resourcesPath, 'dyontop-engine');
 const roaming = process.platform === 'win32' ? process.env.APPDATA : undefined;
-const profile = join(roaming && isAbsolute(roaming) ? roaming : app.getPath('appData'), 'Dy-Ontop Studio');
+const profile = studioProfileOverride
+  ? studioProfileOverride
+  : join(roaming && isAbsolute(roaming) ? roaming : app.getPath('appData'), 'Dy-Ontop Studio');
 const xdgData = process.env.XDG_DATA_HOME;
-const dataHome = process.platform === 'linux'
-  ? join(xdgData && isAbsolute(xdgData) ? xdgData : join(app.getPath('home'), '.local', 'share'), 'dyontop-studio')
-  : profile;
+const dataHome = studioDataOverride
+  ? studioDataOverride
+  : process.platform === 'linux'
+    ? join(xdgData && isAbsolute(xdgData) ? xdgData : join(app.getPath('home'), '.local', 'share'), 'dyontop-studio')
+    : profile;
 const example = join(dataHome, 'Maintenance example');
-const registry = join(profile, 'mcp-servers', '.orca');
+const mcpRoot = join(profile, 'mcp-servers');
+const legacyRegistry = join(mcpRoot, '.orca');
+const registry = join(mcpRoot, '.dyontop');
 
 process.env.DYONTOP_STUDIO = '1';
 process.env.DYONTOP_STUDIO_PROFILE = profile;
 process.env.DYONTOP_STUDIO_DATA = dataHome;
-process.env.ORCA_USER_DATA_PATH = profile;
 mkdirSync(profile, { recursive: true, mode: 0o700 });
+app.setName('Dynamic Ontop Studio');
 app.setPath('userData', profile);
 app.setPath('sessionData', profile);
 app.commandLine.appendSwitch('user-data-dir', profile);
@@ -40,6 +99,27 @@ function createOnce(create) {
     create();
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
+  }
+}
+
+// One-time migration strictly inside Studio's own profile directory (never touches host ~/.orca).
+try {
+  const legacyStat = lstatSync(legacyRegistry);
+  if (!legacyStat.isSymbolicLink() && legacyStat.isDirectory()) {
+    let targetExists = false;
+    try {
+      lstatSync(registry);
+      targetExists = true;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    if (!targetExists) {
+      renameSync(legacyRegistry, registry);
+    }
+  }
+} catch (error) {
+  if (error.code !== 'ENOENT') {
+    console.warn('Could not migrate Studio MCP registry directory:', error.code ?? error.name);
   }
 }
 

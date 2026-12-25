@@ -39,7 +39,7 @@ jobs:
           if [ "$source" != "$tested_source" ]; then
             git fetch --no-tags --depth 1 origin "$source" "$tested_source"
             git diff --exit-code "$source" "$tested_source" -- . \
-              ':(exclude).github/**' ':(exclude)README.md' ':(exclude)build/distribution/src/orca/smoke.mjs'
+              ':(exclude).github/**' ':(exclude)README.md' ':(exclude)build/distribution/src/desktop-shell/smoke.mjs'
           fi
 
           work="$RUNNER_TEMP/desktop"

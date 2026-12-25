@@ -173,7 +173,7 @@ jobs:
       - name: Open the native window and use the database examples
         shell: bash
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} python build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-${{ matrix.target }}.${{ matrix.package }} ${{ runner.os == 'Linux' && '--test-drivers' || '' }}
-      - name: Verify Orca Agent launch and recovery in the native app
+      - name: Verify Agent process host launch and recovery in the native app
         shell: bash
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} python build/distribution/src/test/dyontop_desktop_smoke.py out/dyontop-studio-${{ matrix.target }}.${{ matrix.package }} --agent-recovery
       - name: Verify a published booking Action through the native worklist

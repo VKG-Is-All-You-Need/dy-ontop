@@ -260,7 +260,7 @@ final class StudioAiCli {
         command.addAll(provider.arguments());
         command.addAll(options);
         if (codex) command.addAll(List.of("--json", "-"));
-        return decode(provider, StudioOrcaAgent.run(provider, command, prompt, directory, TIMEOUT_SECONDS, MAX_RESPONSE));
+        return decode(provider, StudioAgentProcessHost.run(provider, command, prompt, directory, TIMEOUT_SECONDS, MAX_RESPONSE));
     }
 
     static ProcessBuilder process(Provider provider, List<String> command, Path directory) {

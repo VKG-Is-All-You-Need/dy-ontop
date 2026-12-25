@@ -81,7 +81,7 @@ final class StudioCodexBot {
         // Adapted from Orca's per-invocation project trust override (MIT, a7598f09).
         // Trust applies only to the new, Studio-owned working directory so Codex can discover its native project skill.
         String projects = "projects={" + quote(working.toString()) + "={trust_level=\"trusted\"}}";
-        String tools = "mcp_servers={dyontop={command=" + quote(launcher.toString()) + ",args=[\"agent\",\"mcp\",\"--codex-context\","
+        String tools = "mcp_servers={dyontop={command=" + quote(launcher.toString()) + ",args=[\"agent\",\"mcp\",\"--session-context\","
                 + quote(context.toString()) + "],required=true,startup_timeout_sec=25,tool_timeout_sec=40}}";
         return List.of("-c", projects, "-c", tools, "--output-schema", schema.toString());
     }

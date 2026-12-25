@@ -8,6 +8,16 @@ const { deploymentKey, launch } = require('./runtime.cjs');
 
 const runProcess = promisify(execFile);
 
+const FOREIGN_ENV_KEY_RE = /^(?:ORCA|STABLY)_/i;
+
+function cleanStudioSubprocessEnv(extra = {}) {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (FOREIGN_ENV_KEY_RE.test(key)) delete env[key];
+  }
+  return { ...env, ...extra };
+}
+
 function relativeProjectFile(root, file) {
   const path = relative(root, file);
   if (!path || isAbsolute(path) || path.split(sep).some(part => ['..', '.git'].includes(part.toLowerCase()))) {
@@ -68,7 +78,7 @@ function registerOntologyWorkbench({ engine, profile, dataHome, sample }) {
       ...(state.archive ? ['--workspace', state.archive] : []), ...options
     ];
     if (service) argv.push('--endpoint', service.endpoint);
-    const env = { ...process.env };
+    const env = cleanStudioSubprocessEnv();
     delete env.DYONTOP_ACTION_TOKEN;
     delete env.DYONTOP_JDBC_PASSWORD;
     if (service) env.DYONTOP_ACTION_TOKEN = service.token;
@@ -266,7 +276,7 @@ function registerOntologyWorkbench({ engine, profile, dataHome, sample }) {
             '--mapping', files.mapping, '--properties', files.properties];
           if (files.ontology) args.push('--ontology', files.ontology);
           if (files.facts) args.push('--facts', files.facts);
-          state.sparql = launch(java, args, { env: process.env, ready: /Tomcat started on port(?:\(s\))?[: ]+(\d+)/,
+          state.sparql = launch(java, args, { env: cleanStudioSubprocessEnv(), ready: /Tomcat started on port(?:\(s\))?[: ]+(\d+)/,
             cleanup: folder, secrets: [state.jdbcPassword, process.env.DYONTOP_JDBC_PASSWORD] });
           return await state.sparql.ready;
         } catch {
@@ -301,7 +311,7 @@ function registerOntologyWorkbench({ engine, profile, dataHome, sample }) {
           const password = input.password || state.jdbcPassword || '';
           state.deployed = launch(java, ['-jar', join(engine, 'action', 'server.jar'),
             '--config', prepared.deployment, '--host', '127.0.0.1', '--port', '0'], {
-            env: { ...process.env, DY_ACTION_HMAC_KEY: key, DY_ACTION_JDBC_PASSWORD: password },
+            env: cleanStudioSubprocessEnv({ DY_ACTION_HMAC_KEY: key, DY_ACTION_JDBC_PASSWORD: password }),
             ready: /(?:Dynamic Ontop|Dy-Ontop) Action API listening on .*127\.0\.0\.1:(\d+)/,
             cleanup: folder, secrets: [key, password]
           });

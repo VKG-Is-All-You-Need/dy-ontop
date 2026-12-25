@@ -47,7 +47,7 @@ Codex 由本机 `codex exec` 使用内置 OpenAI 提供者直接发起模型请�
 
 命令执行、Hook 和连接器控制采用公开的 `config.toml` 配置键。浏览器和桌面交互采用文档中的默认拒绝策略。Codex Bot 的模型输出由 `--output-schema` 约束，最终答复由 Orca 的事件解析器从 `--json` 输出中提取。问候语直接在 Studio 中回复。外部 CLI 的启动失败、确认未登录、超时和进程退出会在回复中分别显示。 [Codex 配置引用](https://developers.openai.com/codex/config-reference/) · [Codex 非交互输出](https://developers.openai.com/codex/noninteractive/)
 
-Studio 原生包内含 Node.js，直接运行从 Orca 移植的子进程管理和 Bot 事件解析。仅使用独立 CLI ZIP 时，AI 相关命令使用系统上的 Node.js 22 或更高版本。Studio 负责向 Orca 运行层提供任务、已发现的 CLI 与项目范围，再校验业务回复和审阅入口。上游版本锁定在 `a7598f09b34db8dd3cad55acf69f08fe23e69cb0`，仓库包含生成脚本与 MIT 许可。 [Orca Process Host](https://github.com/stablyai/orca/tree/a7598f09b34db8dd3cad55acf69f08fe23e69cb0/src/packages/process-host) · [Orca Bot CLI 事件解析](https://github.com/stablyai/orca/blob/a7598f09b34db8dd3cad55acf69f08fe23e69cb0/src/cli/bot-orchestration-eval/bot-orchestration-eval-agent-stream.ts) · [Studio 构建脚本](../../studio/src/main/orca-agent/build-bundle.sh)
+Studio 原生包内含 Node.js，直接运行从 Orca 移植的子进程管理和 Bot 事件解析。仅使用独立 CLI ZIP 时，AI 相关命令使用系统上的 Node.js 22 或更高版本。Studio 负责向 Orca 运行层提供任务、已发现的 CLI 与项目范围，再校验业务回复和审阅入口。上游版本锁定在 `a7598f09b34db8dd3cad55acf69f08fe23e69cb0`，仓库包含生成脚本与 MIT 许可。 [Orca Process Host](https://github.com/stablyai/orca/tree/a7598f09b34db8dd3cad55acf69f08fe23e69cb0/src/packages/process-host) · [Orca Bot CLI 事件解析](https://github.com/stablyai/orca/blob/a7598f09b34db8dd3cad55acf69f08fe23e69cb0/src/cli/bot-orchestration-eval/bot-orchestration-eval-agent-stream.ts) · [Studio 构建脚本](../../studio/src/main/agent-process-host/build-bundle.sh)
 
 ## 与 Orca 接口的对应
 

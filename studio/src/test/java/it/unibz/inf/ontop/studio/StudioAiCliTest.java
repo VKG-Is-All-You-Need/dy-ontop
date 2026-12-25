@@ -46,8 +46,21 @@ public class StudioAiCliTest {
         var options = StudioCodexBot.options(folder, folder.resolve("dyontop"), folder.resolve("studio-tools.json"),
                 folder.resolve("schema.json"));
         assertTrue(options.get(1).startsWith("projects={\""));
-        assertTrue(options.get(3).contains("args=[\"agent\",\"mcp\",\"--codex-context\","));
+        assertTrue(options.get(3).contains("args=[\"agent\",\"mcp\",\"--session-context\","));
         assertFalse(options.get(3).contains("url="));
+    }
+
+    @Test
+    public void bundlesRenamedAgentProcessHostAndAcceptsLegacyContextFlag() {
+        assertNotNull(StudioAgentProcessHost.class.getResource("/dyontop/agent/agent-process-host.cjs"));
+        assertNull(StudioAgentProcessHost.class.getResource("/dyontop/agent/orca-agent.cjs"));
+        for (String flag : List.of("--session-context", "--codex-context")) {
+            var out = new java.io.ByteArrayOutputStream();
+            var failure = assertThrows(IllegalArgumentException.class, () ->
+                    StudioAgentCli.run(new String[]{"agent", "mcp", flag, "/nonexistent/studio-tools.json"},
+                            new java.io.PrintStream(out)));
+            assertTrue(failure.getMessage(), failure.getMessage().contains("Studio-created local context"));
+        }
     }
 
     @Test

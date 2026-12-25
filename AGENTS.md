@@ -33,7 +33,7 @@ Dynamic Ontop 基于 Ontop 的虚拟知识图谱与 OBDA 查询能力，引入�
 - Agent Skill 只能在用户明确选择的项目目录中预览和安装。禁止修改全局 CLI 配置、个人 Skill 或其他项目。解除关联时按记录核对 Skill 内容，保留用户已修改的文件、数据库和工作区 ZIP。
 - 业务 Skill 从 Action 草稿或已发布表单生成标准项目 `SKILL.md`。结构化引用包含本体、对象类、Action 和版本。再次使用时从当前项目读取实时对象、重新预检并复用常规人工确认及审计入口。Skill 只保存使用方法与 Action 引用。 [业务 Skill](docs/dy-ontop/14-agent-workspace.md#保存和复用业务-skill)
 - Codex 接入调用官方本机 CLI 并沿用其认证。模型请求使用内置 OpenAI 提供者，过滤自定义模型地址和代理环境。Bot 的 Skill 与 stdio 工具使用单次会话配置，业务提交交给现有 Studio 审阅与确认。
-- Agent Bot 的进程管理及 Codex JSON 事件沿用 MIT 许可的 Orca 源码。使用 `studio/src/main/orca-agent/build-bundle.sh` 更新已固定版本的源码包。Studio 保留目录及凭据范围、公开 CLI 参数和业务审阅校验。运行时随原生软件包交付。
+- Agent Bot 的进程管理及 Codex JSON 事件沿用 MIT 许可的 Orca 源码。使用 `studio/src/main/agent-process-host/build-bundle.sh` 更新已固定版本的源码包。Studio 保留目录及凭据范围、公开 CLI 参数和业务审阅校验。运行时随原生软件包交付。
 - AI CLI 适配器以厂商公开文档中的命令、参数、配置键和协议为准。借鉴其他项目的实现时逐项核对接口来源。CLI 缺少隔离或输出所需的公开参数时提示升级。 [适配器契约](docs/dy-ontop/13-ai-cli.md#cli-接口)
 - 桌面 Agent 选择器用工作区绑定的目录启动官方交互 CLI，沿用用户安装和认证。启动只修改子进程所需的环境，避免把应用令牌传给 CLI。只有公开的结构化输出适配器可以进入 Studio 的草稿生成流程。 [交互启动](docs/dy-ontop/13-ai-cli.md#打开-agent-cli)
 - CLI 和 MCP 复用 Studio 的本体、读映射和 Action 逻辑。MCP 会话绑定启动时选定的工作区，提供探索和预检。正式提交使用已有授权、已审阅版本、事务和幂等入口。

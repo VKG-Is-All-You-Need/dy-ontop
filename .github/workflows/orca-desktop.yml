@@ -4,7 +4,7 @@ on:
   push:
     branches: [dy-ontop/studio]
     paths:
-      - 'build/distribution/src/orca/**'
+      - 'build/distribution/src/desktop-shell/**'
       - 'build/distribution/src/desktop/studio-icon.png'
       - '.github/workflows/orca-desktop.yml'
   workflow_dispatch:
@@ -49,7 +49,7 @@ jobs:
             extension: zip
     runs-on: ${{ matrix.runner }}
     env:
-      DESKTOP_SOURCE: build/distribution/src/orca
+      DESKTOP_SOURCE: build/distribution/src/desktop-shell
       DESKTOP_TARGET: ${{ matrix.target }}
       DESKTOP_EXTENSION: ${{ matrix.extension }}
     steps:
@@ -76,13 +76,16 @@ jobs:
         run: |
           tag=$(node -p "require('./$DESKTOP_SOURCE/upstream.json').tag")
           git clone --config core.autocrlf=false --depth 1 --branch "$tag" https://github.com/stablyai/orca.git "$RUNNER_TEMP/orca-source"
-          git -C "$RUNNER_TEMP/orca-source" apply "$PWD/$DESKTOP_SOURCE/orca-desktop.patch"
+          git -C "$RUNNER_TEMP/orca-source" apply "$PWD/$DESKTOP_SOURCE/upstream-orca.patch"
           cp build/distribution/src/desktop/studio-icon.png "$RUNNER_TEMP/orca-source/resources/dyontop-studio.png"
           mkdir -p "$RUNNER_TEMP/orca-source/src/renderer/src/components/dyontop"
           cp "$DESKTOP_SOURCE"/renderer/*.tsx "$RUNNER_TEMP/orca-source/src/renderer/src/components/dyontop/"
           npm ci --prefix "$DESKTOP_SOURCE" --ignore-scripts
           cd "$RUNNER_TEMP/orca-source"
           npm exec --yes --package=pnpm@12.18.0 -- pnpm install --frozen-lockfile --ignore-scripts
+          npm exec --yes --package=pnpm@12.18.0 -- pnpm run build:packages
+          node config/scripts/cli-build/build-cli.mjs
+          node config/scripts/cli-build/verify-cli-bin.mjs --fix-executable --fix-package-json
           npm exec --yes --package=pnpm@12.18.0 -- pnpm run build:electron-vite --mode production
       - name: Package the native application
         shell: bash
@@ -116,4 +119,5 @@ jobs:
           export PATH="$RUNNER_TEMP/desktop-test-agent/node_modules/.bin:$PATH"
           codex --version
           dpkg-deb -x out/dyontop-studio-*.deb "$RUNNER_TEMP/desktop-test"
-          xvfb-run -a -s '-screen 0 1440x1000x24' node "$DESKTOP_SOURCE/smoke.mjs" "$RUNNER_TEMP/desktop-test/opt/dyontop-studio-orca/dyontop-studio"
+          test ! -e "$RUNNER_TEMP/desktop-test/opt/dyontop-studio/orca-ide"
+          xvfb-run -a -s '-screen 0 1440x1000x24' node "$DESKTOP_SOURCE/smoke.mjs" "$RUNNER_TEMP/desktop-test/opt/dyontop-studio/dyontop-studio"
