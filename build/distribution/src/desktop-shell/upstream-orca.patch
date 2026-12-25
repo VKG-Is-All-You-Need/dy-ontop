@@ -1186,6 +1186,19 @@ index 675f18d2..1357ddbf 100644
      ORCA_USER_DATA: userDataPath,
      ORCA_VERSION: selection.version,
      // Always set: a value inherited from an Orca terminal would name another install's copy.
+diff --git a/src/cli/runtime/serve/startup/serve-pairing-redaction.test.ts b/src/cli/runtime/serve/startup/serve-pairing-redaction.test.ts
+index 9e8f5e46..7df56bef 100644
+--- a/src/cli/runtime/serve/startup/serve-pairing-redaction.test.ts
++++ b/src/cli/runtime/serve/startup/serve-pairing-redaction.test.ts
+@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
+ import { createPairingRedactor, redactingSpawn } from './serve-pairing-redaction'
+ 
+ const READY = [
+-  'Orca server ready',
++  'Dynamic Ontop Studio server ready',
+   'Bound endpoint: ws://0.0.0.0:6768',
+   'Web client URL: https://host/web#pairing=secret',
+   'Mobile pairing QR:',
 diff --git a/src/cli/runtime/serve/supervision/serve-service-unit.ts b/src/cli/runtime/serve/supervision/serve-service-unit.ts
 index 589f4299..9e03725f 100644
 --- a/src/cli/runtime/serve/supervision/serve-service-unit.ts
@@ -4814,6 +4827,71 @@ index aa8446b2..17e87501 100644
    process.env.ORCA_USER_DATA_PATH = userDataPath
    return startBackendCore({
      userDataPath,
+diff --git a/src/main/orcad/host-runtime/orcad-runtime-attachments.ts b/src/main/orcad/host-runtime/orcad-runtime-attachments.ts
+index dbeef8f4..59f243a0 100644
+--- a/src/main/orcad/host-runtime/orcad-runtime-attachments.ts
++++ b/src/main/orcad/host-runtime/orcad-runtime-attachments.ts
+@@ -5,6 +5,7 @@ import type { OrcadRelay } from '../orcad-relay'
+ import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
+ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import { installOrcadRelayAndAccount } from '../orcad-orca-account'
+ import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
+ import { admitOrcadProviderRelaySpawn } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
+@@ -97,11 +98,13 @@ export async function startOrcadHostSearchAndModels(
+   })
+   getAppEnvironment().onWillQuit(() => sessionSearch?.dispose())
+ 
+-  const { startAgentStateRulesLiveUpdates } =
+-    await import('../../runtime/agent-state-rules/agent-state-rules-live-update')
+-  startAgentStateRulesLiveUpdates(store, (rules) =>
+-    console.info(`[orcad] agent state rules ${rules.version} (${rules.source})`)
+-  )
++  if (STUDIO_ISOLATION_POLICY.allowAutoUpdate) {
++    const { startAgentStateRulesLiveUpdates } =
++      await import('../../runtime/agent-state-rules/agent-state-rules-live-update')
++    startAgentStateRulesLiveUpdates(store, (rules) =>
++      console.info(`[orcad] agent state rules ${rules.version} (${rules.source})`)
++    )
++  }
+   // Paired phones dictate through this host; keep its model loaded the same way the desktop does.
+   const { startSpeechModelWarmup } = await import('../../speech/speech-model-warmup')
+   startSpeechModelWarmup(store)
+@@ -130,6 +133,9 @@ export async function publishOrcadRuntimeGraph(runtime: OrcaRuntimeService): Pro
+ }
+ 
+ export async function startOrcadManagedRuntimeReleases(runtime: OrcaRuntimeService): Promise<void> {
++  if (!STUDIO_ISOLATION_POLICY.allowAutoUpdate) {
++    return
++  }
+   const { reclaimManagedRuntimeReleasesAtLaunch, startManagedRuntimeAutoUpdates } =
+     await import('../../runtime/rpc/methods/host-management/managed-runtime-install')
+   reclaimManagedRuntimeReleasesAtLaunch(runtime)
+diff --git a/src/main/orcad/host-runtime/orcad-schedulers.ts b/src/main/orcad/host-runtime/orcad-schedulers.ts
+index 47443de4..e99d3a23 100644
+--- a/src/main/orcad/host-runtime/orcad-schedulers.ts
++++ b/src/main/orcad/host-runtime/orcad-schedulers.ts
+@@ -1,5 +1,6 @@
+ import { registerAgentCliConsent } from '../../runtime/host-runtime-capabilities'
+ import { disposeAgentCliAutoUpdate } from '../../runtime/construction/runtime-agent-cli-auto-update'
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import type { AutomationService } from '../../automations/automation-service'
+ import type { Store } from '../../persistence/loading-store/store'
+ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+@@ -22,8 +23,10 @@ export function startOrcadSchedulers(
+   void store.gcStaleWorktreeMeta().catch((error) => {
+     console.warn('[worktrees] Failed to collect stale worktree metadata:', error)
+   })
+-  runtime.agentCliAutoUpdate().activate()
+-  registerCleanup(() => disposeAgentCliAutoUpdate(runtime))
++  if (STUDIO_ISOLATION_POLICY.allowAutoUpdate) {
++    runtime.agentCliAutoUpdate().activate()
++    registerCleanup(() => disposeAgentCliAutoUpdate(runtime))
++  }
+   return { automations }
+ }
+ 
 diff --git a/src/main/orcad/main.ts b/src/main/orcad/main.ts
 index 4c943ca3..41af3d06 100644
 --- a/src/main/orcad/main.ts
@@ -5512,6 +5590,19 @@ index 5ef050cb..eb6c2a0f 100644
    const orcaDirStat = await fs.lstat(orcaDir).catch(() => null)
    if (orcaDirStat && !orcaDirStat.isSymbolicLink() && orcaDirStat.isDirectory()) {
      await removeTaskFolderSetupRunners(orcaDir)
+diff --git a/src/main/server/serve-readiness.ts b/src/main/server/serve-readiness.ts
+index 8712a11e..ee3bee81 100644
+--- a/src/main/server/serve-readiness.ts
++++ b/src/main/server/serve-readiness.ts
+@@ -92,7 +92,7 @@ export function renderServeReadiness(
+ 
+ function renderHumanReadiness(readiness: ServeReadiness): string {
+   const lines = [
+-    'Orca server ready',
++    'Dynamic Ontop Studio server ready',
+     `Bound endpoint: ${readiness.boundEndpoint ?? 'websocket unavailable'}`,
+     `Advertised endpoint: ${readiness.advertisedEndpoint ?? 'unavailable'}`
+   ]
 diff --git a/src/main/skills/bundled-skill-install/bundled-skill-folder-swap.ts b/src/main/skills/bundled-skill-install/bundled-skill-folder-swap.ts
 index e85b9733..2ab96d20 100644
 --- a/src/main/skills/bundled-skill-install/bundled-skill-folder-swap.ts
@@ -7206,6 +7297,106 @@ index 10c13913..8d109c7d 100644
                <h1 className="text-[34px] font-semibold leading-[1.15] tracking-tight text-foreground">
                  {copy.title}
                </h1>
+diff --git a/src/renderer/src/components/onboarding/landing/Landing.tsx b/src/renderer/src/components/onboarding/landing/Landing.tsx
+index cf40f592..48c88d6a 100644
+--- a/src/renderer/src/components/onboarding/landing/Landing.tsx
++++ b/src/renderer/src/components/onboarding/landing/Landing.tsx
+@@ -26,6 +26,7 @@ import {
+   type LandingShortcutItem
+ } from './landing-layout'
+ import { appStoreActions } from '@/store/actions'
++import { STUDIO_ISOLATION_POLICY } from '../../../../../shared/product-brand/studio-isolation'
+ 
+ // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
+ const ORCA_GITHUB_URL = 'https://github.com/stablyai/orca'
+@@ -230,7 +231,8 @@ export default function Landing(): React.JSX.Element {
+   const moveDownLabel = t('auto.components.Landing.moveDownWorkspace', 'Move down workspace')
+   const hasProjects = repos.length > 0
+   const hasGitHubProject = useMemo(() => hasGitHubBackedProject(repos), [repos])
+-  const showGitHubSupportFooter = repos.length === 0 || hasGitHubProject
++  const showGitHubSupportFooter =
++    STUDIO_ISOLATION_POLICY.allowStarNag && (repos.length === 0 || hasGitHubProject)
+ 
+   // Probe the active execution host, including remote runtimes.
+   const { preflightIssues } = useLandingPreflightRuntime()
+diff --git a/src/renderer/src/components/onboarding/landing/landing-github-star-state.ts b/src/renderer/src/components/onboarding/landing/landing-github-star-state.ts
+index 5d45e490..0ec164b8 100644
+--- a/src/renderer/src/components/onboarding/landing/landing-github-star-state.ts
++++ b/src/renderer/src/components/onboarding/landing/landing-github-star-state.ts
+@@ -1,4 +1,5 @@
+ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
++import { STUDIO_ISOLATION_POLICY } from '../../../../../shared/product-brand/studio-isolation'
+ 
+ export type LandingStarState = 'loading' | 'starred' | 'not-starred' | 'web-fallback' | 'hidden'
+ 
+@@ -7,9 +8,14 @@ export function useLandingOrcaStarState(): [
+   LandingStarState,
+   Dispatch<SetStateAction<LandingStarState>>
+ ] {
+-  const [state, setState] = useState<LandingStarState>('loading')
++  const [state, setState] = useState<LandingStarState>(
++    STUDIO_ISOLATION_POLICY.allowStarNag ? 'loading' : 'hidden'
++  )
+ 
+   useEffect(() => {
++    if (!STUDIO_ISOLATION_POLICY.allowStarNag) {
++      return
++    }
+     let cancelled = false
+     void window.api.gh.checkOrcaStarred().then((result) => {
+       if (cancelled) {
+diff --git a/src/renderer/src/components/onboarding/landing/landing-layout.tsx b/src/renderer/src/components/onboarding/landing/landing-layout.tsx
+index a2e9a65f..d4480290 100644
+--- a/src/renderer/src/components/onboarding/landing/landing-layout.tsx
++++ b/src/renderer/src/components/onboarding/landing/landing-layout.tsx
+@@ -1,7 +1,6 @@
+ import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
+ import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
+-import logo from '../../../../../../resources/logo.svg'
+-import { useTranslate } from '@/i18n/use-translate'
++import studioIcon from '../../../../../../resources/dyontop-studio.png'
+ 
+ export type LandingShortcutItem = {
+   id: string
+@@ -13,7 +12,6 @@ export const LANDING_ACTION_BUTTON_CLASS =
+   'inline-flex max-w-full items-center justify-center gap-1.5 @max-xs:w-full @max-xs:px-2 bg-secondary/70 border border-border/80 text-foreground font-medium text-sm px-4 py-2 rounded-md cursor-pointer hover:bg-accent transition-colors'
+ 
+ export function LandingBrand(): React.JSX.Element {
+-  const t = useTranslate()
+   return (
+     <>
+       <div
+@@ -21,13 +19,13 @@ export function LandingBrand(): React.JSX.Element {
+         style={{ backgroundColor: '#12181e' }}
+       >
+         <img
+-          src={logo}
+-          alt={t('auto.components.Landing.520304a067', 'Orca logo')}
+-          className="size-12 @max-xs:size-7"
++          src={studioIcon}
++          alt="Dynamic Ontop Studio"
++          className="size-12 @max-xs:size-7 rounded-lg"
+         />
+       </div>
+       <h1 className="text-4xl @max-xs:text-xl font-bold text-foreground tracking-tight">
+-        {t('auto.components.Landing.6ca6ff404e', 'ORCA')}
++        Dynamic Ontop Studio
+       </h1>
+     </>
+   )
+diff --git a/src/renderer/src/components/onboarding/landing/landing-preflight-issues.ts b/src/renderer/src/components/onboarding/landing/landing-preflight-issues.ts
+index 49c38ed8..89a2d74a 100644
+--- a/src/renderer/src/components/onboarding/landing/landing-preflight-issues.ts
++++ b/src/renderer/src/components/onboarding/landing/landing-preflight-issues.ts
+@@ -58,7 +58,7 @@ export function getLandingPreflightIssues(
+       title: t('auto.components.Landing.5beaef5f9e', 'GitHub CLI is not installed'),
+       description: t(
+         'auto.components.Landing.73e1ad4282',
+-        'Orca uses the GitHub CLI (gh) to show pull requests, issues, and checks.'
++        'Dynamic Ontop Studio uses the GitHub CLI (gh) to show pull requests, issues, and checks.'
+       ),
+       fixLabel: t('auto.components.Landing.installGitHubCli', 'Install GitHub CLI'),
+       fixUrl: 'https://cli.github.com',
 diff --git a/src/renderer/src/components/settings/page/orca-logo-settings-icon.tsx b/src/renderer/src/components/settings/page/orca-logo-settings-icon.tsx
 index a8646a38..fa20ea27 100644
 --- a/src/renderer/src/components/settings/page/orca-logo-settings-icon.tsx
@@ -7788,19 +7979,36 @@ index 622c02bd..7f574522 100644
 +  return rewriteSamePortLocalEndpoint(endpoint)
  }
 diff --git a/src/renderer/src/web/pairing/web-runtime-environment.ts b/src/renderer/src/web/pairing/web-runtime-environment.ts
-index 8dd6fec4..04c0b053 100644
+index 8dd6fec4..94dc4940 100644
 --- a/src/renderer/src/web/pairing/web-runtime-environment.ts
 +++ b/src/renderer/src/web/pairing/web-runtime-environment.ts
-@@ -8,7 +8,7 @@ import {
+@@ -8,8 +8,12 @@ import {
    type RuntimeHostDescriptor
  } from '../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
  import { classifyRuntimeHostRePair } from '../../../../shared/remote-runtime/host-status/runtime-host-pairing-identity'
 -import type { WebPairingOffer } from './web-pairing'
 +import { rewriteSamePortLocalEndpoint, type WebPairingOffer } from './web-pairing'
  import { readWebDeviceKeySupport } from '../runtime/security/web-device-key-support'
++import {
++  canUseBrowserLocalStorage,
++  removeLocalNaclWebDeviceKeysForEnvironment
++} from '../runtime/security/web-device-key-store'
  import { MIGRATED_DEVICE_TOKEN_PREFIX } from '../runtime/security/web-runtime-credential-source'
  import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-@@ -152,7 +152,7 @@ export function createStoredWebRuntimeEnvironment(args: {
+ import { translate } from '@/i18n/i18n'
+@@ -124,7 +128,11 @@ function pairingRevision(environment: StoredWebRuntimeEnvironment): number {
+ }
+ 
+ export function clearStoredWebRuntimeEnvironment(): void {
++  const existing = sessionEnvironment ?? readStoredWebRuntimeEnvironment()
+   sessionEnvironment = null
++  if (existing?.id) {
++    removeLocalNaclWebDeviceKeysForEnvironment(existing.id)
++  }
+   window.localStorage.removeItem(ENVIRONMENT_STORAGE_KEY)
+ }
+ 
+@@ -152,7 +160,7 @@ export function createStoredWebRuntimeEnvironment(args: {
    const compatibleEnvironmentIds = sameHost?.compatibleEnvironmentIds ?? []
    return {
      id,
@@ -7809,7 +8017,7 @@ index 8dd6fec4..04c0b053 100644
      createdAt: sameHost?.createdAt ?? now,
      updatedAt: now,
      // Why bump: request fences compare revisions, and the device token they captured is gone.
-@@ -209,7 +209,7 @@ export function getPreferredWebRuntimeConnection(
+@@ -209,7 +217,7 @@ export function getPreferredWebRuntimeConnection(
      throw new Error('No runtime endpoint is stored for this web client.')
    }
    return pairedRuntimeConnectionFromOffer({
@@ -7818,6 +8026,524 @@ index 8dd6fec4..04c0b053 100644
      deviceToken: endpoint.deviceToken,
      publicKeyB64: endpoint.publicKeyB64,
      pairedDeviceId: environment.pairedDeviceId
+@@ -254,5 +262,5 @@ export function replaceStoredTokenWithDeviceKey(
+ 
+ function isSessionOnlyBrowser(): boolean {
+   const support = readWebDeviceKeySupport()
+-  return support === 'session-no-ed25519'
++  return support === 'session-no-ed25519' && !canUseBrowserLocalStorage()
+ }
+diff --git a/src/renderer/src/web/preload-api/app/web-app-api.ts b/src/renderer/src/web/preload-api/app/web-app-api.ts
+index 2b34ce62..1c170c0b 100644
+--- a/src/renderer/src/web/preload-api/app/web-app-api.ts
++++ b/src/renderer/src/web/preload-api/app/web-app-api.ts
+@@ -16,7 +16,7 @@ export function createWebAppApi(): Partial<PreloadApi> {
+         Promise.reject(new Error('Administrator restart requires the Windows desktop app.')),
+       getIdentity: () =>
+         Promise.resolve({
+-          name: 'Orca',
++          name: 'Dynamic Ontop Studio',
+           isDev: false,
+           devLabel: null,
+           devBranch: null,
+diff --git a/src/renderer/src/web/runtime/client/web-runtime-client-error.ts b/src/renderer/src/web/runtime/client/web-runtime-client-error.ts
+index 90b60d34..8e0028a9 100644
+--- a/src/renderer/src/web/runtime/client/web-runtime-client-error.ts
++++ b/src/renderer/src/web/runtime/client/web-runtime-client-error.ts
+@@ -29,12 +29,12 @@ function webRuntimeAuthFailureMessage(reason: WebRuntimeAuthFailureReason): stri
+     case 'insecure-origin':
+       return translate(
+         'auto.web.runtimeAuth.insecureOrigin',
+-        'Orca refused to pair from this page: it is plain http on another machine, so anyone on the network path could replace it and take the pairing code. Open the web client over https, at localhost on this computer, or through an SSH tunnel. To allow it anyway, the server operator can restart Orca with ORCA_ALLOW_INSECURE_WEB_PAIRING=1.'
++        'Dynamic Ontop Studio refused to pair from this page: it is plain http on another machine, so anyone on the network path could replace it and take the pairing code. Open the web client over https, at localhost on this computer, or through an SSH tunnel. To allow it anyway, the server operator can restart Dynamic Ontop Studio with ORCA_ALLOW_INSECURE_WEB_PAIRING=1.'
+       )
+     case 'device-downgraded':
+       return translate(
+         'auto.web.runtimeAuth.deviceDowngraded',
+-        'This Orca server no longer supports this browser’s sign-in key (it may have been downgraded). Update the server, or pair this browser again.'
++        'This Dynamic Ontop Studio server no longer supports this browser’s sign-in key (it may have been downgraded). Update the server, or pair this browser again.'
+       )
+     case 'device-revoked':
+       return translate(
+@@ -45,7 +45,7 @@ function webRuntimeAuthFailureMessage(reason: WebRuntimeAuthFailureReason): stri
+     case 'unauthorized':
+       return translate(
+         'auto.web.runtimeAuth.unauthorizedLinkUsedOrExpired',
+-        'Unauthorized. This pairing link may have expired or already been used. Create a new pairing link in Orca and open it.'
++        'Unauthorized. This pairing link may have expired or already been used. Create a new pairing link in Dynamic Ontop Studio and open it.'
+       )
+   }
+ }
+diff --git a/src/renderer/src/web/runtime/client/web-runtime-credentials.ts b/src/renderer/src/web/runtime/client/web-runtime-credentials.ts
+index 44f663a3..dbda027e 100644
+--- a/src/renderer/src/web/runtime/client/web-runtime-credentials.ts
++++ b/src/renderer/src/web/runtime/client/web-runtime-credentials.ts
+@@ -1,7 +1,9 @@
+ import { readWebDeviceKeySupport } from '../security/web-device-key-support'
+ import {
+   createIndexedDbWebDeviceKeyStore,
++  createLocalStorageNaclWebDeviceKeyStore,
+   createMemoryWebDeviceKeyStore,
++  type NaclWebDeviceKeyStore,
+   type WebDeviceKeyStore
+ } from '../security/web-device-key-store'
+ import {
+@@ -12,6 +14,7 @@ import {
+ import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
+ 
+ let keyStore: WebDeviceKeyStore | null = null
++let naclKeyStore: NaclWebDeviceKeyStore | null = null
+ const sources = new Map<string, WebRuntimeCredentialSource>()
+ 
+ /** Share credentials across primary/helper sockets; key by pairing revision so re-pair starts fresh. */
+@@ -34,16 +37,16 @@ export function webRuntimeCredentialFor(
+     throw new Error('No runtime endpoint is stored for this web client.')
+   }
+   const support = readWebDeviceKeySupport()
+-  if (!support || support === 'token-insecure-origin') {
+-    // Why: plain http never holds a device key, so the token is its only way onto v2.
+-    return tokenOnlyCredentialSource(endpoint.deviceToken, {
+-      tryV2Token: support === 'token-insecure-origin'
+-    })
++  if (!support) {
++    return tokenOnlyCredentialSource(endpoint.deviceToken)
+   }
+   keyStore ??=
+     typeof indexedDB === 'undefined'
+       ? createMemoryWebDeviceKeyStore()
+       : createIndexedDbWebDeviceKeyStore(indexedDB)
++  if (support !== 'persistent') {
++    naclKeyStore ??= createLocalStorageNaclWebDeviceKeyStore()
++  }
+   const source = createWebRuntimeCredentialSource({
+     environment: {
+       environmentId: environment.id,
+@@ -54,6 +57,7 @@ export function webRuntimeCredentialFor(
+     },
+     support,
+     store: keyStore,
++    ...(support !== 'persistent' && naclKeyStore ? { naclStore: naclKeyStore } : {}),
+     subtle: typeof crypto === 'undefined' ? null : crypto.subtle,
+     ...callbacks
+   })
+diff --git a/src/renderer/src/web/runtime/client/web-runtime-session.ts b/src/renderer/src/web/runtime/client/web-runtime-session.ts
+index 79d0e7dc..fd3702f8 100644
+--- a/src/renderer/src/web/runtime/client/web-runtime-session.ts
++++ b/src/renderer/src/web/runtime/client/web-runtime-session.ts
+@@ -191,7 +191,7 @@ export function resolveEnvironment(selector: string): StoredWebRuntimeEnvironmen
+   if (environment.compatibleEnvironmentIds?.includes(selector)) {
+     return environment
+   }
+-  throw new Error(`Unknown Orca runtime environment: ${selector}`)
++  throw new Error(`Unknown Dynamic Ontop Studio runtime environment: ${selector}`)
+ }
+ 
+ export function requireActiveEnvironment(): StoredWebRuntimeEnvironment {
+@@ -199,7 +199,10 @@ export function requireActiveEnvironment(): StoredWebRuntimeEnvironment {
+     webRuntimeState.activeEnvironment ?? readStoredWebRuntimeEnvironment()
+   if (!webRuntimeState.activeEnvironment) {
+     throw new Error(
+-      translate('web.runtime.pairServerFirst', 'Pair this web client with an Orca server first.')
++      translate(
++        'web.runtime.pairServerFirst',
++        'Pair this web client with a Dynamic Ontop Studio server first.'
++      )
+     )
+   }
+   return webRuntimeState.activeEnvironment
+@@ -215,7 +218,8 @@ registerActiveWebEnvironmentReader((mode) =>
+   mode === 'loaded' ? webRuntimeState.activeEnvironment : requireActiveEnvironmentOrNull()
+ )
+ 
+-const PAIRING_CHANGED_MESSAGE = 'The paired Orca server changed while the request was in progress.'
++const PAIRING_CHANGED_MESSAGE =
++  'The paired Dynamic Ontop Studio server changed while the request was in progress.'
+ 
+ export function assertActiveEnvironment(environmentId: string): void {
+   if (requireActiveEnvironment().id !== environmentId) {
+diff --git a/src/renderer/src/web/runtime/security/web-device-key-store.ts b/src/renderer/src/web/runtime/security/web-device-key-store.ts
+index 44acc743..25cb0d2f 100644
+--- a/src/renderer/src/web/runtime/security/web-device-key-store.ts
++++ b/src/renderer/src/web/runtime/security/web-device-key-store.ts
+@@ -21,6 +21,161 @@ export type WebDeviceKeyStore = {
+ 
+ const DB_NAME = 'orca-web-device-keys'
+ const STORE_NAME = 'keys'
++export const LOCAL_NACL_DEVICE_KEY_STORAGE_KEY = 'dyontop-studio:web-device-keys'
++
++export type NaclWebDeviceKeyRecord = {
++  /** `${hostPublicKeyB64}|${environmentId}` */
++  id: string
++  publicKeyB64: string
++  secretKeyB64: string
++  state: 'pending' | 'active'
++  deviceId?: string
++  pairingRevision?: number
++}
++
++export type NaclWebDeviceKeyStore = {
++  get(id: string): Promise<NaclWebDeviceKeyRecord | undefined>
++  add(record: NaclWebDeviceKeyRecord): Promise<boolean>
++  put(record: NaclWebDeviceKeyRecord): Promise<void>
++  remove(id: string): Promise<void>
++}
++
++export function canUseBrowserLocalStorage(): boolean {
++  try {
++    if (typeof window === 'undefined' || !window.localStorage) {
++      return false
++    }
++    const probeKey = `${LOCAL_NACL_DEVICE_KEY_STORAGE_KEY}:probe`
++    window.localStorage.setItem(probeKey, '1')
++    window.localStorage.removeItem(probeKey)
++    return true
++  } catch {
++    return false
++  }
++}
++
++function readLocalNaclKeyMap(storage: Storage): Record<string, NaclWebDeviceKeyRecord> {
++  const raw = storage.getItem(LOCAL_NACL_DEVICE_KEY_STORAGE_KEY)
++  if (!raw) {
++    return {}
++  }
++  const parsed: unknown = JSON.parse(raw)
++  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
++    return {}
++  }
++  return parsed as Record<string, NaclWebDeviceKeyRecord>
++}
++
++function writeLocalNaclKeyMap(
++  storage: Storage,
++  records: Record<string, NaclWebDeviceKeyRecord>
++): void {
++  if (Object.keys(records).length === 0) {
++    storage.removeItem(LOCAL_NACL_DEVICE_KEY_STORAGE_KEY)
++    return
++  }
++  storage.setItem(LOCAL_NACL_DEVICE_KEY_STORAGE_KEY, JSON.stringify(records))
++}
++
++function isValidNaclKeyRecord(record: unknown): record is NaclWebDeviceKeyRecord {
++  if (!record || typeof record !== 'object') {
++    return false
++  }
++  const candidate = record as Partial<NaclWebDeviceKeyRecord>
++  return (
++    typeof candidate.id === 'string' &&
++    candidate.id.length > 0 &&
++    typeof candidate.publicKeyB64 === 'string' &&
++    candidate.publicKeyB64.length > 0 &&
++    typeof candidate.secretKeyB64 === 'string' &&
++    candidate.secretKeyB64.length > 0 &&
++    (candidate.state === 'pending' || candidate.state === 'active')
++  )
++}
++
++/** Persistent tweetnacl Ed25519 key store for plain-HTTP origins; falls back to memory if localStorage throws. */
++export function createLocalStorageNaclWebDeviceKeyStore(
++  storage: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
++): NaclWebDeviceKeyStore {
++  const fallback = new Map<string, NaclWebDeviceKeyRecord>()
++  const read = (id: string): NaclWebDeviceKeyRecord | undefined => {
++    if (storage) {
++      try {
++        const entry = readLocalNaclKeyMap(storage)[id]
++        return isValidNaclKeyRecord(entry) ? entry : undefined
++      } catch {
++        // Fall through to in-memory map if storage is blocked or corrupted.
++      }
++    }
++    return fallback.get(id)
++  }
++  const write = (record: NaclWebDeviceKeyRecord): void => {
++    fallback.set(record.id, record)
++    if (!storage) {
++      return
++    }
++    try {
++      const records = readLocalNaclKeyMap(storage)
++      records[record.id] = record
++      writeLocalNaclKeyMap(storage, records)
++    } catch {
++      // Keep record in memory for the current tab.
++    }
++  }
++  return {
++    get: async (id) => read(id),
++    add: async (record) => {
++      if (read(record.id)) {
++        return false
++      }
++      write(record)
++      return true
++    },
++    put: async (record) => {
++      write(record)
++    },
++    remove: async (id) => {
++      fallback.delete(id)
++      if (!storage) {
++        return
++      }
++      try {
++        const records = readLocalNaclKeyMap(storage)
++        if (id in records) {
++          delete records[id]
++          writeLocalNaclKeyMap(storage, records)
++        }
++      } catch {
++        // Ignore storage errors on cleanup.
++      }
++    }
++  }
++}
++
++export function removeLocalNaclWebDeviceKeysForEnvironment(
++  environmentId: string,
++  storage: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
++): void {
++  if (!storage || !environmentId) {
++    return
++  }
++  const suffix = `|${environmentId}`
++  try {
++    const records = readLocalNaclKeyMap(storage)
++    let changed = false
++    for (const id of Object.keys(records)) {
++      if (id.endsWith(suffix)) {
++        delete records[id]
++        changed = true
++      }
++    }
++    if (changed) {
++      writeLocalNaclKeyMap(storage, records)
++    }
++  } catch {
++    // Ignore storage errors on cleanup.
++  }
++}
+ 
+ export function webDeviceKeyId(hostPublicKeyB64: string, environmentId: string): string {
+   return `${hostPublicKeyB64}|${environmentId}`
+diff --git a/src/renderer/src/web/runtime/security/web-device-key.ts b/src/renderer/src/web/runtime/security/web-device-key.ts
+index 779166e7..791ddc50 100644
+--- a/src/renderer/src/web/runtime/security/web-device-key.ts
++++ b/src/renderer/src/web/runtime/security/web-device-key.ts
+@@ -1,11 +1,16 @@
+ import nacl from 'tweetnacl'
+-import type { WebDeviceKeyRecord, WebDeviceKeyStore } from './web-device-key-store'
++import type {
++  NaclWebDeviceKeyRecord,
++  NaclWebDeviceKeyStore,
++  WebDeviceKeyRecord,
++  WebDeviceKeyStore
++} from './web-device-key-store'
+ 
+ /**
+- * - persistent: a non-extractable Ed25519 key survives reloads.
+- * - token-insecure-origin: plain http on another machine (no WebCrypto keys there); the pairing
+- *   code stays in local storage and signs in, so reloads, new tabs and bookmarks keep working.
+- * - session-no-ed25519: a secure page whose browser cannot make Ed25519 keys.
++ * - persistent: a non-extractable Ed25519 WebCrypto key survives reloads in IndexedDB.
++ * - token-insecure-origin: plain http on another machine (no WebCrypto keys there); a tweetnacl
++ *   Ed25519 device key is persisted in localStorage so reloads and new tabs keep working.
++ * - session-no-ed25519: a secure page whose browser cannot make WebCrypto Ed25519 keys.
+  */
+ export type WebDeviceKeySupport = 'persistent' | 'token-insecure-origin' | 'session-no-ed25519'
+ 
+@@ -92,6 +97,41 @@ export function createSessionDeviceSigningKey(): WebDeviceSigningKey {
+   }
+ }
+ 
++export async function getOrCreatePendingNaclWebDeviceKey(
++  store: NaclWebDeviceKeyStore,
++  id: string,
++  pairingRevision?: number
++): Promise<NaclWebDeviceKeyRecord> {
++  const existing = await store.get(id)
++  if (existing) {
++    return existing
++  }
++  const pair = nacl.sign.keyPair()
++  const record: NaclWebDeviceKeyRecord = {
++    id,
++    publicKeyB64: bytesToBase64(pair.publicKey),
++    secretKeyB64: bytesToBase64(pair.secretKey),
++    state: 'pending',
++    ...(pairingRevision !== undefined ? { pairingRevision } : {})
++  }
++  if (await store.add(record)) {
++    return record
++  }
++  const winner = await store.get(id)
++  if (!winner) {
++    throw new Error('Local device key record vanished while another tab created it')
++  }
++  return winner
++}
++
++export function naclWebDeviceSigningKey(record: NaclWebDeviceKeyRecord): WebDeviceSigningKey {
++  const secretKey = base64ToBytes(record.secretKeyB64)
++  return {
++    publicKeyB64: record.publicKeyB64,
++    sign: async (message) => nacl.sign.detached(message, secretKey)
++  }
++}
++
+ function bytesToBase64(bytes: Uint8Array): string {
+   let binary = ''
+   for (const byte of bytes) {
+@@ -99,3 +139,12 @@ function bytesToBase64(bytes: Uint8Array): string {
+   }
+   return btoa(binary)
+ }
++
++function base64ToBytes(value: string): Uint8Array {
++  const binary = atob(value)
++  const bytes = new Uint8Array(binary.length)
++  for (let index = 0; index < binary.length; index += 1) {
++    bytes[index] = binary.charCodeAt(index)
++  }
++  return bytes
++}
+diff --git a/src/renderer/src/web/runtime/security/web-runtime-credential-source.ts b/src/renderer/src/web/runtime/security/web-runtime-credential-source.ts
+index e7eb893e..a0d13f0d 100644
+--- a/src/renderer/src/web/runtime/security/web-runtime-credential-source.ts
++++ b/src/renderer/src/web/runtime/security/web-runtime-credential-source.ts
+@@ -4,12 +4,18 @@ import {
+ } from '../../../../../shared/remote-runtime/pairing/device-key-capability'
+ import {
+   createSessionDeviceSigningKey,
++  getOrCreatePendingNaclWebDeviceKey,
+   getOrCreatePendingWebDeviceKey,
++  naclWebDeviceSigningKey,
+   webDeviceSigningKey,
+-  type KeyedWebDeviceKeySupport,
++  type WebDeviceKeySupport,
+   type WebDeviceSigningKey
+ } from './web-device-key'
+-import { webDeviceKeyId, type WebDeviceKeyStore } from './web-device-key-store'
++import {
++  webDeviceKeyId,
++  type NaclWebDeviceKeyStore,
++  type WebDeviceKeyStore
++} from './web-device-key-store'
+ 
+ export const MIGRATED_DEVICE_TOKEN_PREFIX = 'migrated:'
+ 
+@@ -64,15 +70,16 @@ export type WebRuntimeCredentialEnvironment = {
+ 
+ export function createWebRuntimeCredentialSource(args: {
+   environment: WebRuntimeCredentialEnvironment
+-  support: KeyedWebDeviceKeySupport
++  support: WebDeviceKeySupport
+   store: WebDeviceKeyStore
++  naclStore?: NaclWebDeviceKeyStore
+   subtle: SubtleCrypto | null
+   /** Durably replace the stored token with a placeholder once the key is active. */
+   forgetStoredToken: (deviceId: string) => void
+   /** The key is gone (revoked); drop the pairing so the user re-pairs. */
+   forgetPairing: () => void
+ }): WebRuntimeCredentialSource {
+-  const { environment, support, store, subtle } = args
++  const { environment, support, store, naclStore, subtle } = args
+   const recordId = webDeviceKeyId(environment.hostPublicKeyB64, environment.environmentId)
+   let unavailable = false
+   let tokenForgotten = environment.deviceToken.startsWith(MIGRATED_DEVICE_TOKEN_PREFIX)
+@@ -90,6 +97,53 @@ export function createWebRuntimeCredentialSource(args: {
+       ? legacy()
+       : storedKeyPlan(subtle)
+ 
++  const localNaclPlan = (
++    allowMigration: boolean
++  ): WebRuntimeAuthPlan | Promise<WebRuntimeAuthPlan> =>
++    !naclStore || (!tokenForgotten && (!allowMigration || unavailable))
++      ? legacy()
++      : storedNaclKeyPlan(naclStore)
++
++  const storedNaclKeyPlan = async (
++    localStore: NaclWebDeviceKeyStore
++  ): Promise<WebRuntimeAuthPlan> => {
++    let existing = await localStore.get(recordId)
++    const recordRevision = existing?.pairingRevision ?? -Infinity
++    if (existing && recordRevision > environment.pairingRevision) {
++      return legacy()
++    }
++    if (existing && recordRevision < environment.pairingRevision && !tokenForgotten) {
++      await localStore.remove(recordId)
++      existing = undefined
++    }
++    if (existing?.state === 'active' && existing.deviceId) {
++      if (!tokenForgotten) {
++        tokenForgotten = true
++        args.forgetStoredToken(existing.deviceId)
++      }
++      return {
++        kind: 'device-key',
++        deviceId: existing.deviceId,
++        key: naclWebDeviceSigningKey(existing)
++      }
++    }
++    if (tokenForgotten) {
++      return legacy()
++    }
++    const record = await getOrCreatePendingNaclWebDeviceKey(
++      localStore,
++      recordId,
++      environment.pairingRevision
++    )
++    return {
++      kind: 'migrate',
++      deviceToken: environment.deviceToken,
++      key: naclWebDeviceSigningKey(record),
++      ephemeral: false,
++      requiredCapabilities: [DEVICE_KEY_RUNTIME_CAPABILITY]
++    }
++  }
++
+   const storedKeyPlan = async (keySubtle: SubtleCrypto): Promise<WebRuntimeAuthPlan> => {
+     let existing = await store.get(recordId)
+     const recordRevision = existing?.pairingRevision ?? -Infinity
+@@ -152,10 +206,20 @@ export function createWebRuntimeCredentialSource(args: {
+ 
+   return {
+     nextPlan: (allowMigration) =>
+-      support === 'persistent' ? persistentPlan(allowMigration) : sessionPlan(allowMigration),
++      support === 'persistent'
++        ? persistentPlan(allowMigration)
++        : naclStore
++          ? localNaclPlan(allowMigration)
++          : sessionPlan(allowMigration),
+     migrated: async (plan, deviceId) => {
+       if (plan.ephemeral) {
+         sessionKey = { key: plan.key, deviceId }
++      } else if (support !== 'persistent' && naclStore) {
++        const record = await naclStore.get(recordId)
++        if (!record || record.publicKeyB64 !== plan.key.publicKeyB64) {
++          throw new Error('The local device key changed while it was being registered')
++        }
++        await naclStore.put({ ...record, state: 'active', deviceId })
+       } else {
+         const record = await store.get(recordId)
+         if (!record || record.publicKeyB64 !== plan.key.publicKeyB64) {
+@@ -176,6 +240,15 @@ export function createWebRuntimeCredentialSource(args: {
+         args.forgetPairing()
+         return true
+       }
++      if (support !== 'persistent' && naclStore) {
++        const record = await naclStore.get(recordId)
++        if (!record || record.deviceId !== deviceId) {
++          return false
++        }
++        await naclStore.remove(recordId)
++        args.forgetPairing()
++        return true
++      }
+       const record = support === 'persistent' ? await store.get(recordId) : undefined
+       if (!record || record.deviceId !== deviceId) {
+         return false
 diff --git a/src/renderer/src/web/web-preload-api.ts b/src/renderer/src/web/web-preload-api.ts
 index d0264213..5fcb9c1b 100644
 --- a/src/renderer/src/web/web-preload-api.ts

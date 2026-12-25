@@ -327,20 +327,28 @@ try {
   assert.equal(pairEnvelope.ok, true, pairRun.stdout);
   const offer = pairEnvelope.result.pairingUrl;
   assert.ok(offer && !offer.includes('://'), `Expected bare base64url offer, got: ${offer}`);
-  const webUrl = `http://127.0.0.1:${port}/web-index.html#pairing=${encodeURIComponent(offer)}`;
 
   const executablePath = findChromiumExecutable();
   browser = await chromium.launch({
     headless: true,
     ...(executablePath ? { executablePath } : {}),
-    args: ['--no-sandbox', `--proxy-server=${proxyUrl}`, '--proxy-bypass-list=127.0.0.1;localhost']
+    args: [
+      '--no-sandbox',
+      '--host-resolver-rules=MAP studio-lan.internal 127.0.0.1',
+      `--proxy-server=${proxyUrl}`,
+      '--proxy-bypass-list=127.0.0.1;localhost;studio-lan.internal'
+    ]
   });
+  const baseUrl = `http://studio-lan.internal:${port}/web-index.html`;
+  const webUrl = `${baseUrl}#pairing=${encodeURIComponent(offer)}`;
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   await page.goto(webUrl, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Settings', exact: true }).waitFor({ timeout: 30000 });
   assert.equal(await page.title(), 'Dynamic Ontop Studio');
+  const isSecure = await page.evaluate(() => window.isSecureContext);
+  assert.equal(isSecure, false, 'Expected non-secure plain-HTTP LAN origin');
   const webMeta = await page.evaluate(() => ({ mode: window.dyontop?.mode, nativeDialogs: window.dyontop?.nativeDialogs }));
   assert.deepEqual(webMeta, { mode: 'web', nativeDialogs: false });
 
@@ -351,13 +359,47 @@ try {
         await btn.click().catch(() => {});
       }
     }
+    const tipClose = p.getByRole('dialog').filter({ hasText: 'Tip' }).getByRole('button', { name: 'Close', exact: true });
+    if (await tipClose.isVisible({ timeout: 500 }).catch(() => false)) {
+      await tipClose.click().catch(() => {});
+    }
   }
 
   await page.getByText('Start a chat with Codex', { exact: true }).waitFor({ timeout: 15000 }).catch(() => {});
   await dismissTransientTips(page);
 
   const bodyText = await page.locator('body').innerText();
-  assert.ok(!/\bOrca\b/.test(bodyText), `Visible web UI leaked Orca copy: ${bodyText.slice(0, 400)}`);
+  assert.ok(bodyText.includes('Dynamic Ontop Studio'), `Expected Dynamic Ontop Studio empty canvas branding: ${bodyText.slice(0, 400)}`);
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(bodyText), `Visible web UI leaked Orca/ORCA copy: ${bodyText.slice(0, 400)}`);
+
+  // Wait for plain-HTTP tweetnacl device key migration to persist before reload/new-tab checks.
+  await page.waitForFunction(() => {
+    const rawKeys = window.localStorage.getItem('dyontop-studio:web-device-keys');
+    const rawEnv = window.localStorage.getItem('orca.web.runtimeEnvironment.v1');
+    if (!rawKeys || !rawEnv) return false;
+    try {
+      const keys = Object.values(JSON.parse(rawKeys));
+      const envObj = JSON.parse(rawEnv);
+      const hasActive = keys.some(entry => entry && entry.state === 'active' && typeof entry.deviceId === 'string' && entry.deviceId.length > 0);
+      const migrated = Array.isArray(envObj?.endpoints) && envObj.endpoints.some(ep => typeof ep?.deviceToken === 'string' && ep.deviceToken.startsWith('migrated:'));
+      return hasActive && migrated;
+    } catch {
+      return false;
+    }
+  }, { timeout: 20000 });
+
+  // Navigate to bare URL + full reload, then open a second tab — both must reconnect without #pairing=.
+  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Settings', exact: true }).waitFor({ timeout: 30000 });
+  assert.equal(await page.evaluate(() => window.isSecureContext), false, 'Expected non-secure context after reload');
+  await dismissTransientTips(page);
+
+  const page2 = await context.newPage();
+  page2.setDefaultTimeout(30000);
+  await page2.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+  await page2.getByRole('button', { name: 'Settings', exact: true }).waitFor({ timeout: 30000 });
+  await page2.close();
 
   const sampleAdded = await page.evaluate(
     args => window.api.repos.add(args),
@@ -375,10 +417,7 @@ try {
 
   const ontologyButton = page.getByRole('button', { name: 'Ontology · Maintenance example', exact: true }).first();
   await ontologyButton.click();
-  const lateTip = page.getByRole('button', { name: 'Got it', exact: true });
-  if (await lateTip.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await lateTip.click().catch(() => {});
-  }
+  await dismissTransientTips(page);
   const ontology = page.getByRole('dialog', { name: 'Maintenance example · Dynamic ontology' });
   await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
   await ontology.getByLabel('Riverside Plant', { exact: true }).click();
@@ -488,6 +527,11 @@ try {
   await Promise.race([exited, delay(15000)]);
   assert.equal(server.exitCode, 0, `orcad exited with ${server.exitCode}`);
 
+  const serverLogText = await readFile(serverLog, 'utf8');
+  assert.ok(serverLogText.includes('Dynamic Ontop Studio server ready'), 'Expected Dynamic Ontop Studio server ready banner in orcad log');
+  assert.ok(!serverLogText.includes('Orca server ready'), 'Unexpected legacy Orca server ready banner in orcad log');
+  assert.ok(!serverLogText.includes('[agent-cli-update]'), `Unexpected [agent-cli-update] activity in orcad log:\n${serverLogText.slice(-2000)}`);
+
   const afterSnapshot = await captureSnapshot();
   assert.deepEqual(afterSnapshot, beforeSnapshot, 'Host Orca or personal AI CLI files changed!');
 
@@ -495,8 +539,9 @@ try {
   assert.deepEqual(forbiddenTraffic, [], `Forbidden outbound traffic: ${forbiddenTraffic.join(', ')}`);
 
   console.log(
-    `[smoke-web] PASS: bare base64url pairing, Dynamic Ontop Studio web UI, Ontology graph/ZIP/import/SPARQL, ` +
-    `security checks, PTY/daemon isolation, ${Object.keys(beforeSnapshot).length} host paths untouched, zero forbidden traffic.`
+    `[smoke-web] PASS: bare base64url pairing, plain-HTTP non-secure reload + 2nd-tab persistence, ` +
+    `Dynamic Ontop Studio web UI & empty canvas, clean readiness banner & zero [agent-cli-update], ` +
+    `Ontology graph/ZIP/import/SPARQL, security checks, PTY/daemon isolation, ${Object.keys(beforeSnapshot).length} host paths untouched, zero forbidden traffic.`
   );
 } catch (error) {
   const log = await readFile(serverLog, 'utf8').catch(() => '');
