@@ -68,7 +68,7 @@ git clone --branch v1.4.316 --depth 1 https://github.com/stablyai/orca.git "$orc
 git -C "$orca_source" apply "$PWD/build/distribution/src/desktop-shell/upstream-orca.patch"
 cp build/distribution/src/desktop/studio-icon.png "$orca_source/resources/dyontop-studio.png"
 mkdir -p "$orca_source/src/renderer/src/components/dyontop"
-cp build/distribution/src/desktop-shell/renderer/*.tsx "$orca_source/src/renderer/src/components/dyontop/"
+find build/distribution/src/desktop-shell/renderer -maxdepth 1 \( -name '*.ts' -o -name '*.tsx' \) -exec cp {} "$orca_source/src/renderer/src/components/dyontop/" \;
 (cd "$orca_source" && pnpm install --frozen-lockfile --ignore-scripts)
 (cd "$orca_source" && pnpm run build:packages && node config/scripts/cli-build/build-cli.mjs && node config/scripts/cli-build/verify-cli-bin.mjs --fix-executable --fix-package-json)
 (cd "$orca_source" && pnpm run build:electron-vite --mode production)

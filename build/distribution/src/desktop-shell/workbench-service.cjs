@@ -1,6 +1,6 @@
 const { execFile } = require('node:child_process');
 const { existsSync } = require('node:fs');
-const { lstat, mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } = require('node:fs/promises');
+const { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } = require('node:fs/promises');
 const { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } = require('node:path');
 const { promisify } = require('node:util');
 const { deploymentKey, launch } = require('./runtime.cjs');
@@ -12,7 +12,62 @@ const SESSION_IDLE_TTL_MS = 60 * 60 * 1000;
 const SESSION_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 const LIST_MAX_DEPTH = 4;
 const LIST_MAX_ITEMS = 200;
-const SKIP_LIST_DIRS = new Set(['.git', 'node_modules', '.dyontop-studio']);
+const LIST_MAX_ROLE_FILES = 20;
+const LIST_MAX_SCANNED_FILES = 2000;
+const MANIFEST_MAX_BYTES = 16384;
+const SKIP_LIST_DIRS = new Set([
+  '.git', 'node_modules', '.dyontop-studio',
+  'target', 'build', 'dist', '.venv', 'venv', '__pycache__'
+]);
+const ROLE_EXTENSIONS = [
+  ['ontology', new Set(['.ttl', '.owl', '.rdf', '.nt', '.nq', '.trig', '.jsonld'])],
+  ['mappings', new Set(['.obda', '.r2rml', '.mapping'])],
+  ['queries', new Set(['.rq', '.sparql'])],
+  ['archives', new Set(['.zip'])],
+  ['configs', new Set(['.yaml', '.yml', '.properties'])],
+  ['documents', new Set(['.pdf', '.docx', '.doc', '.csv', '.json', '.jsonl', '.ndjson'])]
+];
+
+function classifyProjectFileRole(nameLower) {
+  if (nameLower === 'dyontop.json') return 'configs';
+  const dot = nameLower.lastIndexOf('.');
+  if (dot < 0) return null;
+  const ext = nameLower.slice(dot);
+  for (const [role, exts] of ROLE_EXTENSIONS) {
+    if (exts.has(ext)) return role;
+  }
+  return null;
+}
+
+async function inspectProjectManifest(root) {
+  const manifestPath = join(root, 'dyontop.json');
+  try {
+    const info = await lstat(manifestPath);
+    if (info.isSymbolicLink() || !info.isFile()) {
+      return { exists: false, valid: false };
+    }
+    if (info.size > MANIFEST_MAX_BYTES) {
+      return { exists: true, valid: false };
+    }
+    const parsed = JSON.parse(await readFile(manifestPath, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { exists: true, valid: false };
+    }
+    return {
+      exists: true,
+      valid: true,
+      workspace: typeof parsed.workspace === 'string' ? parsed.workspace.trim() : '',
+      queryFile: parsed.files && typeof parsed.files === 'object' && typeof parsed.files.query === 'string'
+        ? parsed.files.query.trim()
+        : ''
+    };
+  } catch (error) {
+    if (error && error.code === 'ENOENT') {
+      return { exists: false, valid: false };
+    }
+    return { exists: true, valid: false };
+  }
+}
 
 function cleanStudioSubprocessEnv(extra = {}) {
   const env = { ...process.env };
@@ -126,12 +181,31 @@ async function resolveOutputZip(root, rawOutput) {
   return { archive, workspacePath };
 }
 
-async function listProjectFiles(root) {
+async function listProjectFiles(root, projectState = null) {
   const archives = [];
   const directories = ['.'];
+  const seenDirs = new Set(['.']);
+  const seenFiles = new Set();
+  const collectedByRole = {
+    ontology: [],
+    mappings: [],
+    queries: [],
+    archives: [],
+    configs: [],
+    documents: []
+  };
+  const counts = {
+    ontology: 0,
+    mappings: 0,
+    queries: 0,
+    archives: 0,
+    configs: 0,
+    documents: 0
+  };
   const queue = [{ dir: root, depth: 0 }];
+  let scannedFiles = 0;
 
-  while (queue.length > 0 && (archives.length + directories.length) < LIST_MAX_ITEMS) {
+  while (queue.length > 0 && (archives.length + directories.length) < LIST_MAX_ITEMS && scannedFiles < LIST_MAX_SCANNED_FILES) {
     const { dir, depth } = queue.shift();
     let entries;
     try {
@@ -141,7 +215,7 @@ async function listProjectFiles(root) {
     }
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if ((archives.length + directories.length) >= LIST_MAX_ITEMS) break;
+      if ((archives.length + directories.length) >= LIST_MAX_ITEMS || scannedFiles >= LIST_MAX_SCANNED_FILES) break;
       const nameLower = entry.name.toLowerCase();
       if (SKIP_LIST_DIRS.has(nameLower)) continue;
       const fullPath = join(dir, entry.name);
@@ -165,18 +239,48 @@ async function listProjectFiles(root) {
         continue;
       }
       if (info.isDirectory()) {
-        if (!directories.includes(rel)) directories.push(rel);
-        if (depth + 1 < LIST_MAX_DEPTH) {
-          queue.push({ dir: real, depth: depth + 1 });
+        if (!seenDirs.has(rel)) {
+          seenDirs.add(rel);
+          directories.push(rel);
+          if (depth + 1 < LIST_MAX_DEPTH) {
+            queue.push({ dir: real, depth: depth + 1 });
+          }
         }
-      } else if (info.isFile() && nameLower.endsWith('.zip')) {
-        if (!archives.includes(rel)) archives.push(rel);
+      } else if (info.isFile()) {
+        if (seenFiles.has(rel)) continue;
+        seenFiles.add(rel);
+        scannedFiles++;
+        if (nameLower.endsWith('.zip')) {
+          archives.push(rel);
+        }
+        const role = classifyProjectFileRole(nameLower);
+        if (role) {
+          counts[role]++;
+          collectedByRole[role].push(rel);
+        }
       }
     }
   }
   archives.sort((a, b) => a.localeCompare(b));
   const subdirs = directories.slice(1).sort((a, b) => a.localeCompare(b));
-  return { ok: true, archives, directories: ['.', ...subdirs] };
+  const filesByRole = {};
+  for (const role of Object.keys(collectedByRole)) {
+    collectedByRole[role].sort((a, b) => a.localeCompare(b));
+    filesByRole[role] = collectedByRole[role].slice(0, LIST_MAX_ROLE_FILES);
+  }
+  const manifest = await inspectProjectManifest(root);
+  const services = {
+    sparqlRunning: Boolean(projectState?.sparql?.running),
+    sparqlUrl: projectState?.sparql?.running ? projectState.sparql.url : '',
+    actionRunning: Boolean(projectState?.deployed?.running),
+    actionUrl: projectState?.deployed?.running ? projectState.deployed.url : ''
+  };
+  return {
+    ok: true,
+    archives,
+    directories: ['.', ...subdirs],
+    overview: { manifest, counts, filesByRole, services }
+  };
 }
 
 function createOntologyWorkbenchService({ engine, profile, dataHome, sample, resolveProject, uiHooks = null }) {
@@ -373,12 +477,12 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
     }
     if (isDisposed()) return { ok: false, message: 'The Studio window closed.' };
 
+    if (operation === 'list-project-files') {
+      return listProjectFiles(root, projects.get(root));
+    }
+
     const projectState = projectStateFor(root);
     const sessionProject = sessionProjectFor(sessionKey, root);
-
-    if (operation === 'list-project-files') {
-      return listProjectFiles(root);
-    }
 
     if (projectState.applying || projectState.configUpdate || projectState.editing) {
       return { ok: false, message: 'Wait for the project operation to finish.' };

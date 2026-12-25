@@ -1,5 +1,5 @@
 diff --git a/config/benchmarks/computer-use/linux_typing_probe.py b/config/benchmarks/computer-use/linux_typing_probe.py
-index e113973f..e5dfaf70 100644
+index e113973..e5dfaf7 100644
 --- a/config/benchmarks/computer-use/linux_typing_probe.py
 +++ b/config/benchmarks/computer-use/linux_typing_probe.py
 @@ -87,7 +87,7 @@ def main():
@@ -12,7 +12,7 @@ index e113973f..e5dfaf70 100644
                      if lock is not None:
                          fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 diff --git a/config/build-plugins/inherited-orca-identity-banner.ts b/config/build-plugins/inherited-orca-identity-banner.ts
-index 03d2ee64..eb6b2dff 100644
+index 03d2ee6..eb6b2df 100644
 --- a/config/build-plugins/inherited-orca-identity-banner.ts
 +++ b/config/build-plugins/inherited-orca-identity-banner.ts
 @@ -1,11 +1,6 @@
@@ -68,7 +68,7 @@ index 03d2ee64..eb6b2dff 100644
  `
  }
 diff --git a/config/build-plugins/main-cjs-entry-shim.ts b/config/build-plugins/main-cjs-entry-shim.ts
-index 6a50c398..7d05ade7 100644
+index 6a50c39..7d05ade 100644
 --- a/config/build-plugins/main-cjs-entry-shim.ts
 +++ b/config/build-plugins/main-cjs-entry-shim.ts
 @@ -5,7 +5,7 @@ const MAIN_RUNTIME_FILE_NAME = 'main-runtime.js'
@@ -81,7 +81,7 @@ index 6a50c398..7d05ade7 100644
  /** Enable the shipped portable compile cache beside app.asar, or per-user cache on macOS, before requiring main-runtime.js. */
  export function createMainCompileCacheEnableBanner(): string {
 diff --git a/config/electron-builder.config.cjs b/config/electron-builder.config.cjs
-index 75186263..fe239634 100644
+index 7518626..fe23963 100644
 --- a/config/electron-builder.config.cjs
 +++ b/config/electron-builder.config.cjs
 @@ -186,7 +186,7 @@ const extraMetadata = buildElectronBuilderExtraMetadata({
@@ -103,7 +103,7 @@ index 75186263..fe239634 100644
          from: 'native/windows-agent-hook/.build/orca-agent-hook.exe',
          to: 'bin/orca-agent-hook.exe'
 diff --git a/config/scripts/development/electron-bundle-cache/dev-electron-bundle-identity.mjs b/config/scripts/development/electron-bundle-cache/dev-electron-bundle-identity.mjs
-index 4c4d081a..96a5dedd 100644
+index 4c4d081..96a5ded 100644
 --- a/config/scripts/development/electron-bundle-cache/dev-electron-bundle-identity.mjs
 +++ b/config/scripts/development/electron-bundle-cache/dev-electron-bundle-identity.mjs
 @@ -1,7 +1,7 @@
@@ -116,7 +116,7 @@ index 4c4d081a..96a5dedd 100644
  // Fixed display name distinguishes dev notifications from other Electron apps without branch-specific signature drift.
  export const DEV_BUNDLE_DISPLAY_NAME = 'Orca Dev'
 diff --git a/config/scripts/development/setup/install-dev-cli.mjs b/config/scripts/development/setup/install-dev-cli.mjs
-index d717d4a4..76af62ba 100644
+index d717d4a..76af62b 100644
 --- a/config/scripts/development/setup/install-dev-cli.mjs
 +++ b/config/scripts/development/setup/install-dev-cli.mjs
 @@ -1,65 +1,2 @@
@@ -187,7 +187,7 @@ index d717d4a4..76af62ba 100644
 -}
 +process.exit(0)
 diff --git a/config/scripts/locale-catalog/locale-translation-policy.mjs b/config/scripts/locale-catalog/locale-translation-policy.mjs
-index 2dacef01..077fa6f3 100644
+index 2dacef0..077fa6f 100644
 --- a/config/scripts/locale-catalog/locale-translation-policy.mjs
 +++ b/config/scripts/locale-catalog/locale-translation-policy.mjs
 @@ -157,7 +157,7 @@ export const NEVER_TRANSLATE_VALUES = new Set([
@@ -200,7 +200,7 @@ index 2dacef01..077fa6f3 100644
    'feat/mobile-page',
    'sk-...',
 diff --git a/config/scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs b/config/scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs
-index 88e9e207..b8f54ea5 100644
+index 88e9e20..b8f54ea 100644
 --- a/config/scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs
 +++ b/config/scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs
 @@ -1,4 +1,4 @@
@@ -210,7 +210,7 @@ index 88e9e207..b8f54ea5 100644
  const {
    chmodSync,
 diff --git a/config/scripts/native-build/macos/build-computer-macos.mjs b/config/scripts/native-build/macos/build-computer-macos.mjs
-index 40cb3bea..d817ca33 100644
+index 40cb3be..d817ca3 100644
 --- a/config/scripts/native-build/macos/build-computer-macos.mjs
 +++ b/config/scripts/native-build/macos/build-computer-macos.mjs
 @@ -15,7 +15,7 @@ const entitlementsPath = path.join(
@@ -223,7 +223,7 @@ index 40cb3bea..d817ca33 100644
  const signingIdentity = resolveSigningIdentity()
  const universalTriples = ['arm64-apple-macosx', 'x86_64-apple-macosx']
 diff --git a/config/scripts/native-build/macos/build-menu-bar-macos.mjs b/config/scripts/native-build/macos/build-menu-bar-macos.mjs
-index f950075d..e8ea8053 100644
+index f950075..e8ea805 100644
 --- a/config/scripts/native-build/macos/build-menu-bar-macos.mjs
 +++ b/config/scripts/native-build/macos/build-menu-bar-macos.mjs
 @@ -29,7 +29,7 @@ export function buildDevMenuBarApp(parentAppPath, parentBundleId) {
@@ -236,7 +236,7 @@ index f950075d..e8ea8053 100644
  } = {}) {
    if (process.platform !== 'darwin') {
 diff --git a/config/scripts/native-build/macos/build-notification-status-macos.mjs b/config/scripts/native-build/macos/build-notification-status-macos.mjs
-index 3ee0e450..a5e9c585 100644
+index 3ee0e45..a5e9c58 100644
 --- a/config/scripts/native-build/macos/build-notification-status-macos.mjs
 +++ b/config/scripts/native-build/macos/build-notification-status-macos.mjs
 @@ -21,7 +21,7 @@ if (process.platform !== 'darwin') {
@@ -249,7 +249,7 @@ index 3ee0e450..a5e9c585 100644
  // Why: dev launches only need the host architecture; release builds ship a
  // universal binary matching the app's x64 + arm64 targets.
 diff --git a/config/scripts/performance/wsl-hooks/wsl-hook-relay-reattach-benchmark.mjs b/config/scripts/performance/wsl-hooks/wsl-hook-relay-reattach-benchmark.mjs
-index ec74108f..a29ca6f6 100644
+index ec74108..a29ca6f 100644
 --- a/config/scripts/performance/wsl-hooks/wsl-hook-relay-reattach-benchmark.mjs
 +++ b/config/scripts/performance/wsl-hooks/wsl-hook-relay-reattach-benchmark.mjs
 @@ -349,11 +349,11 @@ async function main() {
@@ -270,7 +270,7 @@ index ec74108f..a29ca6f6 100644
      }
      const disabledTuiAgents = MANAGED_AGENT_HOOK_TARGETS.filter(
 diff --git a/config/scripts/runtime-verification/desktop-transport/verify-agent-hook-stdin-lifecycle.mjs b/config/scripts/runtime-verification/desktop-transport/verify-agent-hook-stdin-lifecycle.mjs
-index 8f594ff9..f2ef565b 100644
+index 8f594ff..f2ef565 100644
 --- a/config/scripts/runtime-verification/desktop-transport/verify-agent-hook-stdin-lifecycle.mjs
 +++ b/config/scripts/runtime-verification/desktop-transport/verify-agent-hook-stdin-lifecycle.mjs
 @@ -124,7 +124,7 @@ function assertProtocolStdout(fileName, stdout) {
@@ -303,7 +303,7 @@ index 8f594ff9..f2ef565b 100644
      chmodSync(failingPath, 0o755)
      const failingResult = await runShell(
 diff --git a/config/scripts/test-runtime/environment/vitest-real-agent-home-write-guard.ts b/config/scripts/test-runtime/environment/vitest-real-agent-home-write-guard.ts
-index 4f700747..d9e80a5c 100644
+index 4f70074..d9e80a5 100644
 --- a/config/scripts/test-runtime/environment/vitest-real-agent-home-write-guard.ts
 +++ b/config/scripts/test-runtime/environment/vitest-real-agent-home-write-guard.ts
 @@ -12,7 +12,7 @@ type GuardState = { roots: string[]; violations: string[] }
@@ -325,7 +325,7 @@ index 4f700747..d9e80a5c 100644
    const folders = realHomes().flatMap((home) => [
      ...AGENT_HOME_ENTRIES.map((entry) => join(home, entry)),
 diff --git a/native/computer-use-linux/runtime.py b/native/computer-use-linux/runtime.py
-index 61a1d3f2..57bc2ee1 100644
+index 61a1d3f..57bc2ee 100644
 --- a/native/computer-use-linux/runtime.py
 +++ b/native/computer-use-linux/runtime.py
 @@ -2215,7 +2215,7 @@ def temporary_x11_keymap(value, read_receipt):
@@ -338,7 +338,7 @@ index 61a1d3f2..57bc2ee1 100644
          try:
              fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 diff --git a/native/windows-agent-hook/Cargo.toml b/native/windows-agent-hook/Cargo.toml
-index 19edc1e9..33ce9f3f 100644
+index 19edc1e..33ce9f3 100644
 --- a/native/windows-agent-hook/Cargo.toml
 +++ b/native/windows-agent-hook/Cargo.toml
 @@ -5,7 +5,7 @@ edition = "2021"
@@ -351,7 +351,7 @@ index 19edc1e9..33ce9f3f 100644
  name = "orca-agent-hook"
  path = "src/main.rs"
 diff --git a/native/windows-cli-launcher/Cargo.toml b/native/windows-cli-launcher/Cargo.toml
-index 1bd55b42..ad27be13 100644
+index 1bd55b4..ad27be1 100644
 --- a/native/windows-cli-launcher/Cargo.toml
 +++ b/native/windows-cli-launcher/Cargo.toml
 @@ -4,10 +4,9 @@ version = "0.0.0"
@@ -368,7 +368,7 @@ index 1bd55b42..ad27be13 100644
  
  [[bin]]
 diff --git a/native/windows-cli-launcher/build.rs b/native/windows-cli-launcher/build.rs
-index eb66b08d..78144623 100644
+index eb66b08..7814462 100644
 --- a/native/windows-cli-launcher/build.rs
 +++ b/native/windows-cli-launcher/build.rs
 @@ -24,14 +24,15 @@ fn main() {
@@ -392,7 +392,7 @@ index eb66b08d..78144623 100644
      resource.set("OriginalFilename", &filename);
      resource.set("FileVersion", &format!("{major}.{minor}.{patch}.0"));
 diff --git a/native/windows-cli-launcher/src/main.rs b/native/windows-cli-launcher/src/main.rs
-index a63ef5dd..9e5fe2d1 100644
+index a63ef5d..9e5fe2d 100644
 --- a/native/windows-cli-launcher/src/main.rs
 +++ b/native/windows-cli-launcher/src/main.rs
 @@ -1,4 +1,4 @@
@@ -494,7 +494,7 @@ index a63ef5dd..9e5fe2d1 100644
  }
  
 diff --git a/package.json b/package.json
-index 6c82b9a0..e46299ed 100644
+index 6c82b9a..e46299e 100644
 --- a/package.json
 +++ b/package.json
 @@ -242,8 +242,10 @@
@@ -509,7 +509,7 @@ index 6c82b9a0..e46299ed 100644
      "jsonc-parser": "^3.3.1",
      "node-pty": "^1.1.0",
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 53c15c4f..12d3b7e1 100644
+index 53c15c4..12d3b7e 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -242,12 +242,18 @@ importers:
@@ -822,7 +822,7 @@ index 53c15c4f..12d3b7e1 100644
      optionalDependencies:
        '@types/react': 19.3.3
 diff --git a/src/cli/discovery/command-scoped-flag-help.ts b/src/cli/discovery/command-scoped-flag-help.ts
-index db95217f..69303be0 100644
+index db95217..69303be 100644
 --- a/src/cli/discovery/command-scoped-flag-help.ts
 +++ b/src/cli/discovery/command-scoped-flag-help.ts
 @@ -13,7 +13,7 @@ const AGENT_ID_FLAG_HELP =
@@ -835,7 +835,7 @@ index db95217f..69303be0 100644
  const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
    'bot item add': {
 diff --git a/src/cli/index.ts b/src/cli/index.ts
-index 8ee16148..b3437d4a 100644
+index 8ee1614..b3437d4 100644
 --- a/src/cli/index.ts
 +++ b/src/cli/index.ts
 @@ -1,9 +1,9 @@
@@ -851,7 +851,7 @@ index 8ee16148..b3437d4a 100644
  }
  
 diff --git a/src/cli/mcp/mcp-command-launch.ts b/src/cli/mcp/mcp-command-launch.ts
-index f7cd39bb..5ed6b8cd 100644
+index f7cd39b..5ed6b8c 100644
 --- a/src/cli/mcp/mcp-command-launch.ts
 +++ b/src/cli/mcp/mcp-command-launch.ts
 @@ -24,6 +24,7 @@ export type McpCommandLaunchInput = {
@@ -863,7 +863,7 @@ index f7cd39bb..5ed6b8cd 100644
    'BUN_BE_BUN',
    'ORCA_APP_EXECUTABLE',
 diff --git a/src/cli/plugins/authoring/plugin-authoring.ts b/src/cli/plugins/authoring/plugin-authoring.ts
-index 66459df9..42d40698 100644
+index 66459df..42d4069 100644
 --- a/src/cli/plugins/authoring/plugin-authoring.ts
 +++ b/src/cli/plugins/authoring/plugin-authoring.ts
 @@ -137,7 +137,7 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
@@ -876,7 +876,7 @@ index 66459df9..42d40698 100644
      )
    },
 diff --git a/src/cli/plugins/authoring/plugin-create.ts b/src/cli/plugins/authoring/plugin-create.ts
-index 5af2ec3b..564b71e6 100644
+index 5af2ec3..564b71e 100644
 --- a/src/cli/plugins/authoring/plugin-create.ts
 +++ b/src/cli/plugins/authoring/plugin-create.ts
 @@ -13,7 +13,7 @@ export type PluginCreateResult = {
@@ -889,7 +889,7 @@ index 5af2ec3b..564b71e6 100644
  }
  
 diff --git a/src/cli/plugins/authoring/plugin-template-files.ts b/src/cli/plugins/authoring/plugin-template-files.ts
-index e2cf2c96..0fa5f182 100644
+index e2cf2c9..0fa5f18 100644
 --- a/src/cli/plugins/authoring/plugin-template-files.ts
 +++ b/src/cli/plugins/authoring/plugin-template-files.ts
 @@ -61,7 +61,7 @@ https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md.
@@ -902,7 +902,7 @@ index e2cf2c96..0fa5f182 100644
    '.gitattributes': '* -text\n',
    '.gitignore': 'node_modules/\n.orca/\n'
 diff --git a/src/cli/plugins/authoring/plugin-test-runner.ts b/src/cli/plugins/authoring/plugin-test-runner.ts
-index cfde3f87..0c3c0424 100644
+index cfde3f8..0c3c042 100644
 --- a/src/cli/plugins/authoring/plugin-test-runner.ts
 +++ b/src/cli/plugins/authoring/plugin-test-runner.ts
 @@ -9,7 +9,7 @@ import { selectPluginTestNode, type PluginTestNode } from './plugin-test-node'
@@ -940,7 +940,7 @@ index cfde3f87..0c3c0424 100644
      const config = join(configDir, 'vitest.config.mjs')
      await writeFile(config, pluginVitestConfig(testing))
 diff --git a/src/cli/plugins/authoring/plugin-type-files.ts b/src/cli/plugins/authoring/plugin-type-files.ts
-index 8b24c7df..2e7dd74d 100644
+index 8b24c7d..2e7dd74 100644
 --- a/src/cli/plugins/authoring/plugin-type-files.ts
 +++ b/src/cli/plugins/authoring/plugin-type-files.ts
 @@ -7,7 +7,7 @@ import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-m
@@ -989,7 +989,7 @@ index 8b24c7df..2e7dd74d 100644
    }
    const tsconfig = await readFile(join(pluginDir, 'tsconfig.json'), 'utf8').catch(() => '')
 diff --git a/src/cli/plugins/view/plugin-shot-default-dir.ts b/src/cli/plugins/view/plugin-shot-default-dir.ts
-index 58a46188..8ea998e4 100644
+index 58a4618..8ea998e 100644
 --- a/src/cli/plugins/view/plugin-shot-default-dir.ts
 +++ b/src/cli/plugins/view/plugin-shot-default-dir.ts
 @@ -24,5 +24,5 @@ export function defaultPluginShotsDir(
@@ -1000,7 +1000,7 @@ index 58a46188..8ea998e4 100644
 +  return join(enclosingPluginFolder(cwd, exists) ?? cwd, '.dyontop-studio', 'shots')
  }
 diff --git a/src/cli/plugins/view/plugin-shot-scenario.ts b/src/cli/plugins/view/plugin-shot-scenario.ts
-index 9d30ceb1..603696a4 100644
+index 9d30ceb..603696a 100644
 --- a/src/cli/plugins/view/plugin-shot-scenario.ts
 +++ b/src/cli/plugins/view/plugin-shot-scenario.ts
 @@ -217,7 +217,7 @@ export async function takePluginScenarioShot(
@@ -1013,7 +1013,7 @@ index 9d30ceb1..603696a4 100644
        `${pluginKey}-${panel.id}.${pluginScenarioFileStem(request.scenario)}.png`
      )
 diff --git a/src/cli/plugins/view/plugin-view.ts b/src/cli/plugins/view/plugin-view.ts
-index a7691c7f..17114bcb 100644
+index a7691c7..17114bc 100644
 --- a/src/cli/plugins/view/plugin-view.ts
 +++ b/src/cli/plugins/view/plugin-view.ts
 @@ -74,7 +74,7 @@ const SHOT_RPC_TIMEOUT_MS = 30_000
@@ -1026,7 +1026,7 @@ index a7691c7f..17114bcb 100644
    return join(dir, `${pluginKey}-${panelId}.png`)
  }
 diff --git a/src/cli/runtime/app-launch/serve-app-launcher.ts b/src/cli/runtime/app-launch/serve-app-launcher.ts
-index 3893f3c0..dd1558c6 100644
+index 3893f3c..dd1558c 100644
 --- a/src/cli/runtime/app-launch/serve-app-launcher.ts
 +++ b/src/cli/runtime/app-launch/serve-app-launcher.ts
 @@ -6,15 +6,14 @@ import { isRunnableCommand } from '../../../shared/shell/command-resolution/cli-
@@ -1048,7 +1048,7 @@ index 3893f3c0..dd1558c6 100644
  
  const NOT_AN_APP_CLI =
 diff --git a/src/cli/runtime/launch.ts b/src/cli/runtime/launch.ts
-index a584aa5e..c98660be 100644
+index a584aa5..c98660b 100644
 --- a/src/cli/runtime/launch.ts
 +++ b/src/cli/runtime/launch.ts
 @@ -78,7 +78,7 @@ export function launchOrcaApp(): void {
@@ -1061,7 +1061,7 @@ index a584aa5e..c98660be 100644
      const pinned = pinLaunchUserDataPath(
        [...getExecutableAppArgs(overrideExecutable), BACKGROUND_OPEN_ARG],
 diff --git a/src/cli/runtime/orca-app-executable.ts b/src/cli/runtime/orca-app-executable.ts
-index b6ec0460..0c8c4efb 100644
+index b6ec046..0c8c4ef 100644
 --- a/src/cli/runtime/orca-app-executable.ts
 +++ b/src/cli/runtime/orca-app-executable.ts
 @@ -54,7 +54,7 @@ export function resolveAppChildCwd(userDataPath: string): string {
@@ -1074,7 +1074,7 @@ index b6ec0460..0c8c4efb 100644
      return overrideExecutable
    }
 diff --git a/src/cli/runtime/profile/launch-user-data-path.ts b/src/cli/runtime/profile/launch-user-data-path.ts
-index 6e56af5b..13da1892 100644
+index 6e56af5..13da189 100644
 --- a/src/cli/runtime/profile/launch-user-data-path.ts
 +++ b/src/cli/runtime/profile/launch-user-data-path.ts
 @@ -1,23 +1,13 @@
@@ -1119,7 +1119,7 @@ index 6e56af5b..13da1892 100644
  }
  
 diff --git a/src/cli/runtime/profile/metadata.ts b/src/cli/runtime/profile/metadata.ts
-index 62aacc72..6dcd1207 100644
+index 62aacc7..6dcd120 100644
 --- a/src/cli/runtime/profile/metadata.ts
 +++ b/src/cli/runtime/profile/metadata.ts
 @@ -1,6 +1,6 @@
@@ -1173,7 +1173,7 @@ index 62aacc72..6dcd1207 100644
 +  )
  }
 diff --git a/src/cli/runtime/serve/startup/serve-orcad-launch.ts b/src/cli/runtime/serve/startup/serve-orcad-launch.ts
-index 675f18d2..1357ddbf 100644
+index 675f18d..1357ddb 100644
 --- a/src/cli/runtime/serve/startup/serve-orcad-launch.ts
 +++ b/src/cli/runtime/serve/startup/serve-orcad-launch.ts
 @@ -131,6 +131,9 @@ export function orcadServeProcessSpec(
@@ -1187,7 +1187,7 @@ index 675f18d2..1357ddbf 100644
      ORCA_VERSION: selection.version,
      // Always set: a value inherited from an Orca terminal would name another install's copy.
 diff --git a/src/cli/runtime/serve/startup/serve-pairing-redaction.test.ts b/src/cli/runtime/serve/startup/serve-pairing-redaction.test.ts
-index 9e8f5e46..7df56bef 100644
+index 9e8f5e4..7df56be 100644
 --- a/src/cli/runtime/serve/startup/serve-pairing-redaction.test.ts
 +++ b/src/cli/runtime/serve/startup/serve-pairing-redaction.test.ts
 @@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -1200,7 +1200,7 @@ index 9e8f5e46..7df56bef 100644
    'Web client URL: https://host/web#pairing=secret',
    'Mobile pairing QR:',
 diff --git a/src/cli/runtime/serve/supervision/serve-service-unit.ts b/src/cli/runtime/serve/supervision/serve-service-unit.ts
-index 589f4299..9e03725f 100644
+index 589f429..9e03725 100644
 --- a/src/cli/runtime/serve/supervision/serve-service-unit.ts
 +++ b/src/cli/runtime/serve/supervision/serve-service-unit.ts
 @@ -66,7 +66,11 @@ export function renderServeService(input: ServeServiceInput): ServeServiceSpec {
@@ -1217,7 +1217,7 @@ index 589f4299..9e03725f 100644
    if (manager === 'launchd') {
      const name = suffix ? `${SERVE_LAUNCHD_LABEL_PREFIX}.${suffix}` : SERVE_LAUNCHD_LABEL_PREFIX
 diff --git a/src/cli/runtime/serve/supervision/serve-supervisor-relocation.ts b/src/cli/runtime/serve/supervision/serve-supervisor-relocation.ts
-index 44473a15..c8dccf85 100644
+index 44473a1..c8dccf8 100644
 --- a/src/cli/runtime/serve/supervision/serve-supervisor-relocation.ts
 +++ b/src/cli/runtime/serve/supervision/serve-supervisor-relocation.ts
 @@ -155,7 +155,7 @@ export async function relocateServeSupervisor(
@@ -1238,7 +1238,7 @@ index 44473a15..c8dccf85 100644
      })
    } catch (error) {
 diff --git a/src/cli/runtime/serve/updates/testing/supervised-orcad-profile-fixture.ts b/src/cli/runtime/serve/updates/testing/supervised-orcad-profile-fixture.ts
-index cc47216b..56e52b8e 100644
+index cc47216..56e52b8 100644
 --- a/src/cli/runtime/serve/updates/testing/supervised-orcad-profile-fixture.ts
 +++ b/src/cli/runtime/serve/updates/testing/supervised-orcad-profile-fixture.ts
 @@ -72,7 +72,7 @@ export function recordingTransport(
@@ -1311,7 +1311,7 @@ index cc47216b..56e52b8e 100644
  `
  /** Like the real launcher: loads the server entry only while it matches the digest built into the launcher. */
 diff --git a/src/cli/server/pair.ts b/src/cli/server/pair.ts
-index bda1e3ed..f16fbbec 100644
+index bda1e3e..f16fbbe 100644
 --- a/src/cli/server/pair.ts
 +++ b/src/cli/server/pair.ts
 @@ -42,10 +42,10 @@ export function formatPairingOffer(offer: PairingCreateOfferResult): string {
@@ -1337,7 +1337,7 @@ index bda1e3ed..f16fbbec 100644
  }
  
 diff --git a/src/cli/skills/bundled-skill-guides.ts b/src/cli/skills/bundled-skill-guides.ts
-index 8ebc57a3..eb24eeaf 100644
+index 8ebc57a..eb24eea 100644
 --- a/src/cli/skills/bundled-skill-guides.ts
 +++ b/src/cli/skills/bundled-skill-guides.ts
 @@ -1402,7 +1402,7 @@ const ORCA_CLI_PLUGINS_REFERENCE_MARKDOWN = [
@@ -1429,7 +1429,7 @@ index 8ebc57a3..eb24eeaf 100644
    "  code is the runner's (`plugin_tests_failed`).",
    "- `ORCA plugin check [dir] --json` validates, then renders each components panel once against a",
 diff --git a/src/cli/specs/bot.ts b/src/cli/specs/bot.ts
-index 9cdcf694..3eecea6c 100644
+index 9cdcf69..3eecea6 100644
 --- a/src/cli/specs/bot.ts
 +++ b/src/cli/specs/bot.ts
 @@ -7,7 +7,7 @@ import type { CommandSpec } from '../discovery/command-spec'
@@ -1442,7 +1442,7 @@ index 9cdcf694..3eecea6c 100644
  export const BOT_COMMAND_SPECS: CommandSpec[] = [
    {
 diff --git a/src/cli/specs/plugin.ts b/src/cli/specs/plugin.ts
-index 77adc061..01e34da4 100644
+index 77adc06..01e34da 100644
 --- a/src/cli/specs/plugin.ts
 +++ b/src/cli/specs/plugin.ts
 @@ -42,7 +42,7 @@ export const PLUGIN_AUTHORING_COMMAND_SPECS: CommandSpec[] = [
@@ -1464,7 +1464,7 @@ index 77adc061..01e34da4 100644
      ]
    },
 diff --git a/src/cli/specs/skills.ts b/src/cli/specs/skills.ts
-index 61f18fc0..cf40395b 100644
+index 61f18fc..cf40395 100644
 --- a/src/cli/specs/skills.ts
 +++ b/src/cli/specs/skills.ts
 @@ -7,7 +7,7 @@ const SKILL_UPDATE_NOTE =
@@ -1478,7 +1478,7 @@ index 61f18fc0..cf40395b 100644
  export const SKILL_COMMAND_SPECS: CommandSpec[] = [
 diff --git a/src/cli/studio-cli-firewall.ts b/src/cli/studio-cli-firewall.ts
 new file mode 100644
-index 00000000..f980d179
+index 0000000..f980d17
 --- /dev/null
 +++ b/src/cli/studio-cli-firewall.ts
 @@ -0,0 +1,11 @@
@@ -1494,7 +1494,7 @@ index 00000000..f980d179
 +}
 +delete process.env.DYONTOP_STUDIO_SUPERVISOR_RELOCATED
 diff --git a/src/main/acp/launch/acp-launch-invocation.ts b/src/main/acp/launch/acp-launch-invocation.ts
-index a2d8b532..c6e8e7a6 100644
+index a2d8b53..c6e8e7a 100644
 --- a/src/main/acp/launch/acp-launch-invocation.ts
 +++ b/src/main/acp/launch/acp-launch-invocation.ts
 @@ -56,7 +56,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
@@ -1507,7 +1507,7 @@ index a2d8b532..c6e8e7a6 100644
      /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
      appBoundGrants?: true
 diff --git a/src/main/agent-hooks/installation/commands/runtime-home-hook-command.ts b/src/main/agent-hooks/installation/commands/runtime-home-hook-command.ts
-index 53d4264e..8573aec2 100644
+index 53d4264..8573aec 100644
 --- a/src/main/agent-hooks/installation/commands/runtime-home-hook-command.ts
 +++ b/src/main/agent-hooks/installation/commands/runtime-home-hook-command.ts
 @@ -25,7 +25,7 @@ function buildPosixBranch(
@@ -1529,7 +1529,7 @@ index 53d4264e..8573aec2 100644
    const neutralJson = options.neutralJsonWhenMissing ? `printf '{}\\n'` : ''
    const useExecDrain =
 diff --git a/src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.ts b/src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.ts
-index d92ae91c..3e12db9b 100644
+index d92ae91..3e12db9 100644
 --- a/src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.ts
 +++ b/src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.ts
 @@ -97,9 +97,9 @@ function isSafeEncodedPowerShellGuard(command: string): boolean {
@@ -1545,7 +1545,7 @@ index d92ae91c..3e12db9b 100644
  export function shouldRepairOrphanedWindowsHookCommand(command: string): boolean {
    const trimmed = command.trim()
 diff --git a/src/main/agent-hooks/installation/locking/managed-hook-install-lock.ts b/src/main/agent-hooks/installation/locking/managed-hook-install-lock.ts
-index 611dcc70..dc9ca01a 100644
+index 611dcc7..dc9ca01 100644
 --- a/src/main/agent-hooks/installation/locking/managed-hook-install-lock.ts
 +++ b/src/main/agent-hooks/installation/locking/managed-hook-install-lock.ts
 @@ -49,7 +49,7 @@ async function acquireInstallLock(
@@ -1558,7 +1558,7 @@ index 611dcc70..dc9ca01a 100644
    await mkdir(lockParent, { recursive: true })
    const hostIdentity = suppliedHostIdentity ?? (await readManagedHookHostIdentity())
 diff --git a/src/main/agent-hooks/installation/managed-agent-hook-controls.ts b/src/main/agent-hooks/installation/managed-agent-hook-controls.ts
-index eaa2a3a6..7ce09f28 100644
+index eaa2a3a..7ce09f2 100644
 --- a/src/main/agent-hooks/installation/managed-agent-hook-controls.ts
 +++ b/src/main/agent-hooks/installation/managed-agent-hook-controls.ts
 @@ -1,3 +1,4 @@
@@ -1597,7 +1597,7 @@ index eaa2a3a6..7ce09f28 100644
    return await Promise.all(
      MANAGED_AGENT_HOOK_ASYNC_REMOVERS.filter(
 diff --git a/src/main/agent-hooks/installation/scripts/managed-hook-script-path.ts b/src/main/agent-hooks/installation/scripts/managed-hook-script-path.ts
-index d8bb5590..ff45c845 100644
+index d8bb559..ff45c84 100644
 --- a/src/main/agent-hooks/installation/scripts/managed-hook-script-path.ts
 +++ b/src/main/agent-hooks/installation/scripts/managed-hook-script-path.ts
 @@ -3,5 +3,5 @@ import { join } from 'node:path'
@@ -1608,7 +1608,7 @@ index d8bb5590..ff45c845 100644
 +  return join(homedir(), '.dyontop-studio', 'agent-hooks', scriptFileName)
  }
 diff --git a/src/main/agent-launch/trust/execution-host-workspace-trust.ts b/src/main/agent-launch/trust/execution-host-workspace-trust.ts
-index 01bdac0e..a3bbf0f5 100644
+index 01bdac0..a3bbf0f 100644
 --- a/src/main/agent-launch/trust/execution-host-workspace-trust.ts
 +++ b/src/main/agent-launch/trust/execution-host-workspace-trust.ts
 @@ -1,3 +1,4 @@
@@ -1627,7 +1627,7 @@ index 01bdac0e..a3bbf0f5 100644
      const host = describeHost()
      const homes = host.homes.filter((home): home is string => Boolean(home))
 diff --git a/src/main/antigravity/agy-unified-flag-watch.ts b/src/main/antigravity/agy-unified-flag-watch.ts
-index 4fee1b1a..1ae9e98d 100644
+index 4fee1b1..1ae9e98 100644
 --- a/src/main/antigravity/agy-unified-flag-watch.ts
 +++ b/src/main/antigravity/agy-unified-flag-watch.ts
 @@ -46,45 +46,10 @@ const activeSlot = () => resolveActiveAntigravitySlot({ userHome: home, keyringB
@@ -1680,7 +1680,7 @@ index 4fee1b1a..1ae9e98d 100644
  
  /** A token file in the slot whose keyring item holds a login or couldn't be read, or its absence
 diff --git a/src/main/antigravity/hook-service.ts b/src/main/antigravity/hook-service.ts
-index c71b48ef..89fe8f72 100644
+index c71b48e..89fe8f7 100644
 --- a/src/main/antigravity/hook-service.ts
 +++ b/src/main/antigravity/hook-service.ts
 @@ -126,7 +126,7 @@ export class AntigravityHookService {
@@ -1693,7 +1693,7 @@ index c71b48ef..89fe8f72 100644
            process.platform === 'win32' &&
            shouldRepairOrphanedWindowsHookCommand(existingCommand)
 diff --git a/src/main/antigravity/native-credential-slot.ts b/src/main/antigravity/native-credential-slot.ts
-index e0230420..500bb2c8 100644
+index e023042..500bb2c 100644
 --- a/src/main/antigravity/native-credential-slot.ts
 +++ b/src/main/antigravity/native-credential-slot.ts
 @@ -78,15 +78,9 @@ const isMissing = (error: unknown): boolean =>
@@ -1715,7 +1715,7 @@ index e0230420..500bb2c8 100644
  
  /** A private regular flag file; renamed into place so a link there is replaced, not followed. */
 diff --git a/src/main/antigravity/native-windows-credentials.ts b/src/main/antigravity/native-windows-credentials.ts
-index 78e0239f..aa62d2fd 100644
+index 78e0239..aa62d2f 100644
 --- a/src/main/antigravity/native-windows-credentials.ts
 +++ b/src/main/antigravity/native-windows-credentials.ts
 @@ -65,33 +65,10 @@ export async function hasAntigravityWindowsCredential(target = nativeTarget): Pr
@@ -1776,7 +1776,7 @@ index 78e0239f..aa62d2fd 100644
  
  export function createAntigravityWindowsCredentialBackend(
 diff --git a/src/main/antigravity/remote-hook-install.ts b/src/main/antigravity/remote-hook-install.ts
-index 3a638f5b..9349b3a6 100644
+index 3a638f5..9349b3a 100644
 --- a/src/main/antigravity/remote-hook-install.ts
 +++ b/src/main/antigravity/remote-hook-install.ts
 @@ -29,7 +29,7 @@ export async function installAntigravityHooksRemote(
@@ -1789,7 +1789,7 @@ index 3a638f5b..9349b3a6 100644
      const isManagedCommand = createAntigravityManagedCommandMatcher()
      for (let attempt = 0; attempt < MAX_REMOTE_INSTALL_CAS_ATTEMPTS; attempt++) {
 diff --git a/src/main/antigravity/tui-state-settings.ts b/src/main/antigravity/tui-state-settings.ts
-index 22f574ba..a3f21d78 100644
+index 22f574b..a3f21d7 100644
 --- a/src/main/antigravity/tui-state-settings.ts
 +++ b/src/main/antigravity/tui-state-settings.ts
 @@ -186,7 +186,7 @@ export async function removeLocalAntigravityTuiStateSettings(
@@ -1802,7 +1802,7 @@ index 22f574ba..a3f21d78 100644
    try {
      let scriptWritten = false
 diff --git a/src/main/backend/core-runtime-activation.ts b/src/main/backend/core-runtime-activation.ts
-index 0d39a8a6..90b88a2f 100644
+index 0d39a8a..90b88a2 100644
 --- a/src/main/backend/core-runtime-activation.ts
 +++ b/src/main/backend/core-runtime-activation.ts
 @@ -108,6 +108,13 @@ export async function activateBackendRuntime(
@@ -1820,7 +1820,7 @@ index 0d39a8a6..90b88a2f 100644
    startEventLoopDelayProbe('orcad', runtimeUserDataPath)
    await timed('cli-launcher', () => host.prepareCliLauncher()).catch((error: unknown) => {
 diff --git a/src/main/bitbucket/credential-store.ts b/src/main/bitbucket/credential-store.ts
-index 9f4daf6e..cf5aa859 100644
+index 9f4daf6..cf5aa85 100644
 --- a/src/main/bitbucket/credential-store.ts
 +++ b/src/main/bitbucket/credential-store.ts
 @@ -1,3 +1,4 @@
@@ -1838,7 +1838,7 @@ index 9f4daf6e..cf5aa859 100644
  
  function getMetadataPath(): string {
 diff --git a/src/main/bots/bot-home.ts b/src/main/bots/bot-home.ts
-index 372be4d2..cd664e97 100644
+index 372be4d..cd664e9 100644
 --- a/src/main/bots/bot-home.ts
 +++ b/src/main/bots/bot-home.ts
 @@ -90,7 +90,7 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
@@ -1868,7 +1868,7 @@ index 372be4d2..cd664e97 100644
        ].join('\n')
      },
 diff --git a/src/main/bots/bot-skill-copy-manifest.ts b/src/main/bots/bot-skill-copy-manifest.ts
-index 6c822522..a26f9291 100644
+index 6c82252..a26f929 100644
 --- a/src/main/bots/bot-skill-copy-manifest.ts
 +++ b/src/main/bots/bot-skill-copy-manifest.ts
 @@ -8,7 +8,7 @@ import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
@@ -1890,7 +1890,7 @@ index 6c822522..a26f9291 100644
      throw new Error('bot-skill-copies-manifest-unavailable')
    }
 diff --git a/src/main/bots/bot-tool-credentials.ts b/src/main/bots/bot-tool-credentials.ts
-index 10ca132e..97f1a793 100644
+index 10ca132..97f1a79 100644
 --- a/src/main/bots/bot-tool-credentials.ts
 +++ b/src/main/bots/bot-tool-credentials.ts
 @@ -1,3 +1,4 @@
@@ -1908,7 +1908,7 @@ index 10ca132e..97f1a793 100644
  export const botToolCredentialsPath = (folder: string): string =>
    join(
 diff --git a/src/main/bots/bot-tools-path.ts b/src/main/bots/bot-tools-path.ts
-index d84785b9..efb4c451 100644
+index d84785b..efb4c45 100644
 --- a/src/main/bots/bot-tools-path.ts
 +++ b/src/main/bots/bot-tools-path.ts
 @@ -2,10 +2,12 @@
@@ -1926,7 +1926,7 @@ index d84785b9..efb4c451 100644
  const ToolsFile = lazyZodSchema(() =>
    z.object({
 diff --git a/src/main/bots/profile-state-root.ts b/src/main/bots/profile-state-root.ts
-index ba3f6a9a..7a72cbb0 100644
+index ba3f6a9..7a72cbb 100644
 --- a/src/main/bots/profile-state-root.ts
 +++ b/src/main/bots/profile-state-root.ts
 @@ -1,6 +1,7 @@
@@ -1987,7 +1987,7 @@ index ba3f6a9a..7a72cbb0 100644
    return join(profileStateRoot(resolved), connector)
  }
 diff --git a/src/main/bots/sharing/bot-share-sources.ts b/src/main/bots/sharing/bot-share-sources.ts
-index 330cb7a1..e3157890 100644
+index 330cb7a..e315789 100644
 --- a/src/main/bots/sharing/bot-share-sources.ts
 +++ b/src/main/bots/sharing/bot-share-sources.ts
 @@ -53,7 +53,7 @@ export type BotShareable = {
@@ -2009,7 +2009,7 @@ index 330cb7a1..e3157890 100644
    home: Home,
    leftOut: BotShareable['leftOut']
 diff --git a/src/main/claude/configuration/claude-folder-trust-file.ts b/src/main/claude/configuration/claude-folder-trust-file.ts
-index e3d6cf79..a14f32d3 100644
+index e3d6cf7..a14f32d 100644
 --- a/src/main/claude/configuration/claude-folder-trust-file.ts
 +++ b/src/main/claude/configuration/claude-folder-trust-file.ts
 @@ -173,13 +173,11 @@ export type ClaudeGlobalConfigUpdateOutcome =
@@ -2031,7 +2031,7 @@ index e3d6cf79..a14f32d3 100644
  
  async function updateClaudeGlobalConfigNow(args: {
 diff --git a/src/main/claude/configuration/claude-global-config-creation.ts b/src/main/claude/configuration/claude-global-config-creation.ts
-index a15cf653..004cfbb2 100644
+index a15cf65..004cfbb 100644
 --- a/src/main/claude/configuration/claude-global-config-creation.ts
 +++ b/src/main/claude/configuration/claude-global-config-creation.ts
 @@ -21,37 +21,8 @@ async function hasClaudeConfigBackup(configFile: string): Promise<boolean> {
@@ -2076,7 +2076,7 @@ index a15cf653..004cfbb2 100644
 +  return 'missing-config'
  }
 diff --git a/src/main/claude/hook-service.ts b/src/main/claude/hook-service.ts
-index c5ce5a1a..98d2de50 100644
+index c5ce5a1..98d2de5 100644
 --- a/src/main/claude/hook-service.ts
 +++ b/src/main/claude/hook-service.ts
 @@ -242,7 +242,7 @@ export class ClaudeHookService {
@@ -2089,7 +2089,7 @@ index c5ce5a1a..98d2de50 100644
        const config = await readHooksJsonRemote(sftp, remoteConfigPath)
        if (!config) {
 diff --git a/src/main/claude/theme-sync/claude-code-theme-ownership.ts b/src/main/claude/theme-sync/claude-code-theme-ownership.ts
-index 6d87471a..b995de05 100644
+index 6d87471..b995de0 100644
 --- a/src/main/claude/theme-sync/claude-code-theme-ownership.ts
 +++ b/src/main/claude/theme-sync/claude-code-theme-ownership.ts
 @@ -1,3 +1,4 @@
@@ -2107,7 +2107,7 @@ index 6d87471a..b995de05 100644
  
  /** Every config dir Orca took over, keyed by path; null when the record exists but cannot be read. */
 diff --git a/src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts b/src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts
-index 35f5fd0d..9b8bd88f 100644
+index 35f5fd0..9b8bd88 100644
 --- a/src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts
 +++ b/src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts
 @@ -1,3 +1,4 @@
@@ -2126,7 +2126,7 @@ index 35f5fd0d..9b8bd88f 100644
    let lastForcedAt = Date.now()
    let restorePending = false
 diff --git a/src/main/cli/appimage/appimage-extracted-root.ts b/src/main/cli/appimage/appimage-extracted-root.ts
-index 73dd51c4..6c50623c 100644
+index 73dd51c..6c50623 100644
 --- a/src/main/cli/appimage/appimage-extracted-root.ts
 +++ b/src/main/cli/appimage/appimage-extracted-root.ts
 @@ -43,7 +43,7 @@ export {
@@ -2139,7 +2139,7 @@ index 73dd51c4..6c50623c 100644
  const MAX_GENERATION_ATTEMPTS = 2
  const EXTRACTION_STAGING_PREFIX = '.extract-'
 diff --git a/src/main/cli/cli-installer.ts b/src/main/cli/cli-installer.ts
-index 389cd7c3..035ad00a 100644
+index 389cd7c..035ad00 100644
 --- a/src/main/cli/cli-installer.ts
 +++ b/src/main/cli/cli-installer.ts
 @@ -1,3 +1,4 @@
@@ -2169,7 +2169,7 @@ index 389cd7c3..035ad00a 100644
    }
  
 diff --git a/src/main/cli/installation/cli-command-inspection.ts b/src/main/cli/installation/cli-command-inspection.ts
-index 5920a642..8f2c277f 100644
+index 5920a64..8f2c277 100644
 --- a/src/main/cli/installation/cli-command-inspection.ts
 +++ b/src/main/cli/installation/cli-command-inspection.ts
 @@ -15,7 +15,7 @@ import { isPathInsideOrEqual, samePathEntry } from '../command-paths/cli-install
@@ -2182,7 +2182,7 @@ index 5920a642..8f2c277f 100644
  export class CliCommandInspection extends CliInstallLocation {
    protected async inspectSymlink(
 diff --git a/src/main/cli/installation/cli-install-location.ts b/src/main/cli/installation/cli-install-location.ts
-index e64c5f01..ea61e90e 100644
+index e64c5f0..ea61e90 100644
 --- a/src/main/cli/installation/cli-install-location.ts
 +++ b/src/main/cli/installation/cli-install-location.ts
 @@ -1,3 +1,4 @@
@@ -2201,7 +2201,7 @@ index e64c5f01..ea61e90e 100644
      if (!commandPath) {
        return null
 diff --git a/src/main/cli/launchers/linux-terminal-orca-cli-shim.ts b/src/main/cli/launchers/linux-terminal-orca-cli-shim.ts
-index ab60e693..e305fc3c 100644
+index ab60e69..e305fc3 100644
 --- a/src/main/cli/launchers/linux-terminal-orca-cli-shim.ts
 +++ b/src/main/cli/launchers/linux-terminal-orca-cli-shim.ts
 @@ -20,7 +20,7 @@ import {
@@ -2214,7 +2214,7 @@ index ab60e693..e305fc3c 100644
  export type LinuxTerminalOrcaCliShimOptions = {
    userDataPath: string
 diff --git a/src/main/cli/launchers/orca-cli-child-path.ts b/src/main/cli/launchers/orca-cli-child-path.ts
-index 5a70fcf6..36d8110a 100644
+index 5a70fcf..36d8110 100644
 --- a/src/main/cli/launchers/orca-cli-child-path.ts
 +++ b/src/main/cli/launchers/orca-cli-child-path.ts
 @@ -18,63 +18,10 @@ export type OrcaCliChildPathOptions = {
@@ -2285,7 +2285,7 @@ index 5a70fcf6..36d8110a 100644
    return null
  }
 diff --git a/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts b/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
-index be473d80..386b8351 100644
+index be473d8..386b835 100644
 --- a/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
 +++ b/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
 @@ -1,3 +1,4 @@
@@ -2304,7 +2304,7 @@ index be473d80..386b8351 100644
      mkdirSync(dirname(systemDefaultAuthPath), { recursive: true })
      if (!options) {
 diff --git a/src/main/codex/configuration/homes/codex-home-paths.ts b/src/main/codex/configuration/homes/codex-home-paths.ts
-index 5d5232ab..de2fbc2b 100644
+index 5d5232a..de2fbc2 100644
 --- a/src/main/codex/configuration/homes/codex-home-paths.ts
 +++ b/src/main/codex/configuration/homes/codex-home-paths.ts
 @@ -1,47 +1,12 @@
@@ -2653,7 +2653,7 @@ index 5d5232ab..de2fbc2b 100644
 +  // Dynamic Ontop Studio never mirrors personal ~/.codex/AGENTS.md into its runtime home.
  }
 diff --git a/src/main/codex/configuration/settings/codex-config-mirror.ts b/src/main/codex/configuration/settings/codex-config-mirror.ts
-index b8b51c0c..4ddcdc90 100644
+index b8b51c0..4ddcdc9 100644
 --- a/src/main/codex/configuration/settings/codex-config-mirror.ts
 +++ b/src/main/codex/configuration/settings/codex-config-mirror.ts
 @@ -1,3 +1,4 @@
@@ -2673,7 +2673,7 @@ index b8b51c0c..4ddcdc90 100644
    if (!result.ran) {
      // Apply the daemon guard even on mirror stalls so long home paths can still launch Codex.
 diff --git a/src/main/codex/configuration/settings/codex-config-sync-wsl-pass.ts b/src/main/codex/configuration/settings/codex-config-sync-wsl-pass.ts
-index 8c768e74..c5072336 100644
+index 8c768e7..c507233 100644
 --- a/src/main/codex/configuration/settings/codex-config-sync-wsl-pass.ts
 +++ b/src/main/codex/configuration/settings/codex-config-sync-wsl-pass.ts
 @@ -108,7 +108,7 @@ const PASS_ATTEMPTS = 3
@@ -2686,7 +2686,7 @@ index 8c768e74..c5072336 100644
      for (const line of readFileSync('/proc/mounts', 'utf-8').split('\n')) {
        const [, mountPoint, type, options = ''] = line.split(' ')
 diff --git a/src/main/codex/history/backfill/codex-session-backfill.ts b/src/main/codex/history/backfill/codex-session-backfill.ts
-index 8b3b4f16..ad36b52b 100644
+index 8b3b4f1..ad36b52 100644
 --- a/src/main/codex/history/backfill/codex-session-backfill.ts
 +++ b/src/main/codex/history/backfill/codex-session-backfill.ts
 @@ -32,26 +32,10 @@ let backgroundBackfillTask: Promise<CodexSessionBackfillSummary | null> | null =
@@ -2720,7 +2720,7 @@ index 8b3b4f16..ad36b52b 100644
  
  async function runCodexSessionBackfillOncePerHost(
 diff --git a/src/main/codex/history/index/codex-session-index-heal.ts b/src/main/codex/history/index/codex-session-index-heal.ts
-index cb31e617..66fba601 100644
+index cb31e61..66fba60 100644
 --- a/src/main/codex/history/index/codex-session-index-heal.ts
 +++ b/src/main/codex/history/index/codex-session-index-heal.ts
 @@ -92,26 +92,10 @@ const HEAL_OUTCOME_FIELD = {
@@ -2754,7 +2754,7 @@ index cb31e617..66fba601 100644
  
  function createHealSummary(
 diff --git a/src/main/codex/history/shared-store/codex-account-history-fastpath.ts b/src/main/codex/history/shared-store/codex-account-history-fastpath.ts
-index 44a41fb6..d11178b4 100644
+index 44a41fb..d11178b 100644
 --- a/src/main/codex/history/shared-store/codex-account-history-fastpath.ts
 +++ b/src/main/codex/history/shared-store/codex-account-history-fastpath.ts
 @@ -63,7 +63,7 @@ export function isSharedDirectoryName(name: string): boolean {
@@ -2767,7 +2767,7 @@ index 44a41fb6..d11178b4 100644
    )
  }
 diff --git a/src/main/codex/history/shared-store/codex-account-memories-migration.ts b/src/main/codex/history/shared-store/codex-account-memories-migration.ts
-index 48cf4d0b..c8c5e271 100644
+index 48cf4d0..c8c5e27 100644
 --- a/src/main/codex/history/shared-store/codex-account-memories-migration.ts
 +++ b/src/main/codex/history/shared-store/codex-account-memories-migration.ts
 @@ -18,7 +18,7 @@ import {
@@ -2780,7 +2780,7 @@ index 48cf4d0b..c8c5e271 100644
  const TMP_SUFFIX = '.tmp'
  const TMP_STAGE = /^(memories(?:_v\d+|_extensions)?)(?:\.[^.]+)?\.tmp$/
 diff --git a/src/main/codex/hooks/definitions/codex-hook-command-form.ts b/src/main/codex/hooks/definitions/codex-hook-command-form.ts
-index 25fa64e9..01c24d0c 100644
+index 25fa64e..01c24d0 100644
 --- a/src/main/codex/hooks/definitions/codex-hook-command-form.ts
 +++ b/src/main/codex/hooks/definitions/codex-hook-command-form.ts
 @@ -20,7 +20,7 @@ const WINDOWS_BARE_PATH = /^[A-Za-z0-9_.:/~-]+$/
@@ -2802,7 +2802,7 @@ index 25fa64e9..01c24d0c 100644
  export function buildCodexHookCommand(
    scriptPath: string,
 diff --git a/src/main/codex/hooks/installation/codex-hook-remote-install.ts b/src/main/codex/hooks/installation/codex-hook-remote-install.ts
-index b615b6f0..802f32c6 100644
+index b615b6f..802f32c 100644
 --- a/src/main/codex/hooks/installation/codex-hook-remote-install.ts
 +++ b/src/main/codex/hooks/installation/codex-hook-remote-install.ts
 @@ -40,8 +40,8 @@ export async function installCodexHooksRemote(
@@ -2817,7 +2817,7 @@ index b615b6f0..802f32c6 100644
      const config = await readHooksJsonRemote(sftp, remoteConfigPath)
      if (!config) {
 diff --git a/src/main/codex/hooks/installation/codex-wsl-hook-install-plan.ts b/src/main/codex/hooks/installation/codex-wsl-hook-install-plan.ts
-index 7122b160..ebb104e6 100644
+index 7122b16..ebb104e 100644
 --- a/src/main/codex/hooks/installation/codex-wsl-hook-install-plan.ts
 +++ b/src/main/codex/hooks/installation/codex-wsl-hook-install-plan.ts
 @@ -217,8 +217,8 @@ export function createCodexWslRuntimeHookInstallPlan(
@@ -2832,7 +2832,7 @@ index 7122b160..ebb104e6 100644
      wslDistro: distro,
      linuxRuntimeHome
 diff --git a/src/main/codex/hooks/reconciliation/codex-hook-reconcile.ts b/src/main/codex/hooks/reconciliation/codex-hook-reconcile.ts
-index cc35a7a2..81f4231a 100644
+index cc35a7a..81f4231 100644
 --- a/src/main/codex/hooks/reconciliation/codex-hook-reconcile.ts
 +++ b/src/main/codex/hooks/reconciliation/codex-hook-reconcile.ts
 @@ -56,6 +56,9 @@ export function startCodexHooks({
@@ -2846,7 +2846,7 @@ index cc35a7a2..81f4231a 100644
    // Warm the hash cache before the first managed launch.
    void ready.then(() => (appConfig.isEnabled() ? resolveCodexHookAnswer() : undefined))
 diff --git a/src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts b/src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts
-index 17f76112..de8378e3 100644
+index 17f7611..de8378e 100644
 --- a/src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts
 +++ b/src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts
 @@ -183,7 +183,7 @@ export function removeStaleWslRuntimeManagedHookTrustEntries(
@@ -2859,7 +2859,7 @@ index 17f76112..de8378e3 100644
    })
  }
 diff --git a/src/main/command-code/hook-service.ts b/src/main/command-code/hook-service.ts
-index 33ece17c..8ad33902 100644
+index 33ece17..8ad3390 100644
 --- a/src/main/command-code/hook-service.ts
 +++ b/src/main/command-code/hook-service.ts
 @@ -171,7 +171,7 @@ export class CommandCodeHookService {
@@ -2872,7 +2872,7 @@ index 33ece17c..8ad33902 100644
        const config = await readHooksJsonRemote(sftp, remoteConfigPath)
        if (!config) {
 diff --git a/src/main/computer/macos-permissions/macos-computer-use-permissions.ts b/src/main/computer/macos-permissions/macos-computer-use-permissions.ts
-index 91c4adf6..a99e6feb 100644
+index 91c4adf..a99e6fe 100644
 --- a/src/main/computer/macos-permissions/macos-computer-use-permissions.ts
 +++ b/src/main/computer/macos-permissions/macos-computer-use-permissions.ts
 @@ -18,7 +18,7 @@ import type {
@@ -2885,7 +2885,7 @@ index 91c4adf6..a99e6feb 100644
  // One setup-helper spawn per 5s across every permission, on the monotonic clock; claimed synchronously.
  const SETUP_HELPER_LAUNCH_WINDOW_MS = 5_000
 diff --git a/src/main/connector-cloud/connector-host-install.ts b/src/main/connector-cloud/connector-host-install.ts
-index 608498d2..ae179907 100644
+index 608498d..ae17990 100644
 --- a/src/main/connector-cloud/connector-host-install.ts
 +++ b/src/main/connector-cloud/connector-host-install.ts
 @@ -77,7 +77,7 @@ export function installConnectorHost({
@@ -2898,7 +2898,7 @@ index 608498d2..ae179907 100644
    }
    const webhooks = new WebhookHostService({
 diff --git a/src/main/connector-cloud/connector-linear-refresh.ts b/src/main/connector-cloud/connector-linear-refresh.ts
-index b8e7f8cc..f06c2869 100644
+index b8e7f8c..f06c286 100644
 --- a/src/main/connector-cloud/connector-linear-refresh.ts
 +++ b/src/main/connector-cloud/connector-linear-refresh.ts
 @@ -1,3 +1,4 @@
@@ -2916,7 +2916,7 @@ index b8e7f8cc..f06c2869 100644
      LINEAR_CREDENTIAL_FILES.map((name) =>
        access(join(orcaDir, name)).then(
 diff --git a/src/main/copilot/copilot-remote-hook-install.ts b/src/main/copilot/copilot-remote-hook-install.ts
-index 8c28a6f7..bfba9d65 100644
+index 8c28a6f..bfba9d6 100644
 --- a/src/main/copilot/copilot-remote-hook-install.ts
 +++ b/src/main/copilot/copilot-remote-hook-install.ts
 @@ -23,7 +23,7 @@ export async function installCopilotHooksRemote(
@@ -2929,7 +2929,7 @@ index 8c28a6f7..bfba9d65 100644
    try {
      const config = await readHooksJsonRemote(sftp, remoteConfigPath)
 diff --git a/src/main/core-desktop/desktop-core-composition.ts b/src/main/core-desktop/desktop-core-composition.ts
-index 039322f1..b193f027 100644
+index 039322f..b193f02 100644
 --- a/src/main/core-desktop/desktop-core-composition.ts
 +++ b/src/main/core-desktop/desktop-core-composition.ts
 @@ -291,29 +291,10 @@ export async function composeDesktopCore(
@@ -2964,7 +2964,7 @@ index 039322f1..b193f027 100644
    logStartupMilestone('services-initialized')
  }
 diff --git a/src/main/core-desktop/desktop-core-deferred-maintenance.ts b/src/main/core-desktop/desktop-core-deferred-maintenance.ts
-index d97753aa..206ebdcd 100644
+index d97753a..206ebdc 100644
 --- a/src/main/core-desktop/desktop-core-deferred-maintenance.ts
 +++ b/src/main/core-desktop/desktop-core-deferred-maintenance.ts
 @@ -67,10 +67,7 @@ export function registerDeferredDesktopCoreServices(
@@ -3001,7 +3001,7 @@ index d97753aa..206ebdcd 100644
      void providerMaintenanceReady
        .then(() => (native.isQuitting() ? null : import('../theme/external-palette-watcher')))
 diff --git a/src/main/credentials/encrypted-api-key-file-store.ts b/src/main/credentials/encrypted-api-key-file-store.ts
-index 73dbd249..d7db4008 100644
+index 73dbd24..d7db400 100644
 --- a/src/main/credentials/encrypted-api-key-file-store.ts
 +++ b/src/main/credentials/encrypted-api-key-file-store.ts
 @@ -1,3 +1,4 @@
@@ -3019,7 +3019,7 @@ index 73dbd249..d7db4008 100644
  
    function getApiKeyPath(): string {
 diff --git a/src/main/cursor/hook-service.ts b/src/main/cursor/hook-service.ts
-index ace7e39a..19ab08bd 100644
+index ace7e39..19ab08b 100644
 --- a/src/main/cursor/hook-service.ts
 +++ b/src/main/cursor/hook-service.ts
 @@ -229,7 +229,7 @@ export class CursorHookService {
@@ -3032,7 +3032,7 @@ index ace7e39a..19ab08bd 100644
        const config = await readHooksJsonRemote(sftp, remoteConfigPath)
        if (!config) {
 diff --git a/src/main/daemon/admission/host-terminal-ledger.ts b/src/main/daemon/admission/host-terminal-ledger.ts
-index 1c37cfb1..1e5063f5 100644
+index 1c37cfb..1e5063f 100644
 --- a/src/main/daemon/admission/host-terminal-ledger.ts
 +++ b/src/main/daemon/admission/host-terminal-ledger.ts
 @@ -6,7 +6,7 @@ import { renameFileWithWindowsRetry } from '../../../shared/file-write/windows-r
@@ -3060,7 +3060,7 @@ index 1c37cfb1..1e5063f5 100644
  
  function ensureLedgerDir(dir: string, platform: NodeJS.Platform = process.platform): void {
 diff --git a/src/main/daemon/admission/host-terminal-policy.ts b/src/main/daemon/admission/host-terminal-policy.ts
-index 509335c3..d2583898 100644
+index 509335c..d258389 100644
 --- a/src/main/daemon/admission/host-terminal-policy.ts
 +++ b/src/main/daemon/admission/host-terminal-policy.ts
 @@ -1,3 +1,4 @@
@@ -3078,7 +3078,7 @@ index 509335c3..d2583898 100644
  
  async function readSavedMaximum(path: string): Promise<number | null> {
 diff --git a/src/main/daemon/daemon-process-name.ts b/src/main/daemon/daemon-process-name.ts
-index 188422f9..f4f9a4c8 100644
+index 188422f..f4f9a4c 100644
 --- a/src/main/daemon/daemon-process-name.ts
 +++ b/src/main/daemon/daemon-process-name.ts
 @@ -1,4 +1,5 @@
@@ -3097,7 +3097,7 @@ index 188422f9..f4f9a4c8 100644
      // Naming must not prevent terminals starting when procfs is unavailable or read-only.
    }
 diff --git a/src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts b/src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts
-index 4e7bf353..bf9246f4 100644
+index 4e7bf35..bf9246f 100644
 --- a/src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts
 +++ b/src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts
 @@ -1,4 +1,4 @@
@@ -3193,7 +3193,7 @@ index 4e7bf353..bf9246f4 100644
    }
    const runtimeDir = posix.dirname(socketPath)
 diff --git a/src/main/daemon/executable-host/macos/macos-daemon-job-label.ts b/src/main/daemon/executable-host/macos/macos-daemon-job-label.ts
-index 5bf2eadb..f8deedb0 100644
+index 5bf2ead..f8deedb 100644
 --- a/src/main/daemon/executable-host/macos/macos-daemon-job-label.ts
 +++ b/src/main/daemon/executable-host/macos/macos-daemon-job-label.ts
 @@ -10,5 +10,5 @@ export function macDaemonJobLabel(
@@ -3204,7 +3204,7 @@ index 5bf2eadb..f8deedb0 100644
 +  return `io.github.vkgisallyouneed.DyOntopStudio.terminal.${profileKey}.v${protocolVersion}${suffix}`
  }
 diff --git a/src/main/daemon/executable-host/windows/daemon-host-relocation.ts b/src/main/daemon/executable-host/windows/daemon-host-relocation.ts
-index 626addaa..63f9b7af 100644
+index 626adda..63f9b7a 100644
 --- a/src/main/daemon/executable-host/windows/daemon-host-relocation.ts
 +++ b/src/main/daemon/executable-host/windows/daemon-host-relocation.ts
 @@ -33,6 +33,7 @@ import {
@@ -3225,7 +3225,7 @@ index 626addaa..63f9b7af 100644
        userDataProfileKey(userDataPath)
      )
 diff --git a/src/main/daemon/launch/daemon-launched-child-spawn.ts b/src/main/daemon/launch/daemon-launched-child-spawn.ts
-index e64bc02b..8dfd6be1 100644
+index e64bc02..8dfd6be 100644
 --- a/src/main/daemon/launch/daemon-launched-child-spawn.ts
 +++ b/src/main/daemon/launch/daemon-launched-child-spawn.ts
 @@ -193,8 +193,8 @@ export function spawnDaemonChildProcess(
@@ -3240,7 +3240,7 @@ index e64bc02b..8dfd6be1 100644
        ? { ORCA_TERMINAL_HOST_BIN: options.rustPtyHostBin }
        : {}),
 diff --git a/src/main/daemon/launch/daemon-spawner.ts b/src/main/daemon/launch/daemon-spawner.ts
-index 1245d816..f6813c15 100644
+index 1245d81..f6813c1 100644
 --- a/src/main/daemon/launch/daemon-spawner.ts
 +++ b/src/main/daemon/launch/daemon-spawner.ts
 @@ -182,7 +182,7 @@ export function getDaemonSocketPath(
@@ -3253,7 +3253,7 @@ index 1245d816..f6813c15 100644
    return resolveDaemonUnixSocketPath(runtimeDir, `daemon-v${protocolVersion}.sock`)
  }
 diff --git a/src/main/daemon/process-scopes/daemon-cgroup-scope.ts b/src/main/daemon/process-scopes/daemon-cgroup-scope.ts
-index 645ed0f2..a2337c6c 100644
+index 645ed0f..a2337c6 100644
 --- a/src/main/daemon/process-scopes/daemon-cgroup-scope.ts
 +++ b/src/main/daemon/process-scopes/daemon-cgroup-scope.ts
 @@ -8,11 +8,11 @@ import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromi
@@ -3271,7 +3271,7 @@ index 645ed0f2..a2337c6c 100644
  export const SYSTEMD_TASKS_MAX_INFINITY = '18446744073709551615'
  
 diff --git a/src/main/daemon/process-scopes/terminal-host-scope.ts b/src/main/daemon/process-scopes/terminal-host-scope.ts
-index fc99a51f..9b3612ce 100644
+index fc99a51..9b3612c 100644
 --- a/src/main/daemon/process-scopes/terminal-host-scope.ts
 +++ b/src/main/daemon/process-scopes/terminal-host-scope.ts
 @@ -10,7 +10,7 @@ import {
@@ -3284,7 +3284,7 @@ index fc99a51f..9b3612ce 100644
  // Two TimeoutStopSec=5s phases (the host's terminal slice, then the host scope) plus headroom.
  const ORPHANED_HOST_STOP_TIMEOUT_MS = 12_000
 diff --git a/src/main/daemon/process-scopes/terminal-scopes.ts b/src/main/daemon/process-scopes/terminal-scopes.ts
-index 1430a1db..511a4b3b 100644
+index 1430a1d..511a4b3 100644
 --- a/src/main/daemon/process-scopes/terminal-scopes.ts
 +++ b/src/main/daemon/process-scopes/terminal-scopes.ts
 @@ -93,7 +93,7 @@ export const terminalLaunchId = (daemonScope: string): string =>
@@ -3297,7 +3297,7 @@ index 1430a1db..511a4b3b 100644
  
  export function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
 diff --git a/src/main/daemon/pty-subprocess/spawn-environment.ts b/src/main/daemon/pty-subprocess/spawn-environment.ts
-index 7aa739d3..6e581ac8 100644
+index 7aa739d..6e581ac 100644
 --- a/src/main/daemon/pty-subprocess/spawn-environment.ts
 +++ b/src/main/daemon/pty-subprocess/spawn-environment.ts
 @@ -32,6 +32,12 @@ import { FIGTERM_SESSION_ENV_KEYS } from '../../pty/shell-startup/figterm-sessio
@@ -3364,7 +3364,7 @@ index 7aa739d3..6e581ac8 100644
 +  sanitizeStudioChildEnv(env)
  }
 diff --git a/src/main/daemon/shell-readiness/daemon-bash-shell-ready-rcfile.ts b/src/main/daemon/shell-readiness/daemon-bash-shell-ready-rcfile.ts
-index 977142a4..2372272a 100644
+index 977142a..2372272 100644
 --- a/src/main/daemon/shell-readiness/daemon-bash-shell-ready-rcfile.ts
 +++ b/src/main/daemon/shell-readiness/daemon-bash-shell-ready-rcfile.ts
 @@ -1,9 +1,6 @@
@@ -3394,7 +3394,7 @@ index 977142a4..2372272a 100644
  ${BASH_CWD_REPORT_BLOCK}
  # OSC 133 C/D clears stale agent status when a CLI exits without a stop hook.
 diff --git a/src/main/daemon/shell-readiness/shell-ready.ts b/src/main/daemon/shell-readiness/shell-ready.ts
-index f341f17e..623b21d5 100644
+index f341f17..623b21d 100644
 --- a/src/main/daemon/shell-readiness/shell-ready.ts
 +++ b/src/main/daemon/shell-readiness/shell-ready.ts
 @@ -29,14 +29,10 @@ import { SHELL_READY_MARKER } from './daemon-shell-ready-marker'
@@ -3415,7 +3415,7 @@ index f341f17e..623b21d5 100644
  
  // Cache the digest per base directory so changing ORCA_USER_DATA_PATH selects a fresh root.
 diff --git a/src/main/devin/hook-service.ts b/src/main/devin/hook-service.ts
-index 704cf3cd..bc8be851 100644
+index 704cf3c..bc8be85 100644
 --- a/src/main/devin/hook-service.ts
 +++ b/src/main/devin/hook-service.ts
 @@ -171,7 +171,7 @@ export class DevinHookService {
@@ -3428,7 +3428,7 @@ index 704cf3cd..bc8be851 100644
        const body = await readTextFileRemote(sftp, remoteConfigPath)
        const config =
 diff --git a/src/main/droid/hook-service.ts b/src/main/droid/hook-service.ts
-index 0bebadcc..42c2d7cd 100644
+index 0bebadc..42c2d7c 100644
 --- a/src/main/droid/hook-service.ts
 +++ b/src/main/droid/hook-service.ts
 @@ -249,7 +249,7 @@ export class DroidHookService {
@@ -3441,7 +3441,7 @@ index 0bebadcc..42c2d7cd 100644
        const command = wrapPosixHookCommand(remoteScriptPath)
        // Publish the script before config so interrupted installs cannot reference a missing file.
 diff --git a/src/main/dsh/hook-service.ts b/src/main/dsh/hook-service.ts
-index 38713906..93c89c19 100644
+index 3871390..93c89c1 100644
 --- a/src/main/dsh/hook-service.ts
 +++ b/src/main/dsh/hook-service.ts
 @@ -215,7 +215,7 @@ export class DshHookService {
@@ -3454,7 +3454,7 @@ index 38713906..93c89c19 100644
      try {
        const body = (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
 diff --git a/src/main/dsh/hook-settings.ts b/src/main/dsh/hook-settings.ts
-index 8bd5bef0..62a6eff3 100644
+index 8bd5bef..62a6eff 100644
 --- a/src/main/dsh/hook-settings.ts
 +++ b/src/main/dsh/hook-settings.ts
 @@ -54,7 +54,7 @@ export function getDshManagedHooksPath(): string {
@@ -3468,7 +3468,7 @@ index 8bd5bef0..62a6eff3 100644
    )
 diff --git a/src/main/dyontop/dyontop-workbench-host.ts b/src/main/dyontop/dyontop-workbench-host.ts
 new file mode 100644
-index 00000000..0c194755
+index 0000000..0c19475
 --- /dev/null
 +++ b/src/main/dyontop/dyontop-workbench-host.ts
 @@ -0,0 +1,123 @@
@@ -3596,7 +3596,7 @@ index 00000000..0c194755
 +  })
 +}
 diff --git a/src/main/gemini/hook-service.ts b/src/main/gemini/hook-service.ts
-index 26876e03..d23e464e 100644
+index 26876e0..d23e464 100644
 --- a/src/main/gemini/hook-service.ts
 +++ b/src/main/gemini/hook-service.ts
 @@ -227,7 +227,7 @@ export class GeminiHookService {
@@ -3609,7 +3609,7 @@ index 26876e03..d23e464e 100644
        const command = getPosixManagedCommand(remoteScriptPath)
        // Publish scripts before config so interrupted installs cannot reference missing files.
 diff --git a/src/main/git/worktrees/checkout/branch-switch.ts b/src/main/git/worktrees/checkout/branch-switch.ts
-index 76d7e3f6..56ae70a7 100644
+index 76d7e3f..56ae70a 100644
 --- a/src/main/git/worktrees/checkout/branch-switch.ts
 +++ b/src/main/git/worktrees/checkout/branch-switch.ts
 @@ -104,7 +104,7 @@ function changedFilesReason(status: GitStatusResult): string {
@@ -3622,7 +3622,7 @@ index 76d7e3f6..56ae70a7 100644
    }
    const files = count === 1 ? `1 changed file (${first?.path ?? ''})` : `${count} changed files`
 diff --git a/src/main/git/worktrees/creation/worktree-cow-clone-helper.ts b/src/main/git/worktrees/creation/worktree-cow-clone-helper.ts
-index 31f0f2b2..0c0337a3 100644
+index 31f0f2b..0c0337a 100644
 --- a/src/main/git/worktrees/creation/worktree-cow-clone-helper.ts
 +++ b/src/main/git/worktrees/creation/worktree-cow-clone-helper.ts
 @@ -217,7 +217,7 @@ export async function cloneTreeWithCowHelper(
@@ -3644,7 +3644,7 @@ index 31f0f2b2..0c0337a3 100644
    const argv = [
      'clone-worktree',
 diff --git a/src/main/git/worktrees/creation/worktree-create-preparation.ts b/src/main/git/worktrees/creation/worktree-create-preparation.ts
-index 0659a7ab..d0ccbcfa 100644
+index 0659a7a..d0ccbcf 100644
 --- a/src/main/git/worktrees/creation/worktree-create-preparation.ts
 +++ b/src/main/git/worktrees/creation/worktree-create-preparation.ts
 @@ -97,7 +97,7 @@ export async function prepareWorktreeCreateCheckout(
@@ -3666,7 +3666,7 @@ index 0659a7ab..d0ccbcfa 100644
    }
  }
 diff --git a/src/main/git/worktrees/creation/worktree-preparation-ownership-marker.ts b/src/main/git/worktrees/creation/worktree-preparation-ownership-marker.ts
-index b2b0f9d3..085334c3 100644
+index b2b0f9d..085334c 100644
 --- a/src/main/git/worktrees/creation/worktree-preparation-ownership-marker.ts
 +++ b/src/main/git/worktrees/creation/worktree-preparation-ownership-marker.ts
 @@ -78,7 +78,7 @@ export function parsePreparationCheckoutIdentity(raw: string): PreparationChecko
@@ -3679,7 +3679,7 @@ index b2b0f9d3..085334c3 100644
    worktreePath: string,
    options: GitMetadataPathOptions = {}
 diff --git a/src/main/github/client/fetch/orca-star.ts b/src/main/github/client/fetch/orca-star.ts
-index 60b0c940..a7a3be44 100644
+index 60b0c94..a7a3be4 100644
 --- a/src/main/github/client/fetch/orca-star.ts
 +++ b/src/main/github/client/fetch/orca-star.ts
 @@ -15,27 +15,7 @@ let starCheckGeneration = 0
@@ -3737,7 +3737,7 @@ index 60b0c940..a7a3be44 100644
 +  return false
  }
 diff --git a/src/main/google/google-credential-store.ts b/src/main/google/google-credential-store.ts
-index b4443b57..39075364 100644
+index b4443b5..3907536 100644
 --- a/src/main/google/google-credential-store.ts
 +++ b/src/main/google/google-credential-store.ts
 @@ -1,3 +1,4 @@
@@ -3755,7 +3755,7 @@ index b4443b57..39075364 100644
  const accountsDir = () => join(googleDir(), 'accounts')
  const defaultAccountPath = () => join(googleDir(), 'default-account.enc')
 diff --git a/src/main/grok/grok-hook-owners.ts b/src/main/grok/grok-hook-owners.ts
-index 68509c02..9b72994b 100644
+index 68509c0..9b72994 100644
 --- a/src/main/grok/grok-hook-owners.ts
 +++ b/src/main/grok/grok-hook-owners.ts
 @@ -10,7 +10,7 @@ const OWNER_FILE_PATTERN = /^owner-([\da-f-]{36})\.json$/i
@@ -3768,7 +3768,7 @@ index 68509c02..9b72994b 100644
  
  function ownerPath(directory = ownerDirectory()): string {
 diff --git a/src/main/grok/grok-hook-remote-install.ts b/src/main/grok/grok-hook-remote-install.ts
-index bc0f521f..e60c6c53 100644
+index bc0f521..e60c6c5 100644
 --- a/src/main/grok/grok-hook-remote-install.ts
 +++ b/src/main/grok/grok-hook-remote-install.ts
 @@ -47,7 +47,7 @@ export async function installRemoteGrokHook(
@@ -3781,7 +3781,7 @@ index bc0f521f..e60c6c53 100644
      const config = await readHooksJsonRemote(sftp, configPath)
      if (!config) {
 diff --git a/src/main/host/electron-secret-store.ts b/src/main/host/electron-secret-store.ts
-index b1b2cca7..9b6dcc1b 100644
+index b1b2cca..9b6dcc1 100644
 --- a/src/main/host/electron-secret-store.ts
 +++ b/src/main/host/electron-secret-store.ts
 @@ -76,7 +76,7 @@ export function assessSecretProtection(): SecretProtectionAssessment {
@@ -3812,7 +3812,7 @@ index b1b2cca7..9b6dcc1b 100644
      : { level: 'os', gap: null }
  }
 diff --git a/src/main/index.ts b/src/main/index.ts
-index 079f3532..0759b776 100644
+index 079f353..0759b77 100644
 --- a/src/main/index.ts
 +++ b/src/main/index.ts
 @@ -172,8 +172,6 @@ ignoreInheritedWslHostsGateState()
@@ -3868,7 +3868,7 @@ index 079f3532..0759b776 100644
                ),
              ...(failureClass === 'recovery-required' || failureClass === 'ambiguous-authority'
 diff --git a/src/main/ipc/hooks/register-worktree-hook-file-handlers.ts b/src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
-index d8be70fd..c9ed10d3 100644
+index d8be70f..c9ed10d 100644
 --- a/src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
 +++ b/src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
 @@ -43,7 +43,7 @@ export function registerWorktreeHookFileHandlers(
@@ -3881,7 +3881,7 @@ index d8be70fd..c9ed10d3 100644
          }
        }
 diff --git a/src/main/ipc/pty/host-env/assembly.ts b/src/main/ipc/pty/host-env/assembly.ts
-index be9b4091..d5a59dd8 100644
+index be9b409..d5a59dd 100644
 --- a/src/main/ipc/pty/host-env/assembly.ts
 +++ b/src/main/ipc/pty/host-env/assembly.ts
 @@ -42,6 +42,7 @@ import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listen
@@ -3985,7 +3985,7 @@ index be9b4091..d5a59dd8 100644
    if (!opts.isWsl) {
      ensureOpenCodeStartupPromptForLaunch(baseEnv)
 diff --git a/src/main/ipc/pty/host-env/claude-agent-view.ts b/src/main/ipc/pty/host-env/claude-agent-view.ts
-index fa4b15c2..b6eb88df 100644
+index fa4b15c..b6eb88d 100644
 --- a/src/main/ipc/pty/host-env/claude-agent-view.ts
 +++ b/src/main/ipc/pty/host-env/claude-agent-view.ts
 @@ -24,65 +24,26 @@ export function stripInheritedClaudePluginDir(
@@ -4063,7 +4063,7 @@ index fa4b15c2..b6eb88df 100644
 +  delete env.ORCA_CLAUDE_CONFIG_DIR
  }
 diff --git a/src/main/ipc/pty/register-handlers.ts b/src/main/ipc/pty/register-handlers.ts
-index f9274577..c946e128 100644
+index f927457..c946e12 100644
 --- a/src/main/ipc/pty/register-handlers.ts
 +++ b/src/main/ipc/pty/register-handlers.ts
 @@ -94,13 +94,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
@@ -4082,7 +4082,7 @@ index f9274577..c946e128 100644
    const startupPromises = createLocalPtyStartupPromises(options)
    const { getLocalPtyProviderStartupPromise } = startupPromises
 diff --git a/src/main/ipc/worktrees/paths/worktree-logic.ts b/src/main/ipc/worktrees/paths/worktree-logic.ts
-index 2f48f70f..5cde0c5a 100644
+index 2f48f70..5cde0c5 100644
 --- a/src/main/ipc/worktrees/paths/worktree-logic.ts
 +++ b/src/main/ipc/worktrees/paths/worktree-logic.ts
 @@ -160,7 +160,7 @@ function workspaceRootForMirrorHome(
@@ -4095,7 +4095,7 @@ index 2f48f70f..5cde0c5a 100644
  }
  
 diff --git a/src/main/jcode/hook-service.ts b/src/main/jcode/hook-service.ts
-index 2bfc7f03..9ec11eeb 100644
+index 2bfc7f0..9ec11ee 100644
 --- a/src/main/jcode/hook-service.ts
 +++ b/src/main/jcode/hook-service.ts
 @@ -196,7 +196,7 @@ export class JcodeHookService {
@@ -4108,7 +4108,7 @@ index 2bfc7f03..9ec11eeb 100644
        const body = await readTextFileRemote(sftp, remoteConfigPath)
        const content = body === null ? '' : body
 diff --git a/src/main/jcode/hook-settings.ts b/src/main/jcode/hook-settings.ts
-index a1751311..61952479 100644
+index a175131..6195247 100644
 --- a/src/main/jcode/hook-settings.ts
 +++ b/src/main/jcode/hook-settings.ts
 @@ -37,7 +37,7 @@ export function getJcodeManagedScriptPath(): string {
@@ -4121,7 +4121,7 @@ index a1751311..61952479 100644
  
  // jcode tokenizes commands before direct execution; quote paths to preserve Windows separators and spaces.
 diff --git a/src/main/jira/site-credential-store.ts b/src/main/jira/site-credential-store.ts
-index e8541962..d818b845 100644
+index e854196..d818b84 100644
 --- a/src/main/jira/site-credential-store.ts
 +++ b/src/main/jira/site-credential-store.ts
 @@ -1,3 +1,4 @@
@@ -4139,7 +4139,7 @@ index e8541962..d818b845 100644
  
  function getSiteFilePath(): string {
 diff --git a/src/main/keybindings/keybinding-file.ts b/src/main/keybindings/keybinding-file.ts
-index 65c13508..7a0cd69d 100644
+index 65c1350..7a0cd69 100644
 --- a/src/main/keybindings/keybinding-file.ts
 +++ b/src/main/keybindings/keybinding-file.ts
 @@ -1,3 +1,4 @@
@@ -4157,7 +4157,7 @@ index 65c13508..7a0cd69d 100644
  
  export type KeybindingReadOptions = {
 diff --git a/src/main/kimi/hook-service.ts b/src/main/kimi/hook-service.ts
-index 53bb7425..b30ced4c 100644
+index 53bb742..b30ced4 100644
 --- a/src/main/kimi/hook-service.ts
 +++ b/src/main/kimi/hook-service.ts
 @@ -264,7 +264,7 @@ export class KimiHookService {
@@ -4170,7 +4170,7 @@ index 53bb7425..b30ced4c 100644
        POSIX_SCRIPT_FILE_NAME
      )
 diff --git a/src/main/kiro/hook-service.ts b/src/main/kiro/hook-service.ts
-index 97bcb8ac..7f9584cd 100644
+index 97bcb8a..7f9584c 100644
 --- a/src/main/kiro/hook-service.ts
 +++ b/src/main/kiro/hook-service.ts
 @@ -225,7 +225,7 @@ export class KiroHookService {
@@ -4183,7 +4183,7 @@ index 97bcb8ac..7f9584cd 100644
        // Write the script first so no hooks file ever points at a missing file.
        await writeManagedScriptRemote(sftp, scriptPath, getManagedScript('posix'))
 diff --git a/src/main/linear/accounts/linear-credential-paths.ts b/src/main/linear/accounts/linear-credential-paths.ts
-index 584856c4..b55e293b 100644
+index 584856c..b55e293 100644
 --- a/src/main/linear/accounts/linear-credential-paths.ts
 +++ b/src/main/linear/accounts/linear-credential-paths.ts
 @@ -1,3 +1,4 @@
@@ -4201,7 +4201,7 @@ index 584856c4..b55e293b 100644
  
  function getLegacyTokenPath(): string {
 diff --git a/src/main/macos-permissions/macos-tcc-prompt-watch.ts b/src/main/macos-permissions/macos-tcc-prompt-watch.ts
-index 754a20d1..e35f16ee 100644
+index 754a20d..e35f16e 100644
 --- a/src/main/macos-permissions/macos-tcc-prompt-watch.ts
 +++ b/src/main/macos-permissions/macos-tcc-prompt-watch.ts
 @@ -9,12 +9,12 @@ export type LogStreamChild = ChildProcessByStdio<Writable, Readable, Readable>
@@ -4224,7 +4224,7 @@ index 754a20d1..e35f16ee 100644
  
  const WATCHED_SERVICES = new Set([
 diff --git a/src/main/managed-server/host-state/orcad-machine-claim-command.ts b/src/main/managed-server/host-state/orcad-machine-claim-command.ts
-index 93c4bb4c..c267caa6 100644
+index 93c4bb4..c267caa 100644
 --- a/src/main/managed-server/host-state/orcad-machine-claim-command.ts
 +++ b/src/main/managed-server/host-state/orcad-machine-claim-command.ts
 @@ -9,7 +9,7 @@ import {
@@ -4237,7 +4237,7 @@ index 93c4bb4c..c267caa6 100644
  
  export const ORCAD_MACHINE_CLAIM_FAILED = 'CLAIM_FAILED'
 diff --git a/src/main/managed-server/host-state/orcad-machine-home.ts b/src/main/managed-server/host-state/orcad-machine-home.ts
-index 52d56eaf..54b27a9a 100644
+index 52d56ea..54b27a9 100644
 --- a/src/main/managed-server/host-state/orcad-machine-home.ts
 +++ b/src/main/managed-server/host-state/orcad-machine-home.ts
 @@ -25,7 +25,7 @@ const SECTION = '__ORCA_MACHINE_HOME_SECTION__'
@@ -4250,7 +4250,7 @@ index 52d56eaf..54b27a9a 100644
  // Unknown filesystem types may be shared; recognize only proven local disk types.
  const LOCAL_FILESYSTEM_TYPES = new Set([
 diff --git a/src/main/managed-server/install/orcad-remote-context.ts b/src/main/managed-server/install/orcad-remote-context.ts
-index a644cf94..febf9bf5 100644
+index a644cf9..febf9bf 100644
 --- a/src/main/managed-server/install/orcad-remote-context.ts
 +++ b/src/main/managed-server/install/orcad-remote-context.ts
 @@ -148,7 +148,7 @@ export async function resolveOrcadMachineHome(
@@ -4272,14 +4272,14 @@ index a644cf94..febf9bf5 100644
    }
    const orcadHome = orcadMachineHomeDir(host, loginHome, decision.machineKey)
 diff --git a/src/main/managed-server/install/remote-install-root.ts b/src/main/managed-server/install/remote-install-root.ts
-index ee14fb69..1f4a5a45 100644
+index ee14fb6..1f4a5a4 100644
 --- a/src/main/managed-server/install/remote-install-root.ts
 +++ b/src/main/managed-server/install/remote-install-root.ts
 @@ -1 +1 @@
 -export const RELAY_REMOTE_DIR = '.orca-remote'
 +export const RELAY_REMOTE_DIR = '.dyontop-studio-remote'
 diff --git a/src/main/mcp-servers/agent-files/mcp-agent-file-sync.ts b/src/main/mcp-servers/agent-files/mcp-agent-file-sync.ts
-index c6cc57a8..b44b0dd3 100644
+index c6cc57a..b44b0dd 100644
 --- a/src/main/mcp-servers/agent-files/mcp-agent-file-sync.ts
 +++ b/src/main/mcp-servers/agent-files/mcp-agent-file-sync.ts
 @@ -302,38 +302,6 @@ async function publish(
@@ -4324,7 +4324,7 @@ index c6cc57a8..b44b0dd3 100644
 +  return () => {}
  }
 diff --git a/src/main/mcp-servers/mcp-host-list-folder.ts b/src/main/mcp-servers/mcp-host-list-folder.ts
-index a75af6e5..30303598 100644
+index a75af6e..3030359 100644
 --- a/src/main/mcp-servers/mcp-host-list-folder.ts
 +++ b/src/main/mcp-servers/mcp-host-list-folder.ts
 @@ -1,5 +1,5 @@
@@ -4335,7 +4335,7 @@ index a75af6e5..30303598 100644
 +/** `<userData>/mcp-servers`; the host's MCP list is `.dyontop/bot-tools.json` inside, as in a bot's home. */
  export const mcpHostListFolder = (): string => join(getProfileUserDataPath(), 'mcp-servers')
 diff --git a/src/main/mcp-servers/mcp-host-list-launch.ts b/src/main/mcp-servers/mcp-host-list-launch.ts
-index 9a173d9c..a4bcdde9 100644
+index 9a173d9..a4bcdde 100644
 --- a/src/main/mcp-servers/mcp-host-list-launch.ts
 +++ b/src/main/mcp-servers/mcp-host-list-launch.ts
 @@ -255,8 +255,8 @@ async function isLaunchBotToolsAbsent(launchDirectory: string): Promise<boolean>
@@ -4350,7 +4350,7 @@ index 9a173d9c..a4bcdde9 100644
    hostFolder: string,
    launchDirectory: string
 diff --git a/src/main/mcp-servers/session-mcp-tools.ts b/src/main/mcp-servers/session-mcp-tools.ts
-index ed6aa890..d646d67f 100644
+index ed6aa89..d646d67 100644
 --- a/src/main/mcp-servers/session-mcp-tools.ts
 +++ b/src/main/mcp-servers/session-mcp-tools.ts
 @@ -36,7 +36,7 @@ const relayed = (server: BotToolServer): server is BotToolServer & { credential:
@@ -4372,7 +4372,7 @@ index ed6aa890..d646d67f 100644
    ) {}
  
 diff --git a/src/main/menu/app-menu-quit-item.ts b/src/main/menu/app-menu-quit-item.ts
-index 7d0d55ec..3b151a02 100644
+index 7d0d55e..3b151a0 100644
 --- a/src/main/menu/app-menu-quit-item.ts
 +++ b/src/main/menu/app-menu-quit-item.ts
 @@ -38,7 +38,7 @@ export function quitAndStopAllSessionsMenuText(): Pick<
@@ -4385,7 +4385,7 @@ index 7d0d55ec..3b151a02 100644
    }
  }
 diff --git a/src/main/menu/register-app-menu.ts b/src/main/menu/register-app-menu.ts
-index eeaeeb82..ff8f5acb 100644
+index eeaeeb8..ff8f5ac 100644
 --- a/src/main/menu/register-app-menu.ts
 +++ b/src/main/menu/register-app-menu.ts
 @@ -102,13 +102,19 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
@@ -4447,7 +4447,7 @@ index eeaeeb82..ff8f5acb 100644
            ] satisfies Electron.MenuItemConstructorOptions[]))
      ]
 diff --git a/src/main/minimax/minimax-cookie-store.ts b/src/main/minimax/minimax-cookie-store.ts
-index 3b796b59..18465d37 100644
+index 3b796b5..18465d3 100644
 --- a/src/main/minimax/minimax-cookie-store.ts
 +++ b/src/main/minimax/minimax-cookie-store.ts
 @@ -1,3 +1,4 @@
@@ -4465,7 +4465,7 @@ index 3b796b59..18465d37 100644
  
  export function getMiniMaxCookiePath(): string {
 diff --git a/src/main/muse/hook-service.ts b/src/main/muse/hook-service.ts
-index 773d6e20..3278f275 100644
+index 773d6e2..3278f27 100644
 --- a/src/main/muse/hook-service.ts
 +++ b/src/main/muse/hook-service.ts
 @@ -225,7 +225,7 @@ export class MuseHookService {
@@ -4478,7 +4478,7 @@ index 773d6e20..3278f275 100644
      try {
        const body = await readTextFileRemote(sftp, remoteConfigPath)
 diff --git a/src/main/muse/hook-settings.ts b/src/main/muse/hook-settings.ts
-index bfc70a45..b440890b 100644
+index bfc70a4..b440890 100644
 --- a/src/main/muse/hook-settings.ts
 +++ b/src/main/muse/hook-settings.ts
 @@ -65,7 +65,7 @@ export function getMuseRemoteConfigPath(remoteHome: string): string {
@@ -4491,7 +4491,7 @@ index bfc70a45..b440890b 100644
  
  export function getMuseManagedCommand(scriptPath: string): string {
 diff --git a/src/main/network/http-client.ts b/src/main/network/http-client.ts
-index fc3a8ed1..1d301fb0 100644
+index fc3a8ed..1d301fb 100644
 --- a/src/main/network/http-client.ts
 +++ b/src/main/network/http-client.ts
 @@ -4,6 +4,7 @@ import {
@@ -4525,7 +4525,7 @@ index fc3a8ed1..1d301fb0 100644
        const { beforeSend, ...requestInit } = init
        return fetchWithNodeEnvProxy(url, requestInit, process.env, beforeSend)
 diff --git a/src/main/network/main-session-fetch.ts b/src/main/network/main-session-fetch.ts
-index 02a91f3d..2a9e373b 100644
+index 02a91f3..2a9e373 100644
 --- a/src/main/network/main-session-fetch.ts
 +++ b/src/main/network/main-session-fetch.ts
 @@ -1,10 +1,10 @@
@@ -4556,7 +4556,7 @@ index 02a91f3d..2a9e373b 100644
      credentials: 'omit',
      cache: 'no-store'
 diff --git a/src/main/notifications/macos-notification-bundle-id.ts b/src/main/notifications/macos-notification-bundle-id.ts
-index a6208990..231353aa 100644
+index a620899..231353a 100644
 --- a/src/main/notifications/macos-notification-bundle-id.ts
 +++ b/src/main/notifications/macos-notification-bundle-id.ts
 @@ -1,4 +1,4 @@
@@ -4566,7 +4566,7 @@ index a6208990..231353aa 100644
  // Dev launches run a rebranded Electron.app whose bundle ID the launcher exports.
  export function getMacosNotificationBundleId(): string {
 diff --git a/src/main/observability/logs-directory.ts b/src/main/observability/logs-directory.ts
-index a0d7a4fb..1ccb48af 100644
+index a0d7a4f..1ccb48a 100644
 --- a/src/main/observability/logs-directory.ts
 +++ b/src/main/observability/logs-directory.ts
 @@ -1,5 +1,5 @@
@@ -4593,7 +4593,7 @@ index a0d7a4fb..1ccb48af 100644
  
  export function getLogsDirectory(): string {
 diff --git a/src/main/orca-profiles/managed-policy/managed-policy-paths.ts b/src/main/orca-profiles/managed-policy/managed-policy-paths.ts
-index ad2c7043..0f637520 100644
+index ad2c704..0f63752 100644
 --- a/src/main/orca-profiles/managed-policy/managed-policy-paths.ts
 +++ b/src/main/orca-profiles/managed-policy/managed-policy-paths.ts
 @@ -7,7 +7,7 @@ import {
@@ -4606,7 +4606,7 @@ index ad2c7043..0f637520 100644
  export const WINDOWS_MANAGED_POLICY_REG_KEY = 'HKLM\\SOFTWARE\\Policies\\StablyAI\\Orca'
  export const LINUX_MANAGED_POLICY_PATH = '/etc/orca/managed-policy.json'
 diff --git a/src/main/orcad/browser-providers/orcad-browser-provider.ts b/src/main/orcad/browser-providers/orcad-browser-provider.ts
-index 0b34c708..13af0575 100644
+index 0b34c70..13af057 100644
 --- a/src/main/orcad/browser-providers/orcad-browser-provider.ts
 +++ b/src/main/orcad/browser-providers/orcad-browser-provider.ts
 @@ -92,29 +92,56 @@ export function installedElectronCandidates(
@@ -4677,7 +4677,7 @@ index 0b34c708..13af0575 100644
  }
  
 diff --git a/src/main/orcad/credentials/orcad-legacy-keyring-key.ts b/src/main/orcad/credentials/orcad-legacy-keyring-key.ts
-index 34bcc279..508501d1 100644
+index 34bcc27..508501d 100644
 --- a/src/main/orcad/credentials/orcad-legacy-keyring-key.ts
 +++ b/src/main/orcad/credentials/orcad-legacy-keyring-key.ts
 @@ -1,55 +1,17 @@
@@ -4744,7 +4744,7 @@ index 34bcc279..508501d1 100644
 +  return null
  }
 diff --git a/src/main/orcad/credentials/orcad-plaintext-credential-migration.ts b/src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
-index 821456bf..ecf4178a 100644
+index 821456b..ecf4178 100644
 --- a/src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
 +++ b/src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
 @@ -2,6 +2,7 @@
@@ -4768,7 +4768,7 @@ index 821456bf..ecf4178a 100644
  
  function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
 diff --git a/src/main/orcad/credentials/orcad-secret-sealing.ts b/src/main/orcad/credentials/orcad-secret-sealing.ts
-index e3264129..86d17c3f 100644
+index e326412..86d17c3 100644
 --- a/src/main/orcad/credentials/orcad-secret-sealing.ts
 +++ b/src/main/orcad/credentials/orcad-secret-sealing.ts
 @@ -4,7 +4,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } f
@@ -4790,7 +4790,7 @@ index e3264129..86d17c3f 100644
  
  export function sealOrcadSecret(key: Buffer, plainText: string): Buffer {
 diff --git a/src/main/orcad/host-runtime/orcad-app-paths.ts b/src/main/orcad/host-runtime/orcad-app-paths.ts
-index 324c81e3..46a3190f 100644
+index 324c81e..46a3190 100644
 --- a/src/main/orcad/host-runtime/orcad-app-paths.ts
 +++ b/src/main/orcad/host-runtime/orcad-app-paths.ts
 @@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os'
@@ -4816,7 +4816,7 @@ index 324c81e3..46a3190f 100644
  
  function resolveAppDataPath(): string {
 diff --git a/src/main/orcad/host-runtime/orcad-entry.ts b/src/main/orcad/host-runtime/orcad-entry.ts
-index aa8446b2..17e87501 100644
+index aa8446b..17e8750 100644
 --- a/src/main/orcad/host-runtime/orcad-entry.ts
 +++ b/src/main/orcad/host-runtime/orcad-entry.ts
 @@ -19,6 +19,7 @@ export async function startOrcad(options: OrcadOptions = {}): Promise<OrcadHandl
@@ -4828,7 +4828,7 @@ index aa8446b2..17e87501 100644
    return startBackendCore({
      userDataPath,
 diff --git a/src/main/orcad/host-runtime/orcad-runtime-attachments.ts b/src/main/orcad/host-runtime/orcad-runtime-attachments.ts
-index dbeef8f4..59f243a0 100644
+index dbeef8f..59f243a 100644
 --- a/src/main/orcad/host-runtime/orcad-runtime-attachments.ts
 +++ b/src/main/orcad/host-runtime/orcad-runtime-attachments.ts
 @@ -5,6 +5,7 @@ import type { OrcadRelay } from '../orcad-relay'
@@ -4869,7 +4869,7 @@ index dbeef8f4..59f243a0 100644
      await import('../../runtime/rpc/methods/host-management/managed-runtime-install')
    reclaimManagedRuntimeReleasesAtLaunch(runtime)
 diff --git a/src/main/orcad/host-runtime/orcad-schedulers.ts b/src/main/orcad/host-runtime/orcad-schedulers.ts
-index 47443de4..e99d3a23 100644
+index 47443de..e99d3a2 100644
 --- a/src/main/orcad/host-runtime/orcad-schedulers.ts
 +++ b/src/main/orcad/host-runtime/orcad-schedulers.ts
 @@ -1,5 +1,6 @@
@@ -4893,7 +4893,7 @@ index 47443de4..e99d3a23 100644
  }
  
 diff --git a/src/main/orcad/main.ts b/src/main/orcad/main.ts
-index 4c943ca3..41af3d06 100644
+index 4c943ca..41af3d0 100644
 --- a/src/main/orcad/main.ts
 +++ b/src/main/orcad/main.ts
 @@ -1,3 +1,4 @@
@@ -4902,7 +4902,7 @@ index 4c943ca3..41af3d06 100644
    claimHostMallocTunables,
    dropInheritedOrcaIdentityEnv,
 diff --git a/src/main/orcad/runtime-launch/orcad-bundled-runtime.ts b/src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
-index f29ac18f..a3a5060b 100644
+index f29ac18..a3a5060 100644
 --- a/src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
 +++ b/src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
 @@ -109,7 +109,11 @@ export function handoffToBundledOrcad(): boolean {
@@ -4919,7 +4919,7 @@ index f29ac18f..a3a5060b 100644
      detached: true,
      stdio: ['inherit', 'inherit', 'inherit', 'ipc']
 diff --git a/src/main/orcad/runtime-launch/orcad-startup-qualification.ts b/src/main/orcad/runtime-launch/orcad-startup-qualification.ts
-index 3c1a0735..f65f166b 100644
+index 3c1a073..f65f166 100644
 --- a/src/main/orcad/runtime-launch/orcad-startup-qualification.ts
 +++ b/src/main/orcad/runtime-launch/orcad-startup-qualification.ts
 @@ -4,6 +4,7 @@ import { readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
@@ -4940,7 +4940,7 @@ index 3c1a0735..f65f166b 100644
    const profileOwned = async (): Promise<boolean> =>
      !!userData &&
 diff --git a/src/main/orcad/runtime-launch/testing/qualifiable-orcad-slot-fixture.ts b/src/main/orcad/runtime-launch/testing/qualifiable-orcad-slot-fixture.ts
-index 4bf41883..64d98e3e 100644
+index 4bf4188..64d98e3 100644
 --- a/src/main/orcad/runtime-launch/testing/qualifiable-orcad-slot-fixture.ts
 +++ b/src/main/orcad/runtime-launch/testing/qualifiable-orcad-slot-fixture.ts
 @@ -28,7 +28,7 @@ export async function createQualifiableOrcadSlot(): Promise<{
@@ -4953,7 +4953,7 @@ index 4bf41883..64d98e3e 100644
    const write = async (filename: string, contents: string): Promise<void> => {
      await mkdir(dirname(join(slotDir, filename)), { recursive: true })
 diff --git a/src/main/orcad/serve-startup/orcad-cli-launcher.ts b/src/main/orcad/serve-startup/orcad-cli-launcher.ts
-index 1c65d6c4..2b39393c 100644
+index 1c65d6c..2b39393 100644
 --- a/src/main/orcad/serve-startup/orcad-cli-launcher.ts
 +++ b/src/main/orcad/serve-startup/orcad-cli-launcher.ts
 @@ -10,6 +10,7 @@ import { nodeFileContentsEqual } from '../../../shared/file-content/node-file-co
@@ -4975,7 +4975,7 @@ index 1c65d6c4..2b39393c 100644
    const entry = join(installRoot, ...ORCAD_CLI_ENTRY_FILENAME.split('/'))
    const aotRuntime = isBunAotExecutable()
 diff --git a/src/main/orcad/serve-startup/orcad-command-arguments.ts b/src/main/orcad/serve-startup/orcad-command-arguments.ts
-index 5327309d..2374eaf6 100644
+index 5327309..2374eaf 100644
 --- a/src/main/orcad/serve-startup/orcad-command-arguments.ts
 +++ b/src/main/orcad/serve-startup/orcad-command-arguments.ts
 @@ -39,7 +39,7 @@ Options:
@@ -4989,7 +4989,7 @@ index 5327309d..2374eaf6 100644
                             remove the runtime's own trust).
 diff --git a/src/main/orcad/studio-orcad-firewall.ts b/src/main/orcad/studio-orcad-firewall.ts
 new file mode 100644
-index 00000000..81fcfe6d
+index 0000000..81fcfe6
 --- /dev/null
 +++ b/src/main/orcad/studio-orcad-firewall.ts
 @@ -0,0 +1,33 @@
@@ -5027,7 +5027,7 @@ index 00000000..81fcfe6d
 +delete process.env.DYONTOP_STUDIO_INTERNAL_HANDOFF
 +process.env.DYONTOP_STUDIO = '1'
 diff --git a/src/main/persistence/profile-state/access/profile-state-access-owner.ts b/src/main/persistence/profile-state/access/profile-state-access-owner.ts
-index 7ea3d2a9..df8fceba 100644
+index 7ea3d2a..df8fceb 100644
 --- a/src/main/persistence/profile-state/access/profile-state-access-owner.ts
 +++ b/src/main/persistence/profile-state/access/profile-state-access-owner.ts
 @@ -233,7 +233,7 @@ export function reclaimExitedOwner(path: string): void {
@@ -5040,7 +5040,7 @@ index 7ea3d2a9..df8fceba 100644
      }
      removeOwnerEntry(join(path, entry))
 diff --git a/src/main/plugins/artifacts/plugin-content-hash.ts b/src/main/plugins/artifacts/plugin-content-hash.ts
-index f34e2a61..fc1d5b45 100644
+index f34e2a6..fc1d5b4 100644
 --- a/src/main/plugins/artifacts/plugin-content-hash.ts
 +++ b/src/main/plugins/artifacts/plugin-content-hash.ts
 @@ -16,7 +16,7 @@ type PluginFile = { path: string; size: number }
@@ -5053,7 +5053,7 @@ index f34e2a61..fc1d5b45 100644
  ])
  
 diff --git a/src/main/providers/local-pty/local-pty-shell-ready-bash-rcfile.ts b/src/main/providers/local-pty/local-pty-shell-ready-bash-rcfile.ts
-index 8a437264..ef19e00c 100644
+index 8a43726..ef19e00 100644
 --- a/src/main/providers/local-pty/local-pty-shell-ready-bash-rcfile.ts
 +++ b/src/main/providers/local-pty/local-pty-shell-ready-bash-rcfile.ts
 @@ -1,12 +1,8 @@
@@ -5088,7 +5088,7 @@ index 8a437264..ef19e00c 100644
  # OSC 133 C/D clears agent status after interrupted CLIs exit without sending Stop/SessionEnd hooks.
  __orca_initializing_wrapper=1
 diff --git a/src/main/providers/local-pty/local-pty-shell-ready-wrapper-fileset.ts b/src/main/providers/local-pty/local-pty-shell-ready-wrapper-fileset.ts
-index 8ffb6c74..dc7cb1f6 100644
+index 8ffb6c7..dc7cb1f 100644
 --- a/src/main/providers/local-pty/local-pty-shell-ready-wrapper-fileset.ts
 +++ b/src/main/providers/local-pty/local-pty-shell-ready-wrapper-fileset.ts
 @@ -30,17 +30,17 @@ export function getLocalShellReadyWrapperPaths(root: string): readonly string[]
@@ -5114,7 +5114,7 @@ index 8ffb6c74..dc7cb1f6 100644
    }
  }
 diff --git a/src/main/providers/local-pty/local-pty-shell-ready-wrapper-root.ts b/src/main/providers/local-pty/local-pty-shell-ready-wrapper-root.ts
-index 7099769d..3695d967 100644
+index 7099769..3695d96 100644
 --- a/src/main/providers/local-pty/local-pty-shell-ready-wrapper-root.ts
 +++ b/src/main/providers/local-pty/local-pty-shell-ready-wrapper-root.ts
 @@ -1,18 +1,14 @@
@@ -5139,7 +5139,7 @@ index 7099769d..3695d967 100644
  
  // Cache by base directory so changing ORCA_USER_DATA_PATH invalidates the digest.
 diff --git a/src/main/providers/local-pty/local-pty-spawn-environment.ts b/src/main/providers/local-pty/local-pty-spawn-environment.ts
-index a89613ab..a8d8a5c1 100644
+index a89613a..a8d8a5c 100644
 --- a/src/main/providers/local-pty/local-pty-spawn-environment.ts
 +++ b/src/main/providers/local-pty/local-pty-spawn-environment.ts
 @@ -15,6 +15,11 @@ import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
@@ -5209,7 +5209,7 @@ index a89613ab..a8d8a5c1 100644
 +  sanitizeStudioChildEnv(finalEnv)
  }
 diff --git a/src/main/providers/local-pty/local-pty-windows-spawn-environment.ts b/src/main/providers/local-pty/local-pty-windows-spawn-environment.ts
-index badb21a4..2a68556d 100644
+index badb21a..2a68556 100644
 --- a/src/main/providers/local-pty/local-pty-windows-spawn-environment.ts
 +++ b/src/main/providers/local-pty/local-pty-windows-spawn-environment.ts
 @@ -18,6 +18,7 @@ import {
@@ -5281,7 +5281,7 @@ index badb21a4..2a68556d 100644
 +  sanitizeStudioChildEnv(env, 'win32')
  }
 diff --git a/src/main/pty/history/worktree-history-file-path.ts b/src/main/pty/history/worktree-history-file-path.ts
-index 835d448e..920edac8 100644
+index 835d448..920edac 100644
 --- a/src/main/pty/history/worktree-history-file-path.ts
 +++ b/src/main/pty/history/worktree-history-file-path.ts
 @@ -13,8 +13,8 @@ const ORCA_MINTED_HISTFILE = new RegExp(
@@ -5296,7 +5296,7 @@ index 835d448e..920edac8 100644
  )
  
 diff --git a/src/main/pty/rust-pty-host/rust-pty-host-endpoint.ts b/src/main/pty/rust-pty-host/rust-pty-host-endpoint.ts
-index 161e8bd3..302b362f 100644
+index 161e8bd..302b362 100644
 --- a/src/main/pty/rust-pty-host/rust-pty-host-endpoint.ts
 +++ b/src/main/pty/rust-pty-host/rust-pty-host-endpoint.ts
 @@ -3,7 +3,10 @@ import { createHash, randomBytes } from 'node:crypto'
@@ -5329,7 +5329,7 @@ index 161e8bd3..302b362f 100644
    }
    const token = await ensureTokenFile(endpoint.tokenPath)
 diff --git a/src/main/runtime/agent-state-rules/agent-state-rules-live-update.ts b/src/main/runtime/agent-state-rules/agent-state-rules-live-update.ts
-index e94b9843..4a7dd5d3 100644
+index e94b984..4a7dd5d 100644
 --- a/src/main/runtime/agent-state-rules/agent-state-rules-live-update.ts
 +++ b/src/main/runtime/agent-state-rules/agent-state-rules-live-update.ts
 @@ -113,7 +113,8 @@ export class AgentStateRulesLiveUpdater {
@@ -5343,7 +5343,7 @@ index e94b9843..4a7dd5d3 100644
      this.run = run
      const overridePath = settings.agentStateRulesPath
 diff --git a/src/main/runtime/browser/downloads/browser-client-download-transfers.ts b/src/main/runtime/browser/downloads/browser-client-download-transfers.ts
-index be109d5f..0d949196 100644
+index be109d5..0d94919 100644
 --- a/src/main/runtime/browser/downloads/browser-client-download-transfers.ts
 +++ b/src/main/runtime/browser/downloads/browser-client-download-transfers.ts
 @@ -9,7 +9,7 @@ import type { RuntimeFileMutationExpectation } from '../../files/file-mutation-e
@@ -5356,7 +5356,7 @@ index be109d5f..0d949196 100644
  type TransferMutation = { workspaceId: string; expectation: RuntimeFileMutationExpectation }
  export type BrowserClientDownloadTransferDependencies = {
 diff --git a/src/main/runtime/integrations/skill/runtime-bundled-skill-install.ts b/src/main/runtime/integrations/skill/runtime-bundled-skill-install.ts
-index 1adb4795..a9393e36 100644
+index 1adb479..a9393e3 100644
 --- a/src/main/runtime/integrations/skill/runtime-bundled-skill-install.ts
 +++ b/src/main/runtime/integrations/skill/runtime-bundled-skill-install.ts
 @@ -57,25 +57,16 @@ export async function planLocalBundledSkills(
@@ -5393,7 +5393,7 @@ index 1adb4795..a9393e36 100644
 +  return { results: [], installed: [], skipped: [], failed: [] } as unknown as BundledSkillInstallResult
  }
 diff --git a/src/main/runtime/repositories/default-create-project-parent.ts b/src/main/runtime/repositories/default-create-project-parent.ts
-index d89a4230..09a73a4e 100644
+index d89a423..09a73a4 100644
 --- a/src/main/runtime/repositories/default-create-project-parent.ts
 +++ b/src/main/runtime/repositories/default-create-project-parent.ts
 @@ -5,6 +5,7 @@ import { getDefaultWorkspaceDir } from '../../../shared/orca-profiles/constants'
@@ -5412,7 +5412,7 @@ index d89a4230..09a73a4e 100644
 +  return join(resolveStudioDataDir(process.env, process.platform, home), 'projects')
  }
 diff --git a/src/main/runtime/repositories/runtime-repository-issue-command.ts b/src/main/runtime/repositories/runtime-repository-issue-command.ts
-index d091a693..ed6a196c 100644
+index d091a69..ed6a196 100644
 --- a/src/main/runtime/repositories/runtime-repository-issue-command.ts
 +++ b/src/main/runtime/repositories/runtime-repository-issue-command.ts
 @@ -43,7 +43,7 @@ export class RuntimeRepositoryIssueCommand {
@@ -5426,7 +5426,7 @@ index d091a693..ed6a196c 100644
    }
 diff --git a/src/main/runtime/rpc/methods/dyontop/dyontop-ontology.ts b/src/main/runtime/rpc/methods/dyontop/dyontop-ontology.ts
 new file mode 100644
-index 00000000..6bf54ac0
+index 0000000..6bf54ac
 --- /dev/null
 +++ b/src/main/runtime/rpc/methods/dyontop/dyontop-ontology.ts
 @@ -0,0 +1,18 @@
@@ -5449,7 +5449,7 @@ index 00000000..6bf54ac0
 +  })
 +] as const
 diff --git a/src/main/runtime/rpc/methods/eager-rpc-method-registry.ts b/src/main/runtime/rpc/methods/eager-rpc-method-registry.ts
-index fa6945d5..7f89f386 100644
+index fa6945d..7f89f38 100644
 --- a/src/main/runtime/rpc/methods/eager-rpc-method-registry.ts
 +++ b/src/main/runtime/rpc/methods/eager-rpc-method-registry.ts
 @@ -7,6 +7,7 @@ import {
@@ -5469,7 +5469,7 @@ index fa6945d5..7f89f386 100644
    ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? SIDEBAR_INPUT_METHODS : [])
  ] as const
 diff --git a/src/main/runtime/rpc/methods/mcp-servers.ts b/src/main/runtime/rpc/methods/mcp-servers.ts
-index 3437c6f6..e7fe5e6d 100644
+index 3437c6f..e7fe5e6 100644
 --- a/src/main/runtime/rpc/methods/mcp-servers.ts
 +++ b/src/main/runtime/rpc/methods/mcp-servers.ts
 @@ -187,7 +187,7 @@ export const MCP_SERVER_METHODS = [
@@ -5482,7 +5482,7 @@ index 3437c6f6..e7fe5e6d 100644
              })
              const byName = await botToolProblems(home, { remote, signal, only: names })
 diff --git a/src/main/runtime/rpc/methods/source-control/bitbucket/bitbucket.ts b/src/main/runtime/rpc/methods/source-control/bitbucket/bitbucket.ts
-index 0471813a..51911f72 100644
+index 0471813..51911f7 100644
 --- a/src/main/runtime/rpc/methods/source-control/bitbucket/bitbucket.ts
 +++ b/src/main/runtime/rpc/methods/source-control/bitbucket/bitbucket.ts
 @@ -11,7 +11,7 @@ import { assertIntegrationCredentialCaller } from '../../../callers/integration-
@@ -5495,7 +5495,7 @@ index 0471813a..51911f72 100644
    defineMethod({
      name: 'bitbucket.connect',
 diff --git a/src/main/runtime/rpc/server/runtime-rpc-socket-metadata.ts b/src/main/runtime/rpc/server/runtime-rpc-socket-metadata.ts
-index 1f7500ca..25050a08 100644
+index 1f7500c..25050a0 100644
 --- a/src/main/runtime/rpc/server/runtime-rpc-socket-metadata.ts
 +++ b/src/main/runtime/rpc/server/runtime-rpc-socket-metadata.ts
 @@ -66,7 +66,7 @@ export function createRuntimeTransportMetadata(
@@ -5508,7 +5508,7 @@ index 1f7500ca..25050a08 100644
    }
    return {
 diff --git a/src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts b/src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts
-index ef8917f4..919c224f 100644
+index ef8917f..919c224 100644
 --- a/src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts
 +++ b/src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts
 @@ -102,7 +102,7 @@ export function resolveClaudeAgentTeamsShimBin(
@@ -5521,7 +5521,7 @@ index ef8917f4..919c224f 100644
  
  function findExecutableOnPath(command: string, pathValue: string | undefined): string | null {
 diff --git a/src/main/runtime/workspaces/removal/worktree-removal-agent-trust-cleanup.ts b/src/main/runtime/workspaces/removal/worktree-removal-agent-trust-cleanup.ts
-index 93cfc742..b5db58b1 100644
+index 93cfc74..b5db58b 100644
 --- a/src/main/runtime/workspaces/removal/worktree-removal-agent-trust-cleanup.ts
 +++ b/src/main/runtime/workspaces/removal/worktree-removal-agent-trust-cleanup.ts
 @@ -20,15 +20,6 @@ import {
@@ -5543,7 +5543,7 @@ index 93cfc742..b5db58b1 100644
 +  return Promise.resolve()
  }
 diff --git a/src/main/runtime/workspaces/source-control/nested-git-root-discovery.ts b/src/main/runtime/workspaces/source-control/nested-git-root-discovery.ts
-index 39ab2aaf..dd41753b 100644
+index 39ab2aa..dd41753 100644
 --- a/src/main/runtime/workspaces/source-control/nested-git-root-discovery.ts
 +++ b/src/main/runtime/workspaces/source-control/nested-git-root-discovery.ts
 @@ -17,7 +17,7 @@ export type NestedGitDiscoveryOptions = {
@@ -5556,7 +5556,7 @@ index 39ab2aaf..dd41753b 100644
    '.nuxt',
    '.turbo',
 diff --git a/src/main/runtime/workspaces/task-folder/link-loose-files.ts b/src/main/runtime/workspaces/task-folder/link-loose-files.ts
-index 15808e75..9bb05fb8 100644
+index 15808e7..9bb05fb 100644
 --- a/src/main/runtime/workspaces/task-folder/link-loose-files.ts
 +++ b/src/main/runtime/workspaces/task-folder/link-loose-files.ts
 @@ -44,7 +44,7 @@ async function looseFiles(root: string, taskRoot: string): Promise<string[]> {
@@ -5578,7 +5578,7 @@ index 15808e75..9bb05fb8 100644
          continue
        }
 diff --git a/src/main/runtime/workspaces/task-folder/task-folder-symlink.ts b/src/main/runtime/workspaces/task-folder/task-folder-symlink.ts
-index 5ef050cb..eb6c2a0f 100644
+index 5ef050c..eb6c2a0 100644
 --- a/src/main/runtime/workspaces/task-folder/task-folder-symlink.ts
 +++ b/src/main/runtime/workspaces/task-folder/task-folder-symlink.ts
 @@ -313,7 +313,7 @@ export async function finalizeTaskFolderRootRemoval(
@@ -5591,7 +5591,7 @@ index 5ef050cb..eb6c2a0f 100644
    if (orcaDirStat && !orcaDirStat.isSymbolicLink() && orcaDirStat.isDirectory()) {
      await removeTaskFolderSetupRunners(orcaDir)
 diff --git a/src/main/server/serve-readiness.ts b/src/main/server/serve-readiness.ts
-index 8712a11e..ee3bee81 100644
+index 8712a11..ee3bee8 100644
 --- a/src/main/server/serve-readiness.ts
 +++ b/src/main/server/serve-readiness.ts
 @@ -92,7 +92,7 @@ export function renderServeReadiness(
@@ -5604,7 +5604,7 @@ index 8712a11e..ee3bee81 100644
      `Advertised endpoint: ${readiness.advertisedEndpoint ?? 'unavailable'}`
    ]
 diff --git a/src/main/skills/bundled-skill-install/bundled-skill-folder-swap.ts b/src/main/skills/bundled-skill-install/bundled-skill-folder-swap.ts
-index e85b9733..2ab96d20 100644
+index e85b973..2ab96d2 100644
 --- a/src/main/skills/bundled-skill-install/bundled-skill-folder-swap.ts
 +++ b/src/main/skills/bundled-skill-install/bundled-skill-folder-swap.ts
 @@ -104,7 +104,7 @@ async function putBackRefusedCopy(
@@ -5617,7 +5617,7 @@ index e85b9733..2ab96d20 100644
  
  export function bundledSkillBackupPath(homeDirectory: string, name: string): string {
 diff --git a/src/main/skills/bundled-skill-install/bundled-skill-written-digests.ts b/src/main/skills/bundled-skill-install/bundled-skill-written-digests.ts
-index b860e45d..da722a0c 100644
+index b860e45..da722a0 100644
 --- a/src/main/skills/bundled-skill-install/bundled-skill-written-digests.ts
 +++ b/src/main/skills/bundled-skill-install/bundled-skill-written-digests.ts
 @@ -10,7 +10,7 @@ const SHA256_HEX = /^[0-9a-f]{64}$/u
@@ -5630,7 +5630,7 @@ index b860e45d..da722a0c 100644
  
  /** Whether some Orca build on this host installed `SKILL.md` text with this digest. */
 diff --git a/src/main/speech/model-cache-path.ts b/src/main/speech/model-cache-path.ts
-index 433508d7..b210abc5 100644
+index 433508d..b210abc 100644
 --- a/src/main/speech/model-cache-path.ts
 +++ b/src/main/speech/model-cache-path.ts
 @@ -56,7 +56,7 @@ export function getSpeechModelCacheDirCandidates(
@@ -5643,7 +5643,7 @@ index 433508d7..b210abc5 100644
      .map((modelsDir) => ({ modelsDir, migrationSourceDir: requestedModelsDir }))
  
 diff --git a/src/main/speech/openai-api-key-store.ts b/src/main/speech/openai-api-key-store.ts
-index ce93703d..f093874e 100644
+index ce93703..f093874 100644
 --- a/src/main/speech/openai-api-key-store.ts
 +++ b/src/main/speech/openai-api-key-store.ts
 @@ -1,3 +1,4 @@
@@ -5661,7 +5661,7 @@ index ce93703d..f093874e 100644
  
  async function ensureOrcaDir(): Promise<void> {
 diff --git a/src/main/ssh/host-server/ssh-host-unserved-status.ts b/src/main/ssh/host-server/ssh-host-unserved-status.ts
-index 5325c66a..2e23de90 100644
+index 5325c66..2e23de9 100644
 --- a/src/main/ssh/host-server/ssh-host-unserved-status.ts
 +++ b/src/main/ssh/host-server/ssh-host-unserved-status.ts
 @@ -33,7 +33,7 @@ const HELD_MOVE_MESSAGE =
@@ -5674,7 +5674,7 @@ index 5325c66a..2e23de90 100644
      'This host runs a version of Windows older than Windows 10 and Windows Server 2016, so it can’t run Orca’s server. Use a host with a newer version of Windows, or a Linux or macOS host.',
    windows_no_extractor:
 diff --git a/src/main/ssh/legacy-relay/endpoints/legacy-relay-endpoints.ts b/src/main/ssh/legacy-relay/endpoints/legacy-relay-endpoints.ts
-index fd1fa84f..52115173 100644
+index fd1fa84..5211517 100644
 --- a/src/main/ssh/legacy-relay/endpoints/legacy-relay-endpoints.ts
 +++ b/src/main/ssh/legacy-relay/endpoints/legacy-relay-endpoints.ts
 @@ -56,7 +56,7 @@ export function legacyRelayEndpointListCommand(remoteHome: string, sockName: str
@@ -5687,7 +5687,7 @@ index fd1fa84f..52115173 100644
    remoteHome: string,
    nodePath: string,
 diff --git a/src/main/ssh/legacy-relay/endpoints/relay-socket-path-limit.ts b/src/main/ssh/legacy-relay/endpoints/relay-socket-path-limit.ts
-index bfca057a..4fd22fed 100644
+index bfca057..4fd22fe 100644
 --- a/src/main/ssh/legacy-relay/endpoints/relay-socket-path-limit.ts
 +++ b/src/main/ssh/legacy-relay/endpoints/relay-socket-path-limit.ts
 @@ -1,2 +1,2 @@
@@ -5695,7 +5695,7 @@ index bfca057a..4fd22fed 100644
 -export const SHORT_RELAY_SOCKET_DIR_PREFIX = '/tmp/.orca-relay-'
 +export const SHORT_RELAY_SOCKET_DIR_PREFIX = '/tmp/.dyontop-relay-'
 diff --git a/src/main/star-nag/service.ts b/src/main/star-nag/service.ts
-index d1c3a46f..e533ac4f 100644
+index d1c3a46..e533ac4 100644
 --- a/src/main/star-nag/service.ts
 +++ b/src/main/star-nag/service.ts
 @@ -113,35 +113,8 @@ export class StarNagService {
@@ -5759,7 +5759,7 @@ index d1c3a46f..e533ac4f 100644
  
    private broadcastHide(): void {
 diff --git a/src/main/startup/agent-accounts/main-process-account-services.ts b/src/main/startup/agent-accounts/main-process-account-services.ts
-index b34bcf07..3f534820 100644
+index b34bcf0..3f53482 100644
 --- a/src/main/startup/agent-accounts/main-process-account-services.ts
 +++ b/src/main/startup/agent-accounts/main-process-account-services.ts
 @@ -59,7 +59,6 @@ export async function initializeMainProcessAccountServices(
@@ -5781,7 +5781,7 @@ index b34bcf07..3f534820 100644
    await store.migrateLegacyOpenCodeGoApiKey({
      has: hasOpenCodeGoApiKey,
 diff --git a/src/main/startup/configure-process.ts b/src/main/startup/configure-process.ts
-index ce0b3cc2..b9b1c223 100644
+index ce0b3cc..b9b1c22 100644
 --- a/src/main/startup/configure-process.ts
 +++ b/src/main/startup/configure-process.ts
 @@ -198,34 +198,8 @@ export function patchPackagedProcessPath(): void {
@@ -5843,7 +5843,7 @@ index ce0b3cc2..b9b1c223 100644
  
  export function installDevParentDisconnectQuit(isDev: boolean): void {
 diff --git a/src/main/startup/main-process-preflight.ts b/src/main/startup/main-process-preflight.ts
-index 6e5a5da6..e99a94be 100644
+index 6e5a5da..e99a94b 100644
 --- a/src/main/startup/main-process-preflight.ts
 +++ b/src/main/startup/main-process-preflight.ts
 @@ -157,8 +157,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
@@ -5871,7 +5871,7 @@ index 6e5a5da6..e99a94be 100644
    if (state.startupDiagnosticsEnabled) {
      logStartupDiagnostic('before-single-instance-lock', {
 diff --git a/src/main/startup/main-process-ready-backend.ts b/src/main/startup/main-process-ready-backend.ts
-index c15f2d6f..52b738ae 100644
+index c15f2d6..52b738a 100644
 --- a/src/main/startup/main-process-ready-backend.ts
 +++ b/src/main/startup/main-process-ready-backend.ts
 @@ -93,9 +93,13 @@ export async function initializeBackendOwnedMainProcessReady(
@@ -5891,7 +5891,7 @@ index c15f2d6f..52b738ae 100644
    if (process.platform === 'darwin') {
      app.dock?.setBadge('')
 diff --git a/src/main/startup/main-process-ready-foundation.ts b/src/main/startup/main-process-ready-foundation.ts
-index 79f0de56..82e36cab 100644
+index 79f0de5..82e36ca 100644
 --- a/src/main/startup/main-process-ready-foundation.ts
 +++ b/src/main/startup/main-process-ready-foundation.ts
 @@ -96,9 +96,13 @@ export async function initializeReadyFoundation(): Promise<void> {
@@ -5920,7 +5920,7 @@ index 79f0de56..82e36cab 100644
      state.managedWslCliReconciliationReady =
        import('../cli/wsl/wsl-cli-registration-reconciliation')
 diff --git a/src/main/startup/main-process-ready.ts b/src/main/startup/main-process-ready.ts
-index c3a233e6..43b33192 100644
+index c3a233e..43b3319 100644
 --- a/src/main/startup/main-process-ready.ts
 +++ b/src/main/startup/main-process-ready.ts
 @@ -38,7 +38,7 @@ export async function initializeMainProcessReady(
@@ -5933,7 +5933,7 @@ index c3a233e6..43b33192 100644
          const { app } = await import('electron')
          const { isWindowsBridgeOneHopEnabled, readPreBridgeUpdateOrigin } =
 diff --git a/src/main/startup/open-routing/orca-protocol-registration.ts b/src/main/startup/open-routing/orca-protocol-registration.ts
-index 5adace83..e57b3e1c 100644
+index 5adace8..e57b3e1 100644
 --- a/src/main/startup/open-routing/orca-protocol-registration.ts
 +++ b/src/main/startup/open-routing/orca-protocol-registration.ts
 @@ -1,3 +1,4 @@
@@ -5956,7 +5956,7 @@ index 5adace83..e57b3e1c 100644
    }
    if (app.isDefaultProtocolClient('orca')) {
 diff --git a/src/main/startup/plugin-startup/main-process-plugins.ts b/src/main/startup/plugin-startup/main-process-plugins.ts
-index a60df676..cbeda4c8 100644
+index a60df67..cbeda4c 100644
 --- a/src/main/startup/plugin-startup/main-process-plugins.ts
 +++ b/src/main/startup/plugin-startup/main-process-plugins.ts
 @@ -96,9 +96,7 @@ export async function initializeMainProcessPlugins(
@@ -5993,7 +5993,7 @@ index a60df676..cbeda4c8 100644
      runRollbacks()
      throw error
 diff --git a/src/main/startup/profile-startup/dev-instance-identity.ts b/src/main/startup/profile-startup/dev-instance-identity.ts
-index 125b2413..db638a98 100644
+index 125b241..db638a9 100644
 --- a/src/main/startup/profile-startup/dev-instance-identity.ts
 +++ b/src/main/startup/profile-startup/dev-instance-identity.ts
 @@ -1,9 +1,9 @@
@@ -6031,7 +6031,7 @@ index 125b2413..db638a98 100644
    }
  
 diff --git a/src/main/startup/serve-launch/serve-cli-registration.ts b/src/main/startup/serve-launch/serve-cli-registration.ts
-index 26df396d..f8795560 100644
+index 26df396..f879556 100644
 --- a/src/main/startup/serve-launch/serve-cli-registration.ts
 +++ b/src/main/startup/serve-launch/serve-cli-registration.ts
 @@ -1,3 +1,4 @@
@@ -6049,7 +6049,7 @@ index 26df396d..f8795560 100644
    }
    const runtimeIdentity = process.platform === 'linux' ? openAppImageRuntimeIdentity() : null
 diff --git a/src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts b/src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts
-index 64b47b2e..c020643a 100644
+index 64b47b2..c020643 100644
 --- a/src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts
 +++ b/src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts
 @@ -1,3 +1,4 @@
@@ -6067,7 +6067,7 @@ index 64b47b2e..c020643a 100644
    }
    // Armed first: nothing below may leave the uninstaller waiting on an error box.
 diff --git a/src/main/startup/windows-startup/windows-app-data-path.ts b/src/main/startup/windows-startup/windows-app-data-path.ts
-index 49edb7bf..fc72769d 100644
+index 49edb7b..fc72769 100644
 --- a/src/main/startup/windows-startup/windows-app-data-path.ts
 +++ b/src/main/startup/windows-startup/windows-app-data-path.ts
 @@ -18,7 +18,7 @@ export function deriveWindowsAppDataPath(env: NodeJS.ProcessEnv): string {
@@ -6080,7 +6080,7 @@ index 49edb7bf..fc72769d 100644
  }
  
 diff --git a/src/main/telegram/telegram-state-codec.ts b/src/main/telegram/telegram-state-codec.ts
-index e2dc4947..136b6f17 100644
+index e2dc494..136b6f1 100644
 --- a/src/main/telegram/telegram-state-codec.ts
 +++ b/src/main/telegram/telegram-state-codec.ts
 @@ -1,4 +1,4 @@
@@ -6090,7 +6090,7 @@ index e2dc4947..136b6f17 100644
  export const MAX_SEEN_MESSAGES_PER_BOT = 5_000
  export const MAX_SENT_ANSWERS_PER_BOT = 500
 diff --git a/src/main/telegram/telegram-state-file.ts b/src/main/telegram/telegram-state-file.ts
-index bc3b7dd8..22a0957b 100644
+index bc3b7dd..22a0957 100644
 --- a/src/main/telegram/telegram-state-file.ts
 +++ b/src/main/telegram/telegram-state-file.ts
 @@ -1,4 +1,4 @@
@@ -6100,7 +6100,7 @@ index bc3b7dd8..22a0957b 100644
  import { chmod, mkdir, open, rename, rm } from 'node:fs/promises'
  import { dirname } from 'node:path'
 diff --git a/src/main/telemetry/posthog-transport.ts b/src/main/telemetry/posthog-transport.ts
-index 3dff48a1..987912c7 100644
+index 3dff48a..987912c 100644
 --- a/src/main/telemetry/posthog-transport.ts
 +++ b/src/main/telemetry/posthog-transport.ts
 @@ -86,33 +86,8 @@ export function loadPostHogSdk(): Promise<void> {
@@ -6140,7 +6140,7 @@ index 3dff48a1..987912c7 100644
  
  /** Keeps an initialized PostHog client's opt-state aligned with live cloud teamPolicy.disableTelemetry updates. */
 diff --git a/src/main/theme/external-palette-watcher.ts b/src/main/theme/external-palette-watcher.ts
-index 3248ae9d..c7099736 100644
+index 3248ae9..c709973 100644
 --- a/src/main/theme/external-palette-watcher.ts
 +++ b/src/main/theme/external-palette-watcher.ts
 @@ -46,14 +46,14 @@ function resolveXdgDir(envValue: string | undefined, fallback: string): string {
@@ -6161,7 +6161,7 @@ index 3248ae9d..c7099736 100644
    const omarchyThemeDir = dirname(omarchyFile)
    const omarchyCurrentDir = dirname(omarchyThemeDir)
 diff --git a/src/main/tray/system-tray-menu.ts b/src/main/tray/system-tray-menu.ts
-index 1e906a78..38246105 100644
+index 1e906a7..3824610 100644
 --- a/src/main/tray/system-tray-menu.ts
 +++ b/src/main/tray/system-tray-menu.ts
 @@ -1,4 +1,5 @@
@@ -6183,7 +6183,7 @@ index 1e906a78..38246105 100644
      },
      { type: 'separator' },
 diff --git a/src/main/tray/system-tray.ts b/src/main/tray/system-tray.ts
-index 4233d1f5..0c703b21 100644
+index 4233d1f..0c703b2 100644
 --- a/src/main/tray/system-tray.ts
 +++ b/src/main/tray/system-tray.ts
 @@ -1,4 +1,4 @@
@@ -6228,7 +6228,7 @@ index 4233d1f5..0c703b21 100644
      // Left-click restores on Windows; on Linux, activation depends on the desktop environment.
      nativeTray.on(
 diff --git a/src/main/uninstall/orca-install-identity.ts b/src/main/uninstall/orca-install-identity.ts
-index 2988c54d..62bfb0d2 100644
+index 2988c54..62bfb0d 100644
 --- a/src/main/uninstall/orca-install-identity.ts
 +++ b/src/main/uninstall/orca-install-identity.ts
 @@ -24,12 +24,12 @@ export type OrcaInstallIdentityInput = {
@@ -6248,7 +6248,7 @@ index 2988c54d..62bfb0d2 100644
  function pathExists(path: string): Promise<boolean> {
    return access(path).then(
 diff --git a/src/main/uninstall/orca-uninstall-cleanup.ts b/src/main/uninstall/orca-uninstall-cleanup.ts
-index 2f9f68de..98e0a0ee 100644
+index 2f9f68d..98e0a0e 100644
 --- a/src/main/uninstall/orca-uninstall-cleanup.ts
 +++ b/src/main/uninstall/orca-uninstall-cleanup.ts
 @@ -92,7 +92,7 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
@@ -6273,7 +6273,7 @@ index 2f9f68de..98e0a0ee 100644
        await rmdir(orcaDir)
      }
 diff --git a/src/main/updater/lifecycle/updater-menu-checks.ts b/src/main/updater/lifecycle/updater-menu-checks.ts
-index 8f77546e..656ddbca 100644
+index 8f77546..656ddbc 100644
 --- a/src/main/updater/lifecycle/updater-menu-checks.ts
 +++ b/src/main/updater/lifecycle/updater-menu-checks.ts
 @@ -1,3 +1,4 @@
@@ -6291,7 +6291,7 @@ index 8f77546e..656ddbca 100644
        return
      }
 diff --git a/src/main/updater/lifecycle/updater-scheduling.ts b/src/main/updater/lifecycle/updater-scheduling.ts
-index 9c43e336..b0ee2ab6 100644
+index 9c43e33..b0ee2ab 100644
 --- a/src/main/updater/lifecycle/updater-scheduling.ts
 +++ b/src/main/updater/lifecycle/updater-scheduling.ts
 @@ -1,3 +1,4 @@
@@ -6309,7 +6309,7 @@ index 9c43e336..b0ee2ab6 100644
        return false
      }
 diff --git a/src/main/updater/lifecycle/updater-setup.ts b/src/main/updater/lifecycle/updater-setup.ts
-index c89093b3..698f3433 100644
+index c89093b..698f343 100644
 --- a/src/main/updater/lifecycle/updater-setup.ts
 +++ b/src/main/updater/lifecycle/updater-setup.ts
 @@ -1,3 +1,4 @@
@@ -6327,7 +6327,7 @@ index c89093b3..698f3433 100644
      }
  
 diff --git a/src/main/updater/nudges/nudge-campaign.ts b/src/main/updater/nudges/nudge-campaign.ts
-index 4133b6a0..13a208bb 100644
+index 4133b6a..13a208b 100644
 --- a/src/main/updater/nudges/nudge-campaign.ts
 +++ b/src/main/updater/nudges/nudge-campaign.ts
 @@ -1,6 +1,5 @@
@@ -6431,7 +6431,7 @@ index 4133b6a0..13a208bb 100644
 +  return versionMatchesRange(appVersion, range) && compareVersions(appVersion, '0.0.0') >= 0
  }
 diff --git a/src/main/updater/releases/updater-changelog.ts b/src/main/updater/releases/updater-changelog.ts
-index 17b78d8f..17126b9a 100644
+index 17b78d8..17126b9 100644
 --- a/src/main/updater/releases/updater-changelog.ts
 +++ b/src/main/updater/releases/updater-changelog.ts
 @@ -1,92 +1,22 @@
@@ -6539,7 +6539,7 @@ index 17b78d8f..17126b9a 100644
    return null
  }
 diff --git a/src/main/updater/releases/updater-release-api-token.ts b/src/main/updater/releases/updater-release-api-token.ts
-index 7f3cac69..3cdf03a8 100644
+index 7f3cac6..3cdf03a 100644
 --- a/src/main/updater/releases/updater-release-api-token.ts
 +++ b/src/main/updater/releases/updater-release-api-token.ts
 @@ -31,28 +31,9 @@ async function readGhToken(): Promise<ReleaseApiToken | null> {
@@ -6574,7 +6574,7 @@ index 7f3cac69..3cdf03a8 100644
  
  /** Cache rejection for a TTL rather than re-reading a stale keyring token on every load. */
 diff --git a/src/main/window/activation/background-window-open.ts b/src/main/window/activation/background-window-open.ts
-index 04f8411b..4e313ebd 100644
+index 04f8411..4e313eb 100644
 --- a/src/main/window/activation/background-window-open.ts
 +++ b/src/main/window/activation/background-window-open.ts
 @@ -1,3 +1,4 @@
@@ -6592,7 +6592,7 @@ index 04f8411b..4e313ebd 100644
    }
    if (!win.webContents.isLoadingMainFrame()) {
 diff --git a/src/main/window/activation/foreground-activation-policy.ts b/src/main/window/activation/foreground-activation-policy.ts
-index e91c00fd..e803b5b4 100644
+index e91c00f..e803b5b 100644
 --- a/src/main/window/activation/foreground-activation-policy.ts
 +++ b/src/main/window/activation/foreground-activation-policy.ts
 @@ -1,4 +1,5 @@
@@ -6639,7 +6639,7 @@ index e91c00fd..e803b5b4 100644
  
  type ActivationPolicyOptions = {
 diff --git a/src/main/window/activation/macos-desktop-handoff.ts b/src/main/window/activation/macos-desktop-handoff.ts
-index 1e212a69..0a33a85d 100644
+index 1e212a6..0a33a85 100644
 --- a/src/main/window/activation/macos-desktop-handoff.ts
 +++ b/src/main/window/activation/macos-desktop-handoff.ts
 @@ -1,6 +1,7 @@
@@ -6663,7 +6663,7 @@ index 1e212a69..0a33a85d 100644
  
  /** Batch AppKit open-file events into one desktop launch; one launch per file would create duplicate processes. */
 diff --git a/src/main/window/attach-main-window-services.ts b/src/main/window/attach-main-window-services.ts
-index ee666be8..ac4cdcfd 100644
+index ee666be..ac4cdcf 100644
 --- a/src/main/window/attach-main-window-services.ts
 +++ b/src/main/window/attach-main-window-services.ts
 @@ -9,6 +9,7 @@ import {
@@ -6692,7 +6692,7 @@ index ee666be8..ac4cdcfd 100644
    setRepoRemoteClientNotifier(runtime)
    setWorktreeCatalogRemoteClientNotifier(runtime)
 diff --git a/src/main/window/createMainWindow.ts b/src/main/window/createMainWindow.ts
-index 8bd8813a..da5ae7a8 100644
+index 8bd8813..da5ae7a 100644
 --- a/src/main/window/createMainWindow.ts
 +++ b/src/main/window/createMainWindow.ts
 @@ -135,7 +135,7 @@ export function createMainWindow(
@@ -6705,7 +6705,7 @@ index 8bd8813a..da5ae7a8 100644
      // Save menu-bar space on Windows/Linux; Alt reveals it and macOS uses the system menu.
      autoHideMenuBar: true,
 diff --git a/src/main/window/desktop-integration/app-icon.ts b/src/main/window/desktop-integration/app-icon.ts
-index 61d1a89c..e0fa2d72 100644
+index 61d1a89..e0fa2d7 100644
 --- a/src/main/window/desktop-integration/app-icon.ts
 +++ b/src/main/window/desktop-integration/app-icon.ts
 @@ -5,6 +5,7 @@ import {
@@ -6725,7 +6725,7 @@ index 61d1a89c..e0fa2d72 100644
    if (iconId === CUSTOM_APP_ICON_ID) {
      // A missing import (removed file, copied settings) falls back instead of showing a blank tile.
 diff --git a/src/main/window/desktop-integration/async-window-icon.ts b/src/main/window/desktop-integration/async-window-icon.ts
-index 079316f4..c27d24ae 100644
+index 079316f..c27d24a 100644
 --- a/src/main/window/desktop-integration/async-window-icon.ts
 +++ b/src/main/window/desktop-integration/async-window-icon.ts
 @@ -1,6 +1,7 @@
@@ -6745,7 +6745,7 @@ index 079316f4..c27d24ae 100644
    if (iconId !== CUSTOM_APP_ICON_ID) {
      return builtinIconPath(iconId)
 diff --git a/src/main/window/desktop-integration/macos-press-and-hold-default.ts b/src/main/window/desktop-integration/macos-press-and-hold-default.ts
-index 380e868e..22b40fa2 100644
+index 380e868..22b40fa 100644
 --- a/src/main/window/desktop-integration/macos-press-and-hold-default.ts
 +++ b/src/main/window/desktop-integration/macos-press-and-hold-default.ts
 @@ -18,7 +18,7 @@ const DEFAULTS_TIMEOUT_MS = 5_000
@@ -6758,7 +6758,7 @@ index 380e868e..22b40fa2 100644
  export type PressAndHoldDecision =
    | 'not-macos'
 diff --git a/src/main/window/main-window/main-window-close-lifecycle.ts b/src/main/window/main-window/main-window-close-lifecycle.ts
-index ee49aaf5..e4265bdc 100644
+index ee49aaf..e4265bd 100644
 --- a/src/main/window/main-window/main-window-close-lifecycle.ts
 +++ b/src/main/window/main-window/main-window-close-lifecycle.ts
 @@ -131,10 +131,10 @@ export function installMainWindowCloseLifecycle(args: {
@@ -6775,7 +6775,7 @@ index ee49aaf5..e4265bdc 100644
          }).show()
        } catch {
 diff --git a/src/main/window/ownership/secondary-full-window-opener.ts b/src/main/window/ownership/secondary-full-window-opener.ts
-index 21fe038d..a6bee4a4 100644
+index 21fe038..a6bee4a 100644
 --- a/src/main/window/ownership/secondary-full-window-opener.ts
 +++ b/src/main/window/ownership/secondary-full-window-opener.ts
 @@ -249,8 +249,10 @@ export function createSecondaryFullWindowOpener(deps: {
@@ -6792,7 +6792,7 @@ index 21fe038d..a6bee4a4 100644
        kind: params.kind,
        windowKey: params.windowKey,
 diff --git a/src/main/window/renderer-recovery/renderer-recovery-prompt.ts b/src/main/window/renderer-recovery/renderer-recovery-prompt.ts
-index d47ef6ed..3e753151 100644
+index d47ef6e..3e75315 100644
 --- a/src/main/window/renderer-recovery/renderer-recovery-prompt.ts
 +++ b/src/main/window/renderer-recovery/renderer-recovery-prompt.ts
 @@ -56,7 +56,7 @@ export async function presentRendererRecoveryPrompt(
@@ -6837,7 +6837,7 @@ index d47ef6ed..3e753151 100644
    return { message, detail: `${retried}\n\n${cause}` }
  }
 diff --git a/src/main/window/window-title-status.ts b/src/main/window/window-title-status.ts
-index 09938cd4..0d83c91a 100644
+index 09938cd..0d83c91 100644
 --- a/src/main/window/window-title-status.ts
 +++ b/src/main/window/window-title-status.ts
 @@ -1,4 +1,4 @@
@@ -6875,7 +6875,7 @@ index 09938cd4..0d83c91a 100644
          titles.set(windowKey, formatFullWindowBaseTitle(windowKey, ownedTitle))
        }
 diff --git a/src/main/window/workspace-space-window.ts b/src/main/window/workspace-space-window.ts
-index b8efa253..d6ca5851 100644
+index b8efa25..d6ca585 100644
 --- a/src/main/window/workspace-space-window.ts
 +++ b/src/main/window/workspace-space-window.ts
 @@ -15,7 +15,7 @@ export function createOrFocusWorkspaceSpaceWindow(
@@ -6888,7 +6888,7 @@ index b8efa253..d6ca5851 100644
      nativeSettings,
      getKeybindings,
 diff --git a/src/main/workspace-hooks/folder-setup-runner-files.ts b/src/main/workspace-hooks/folder-setup-runner-files.ts
-index f739b05d..0eb1d0fa 100644
+index f739b05..0eb1d0f 100644
 --- a/src/main/workspace-hooks/folder-setup-runner-files.ts
 +++ b/src/main/workspace-hooks/folder-setup-runner-files.ts
 @@ -4,7 +4,7 @@ import { join } from 'node:path'
@@ -6910,7 +6910,7 @@ index f739b05d..0eb1d0fa 100644
    const entries = await readdir(orcaDir, { withFileTypes: true }).catch(() => [])
    for (const entry of entries) {
 diff --git a/src/main/workspace-hooks/issue-command-file.ts b/src/main/workspace-hooks/issue-command-file.ts
-index 329d2efb..b7741d34 100644
+index 329d2ef..b7741d3 100644
 --- a/src/main/workspace-hooks/issue-command-file.ts
 +++ b/src/main/workspace-hooks/issue-command-file.ts
 @@ -18,7 +18,7 @@ import {
@@ -6923,7 +6923,7 @@ index 329d2efb..b7741d34 100644
  
  export function getIssueCommandFilePath(repoPath: string): string {
 diff --git a/src/main/workspaces/catalog/repo-worktree-catalog-observation.ts b/src/main/workspaces/catalog/repo-worktree-catalog-observation.ts
-index ec512c7e..edc62878 100644
+index ec512c7..edc6287 100644
 --- a/src/main/workspaces/catalog/repo-worktree-catalog-observation.ts
 +++ b/src/main/workspaces/catalog/repo-worktree-catalog-observation.ts
 @@ -104,7 +104,7 @@ export function patchWorktreeObservationHeads(
@@ -6936,7 +6936,7 @@ index ec512c7e..edc62878 100644
      updates.set(canonicalWorktreePath(identity.worktreePath), {
        identity,
 diff --git a/src/main/workspaces/creation/preparation/worktree-create-preparation-orphan-cleanup.ts b/src/main/workspaces/creation/preparation/worktree-create-preparation-orphan-cleanup.ts
-index ddbbe386..45c93c5e 100644
+index ddbbe38..45c93c5 100644
 --- a/src/main/workspaces/creation/preparation/worktree-create-preparation-orphan-cleanup.ts
 +++ b/src/main/workspaces/creation/preparation/worktree-create-preparation-orphan-cleanup.ts
 @@ -109,7 +109,7 @@ async function hasAnyReclaimingSibling(
@@ -6949,7 +6949,7 @@ index ddbbe386..45c93c5e 100644
    repoPath: string,
    workspaceRoot: string,
 diff --git a/src/main/workspaces/creation/preparation/worktree-create-preparation-stale-cleanup.ts b/src/main/workspaces/creation/preparation/worktree-create-preparation-stale-cleanup.ts
-index 86889bde..eb4f65b8 100644
+index 86889bd..eb4f65b 100644
 --- a/src/main/workspaces/creation/preparation/worktree-create-preparation-stale-cleanup.ts
 +++ b/src/main/workspaces/creation/preparation/worktree-create-preparation-stale-cleanup.ts
 @@ -109,7 +109,7 @@ export async function startStalePreparationCleanup(
@@ -6971,7 +6971,7 @@ index 86889bde..eb4f65b8 100644
      for (const prepRoot of candidatePreparationRoots) {
        const rootIsLocal =
 diff --git a/src/main/wsl/discovery/wsl-distro-holder-command.ts b/src/main/wsl/discovery/wsl-distro-holder-command.ts
-index ebae6d27..4936b9e3 100644
+index ebae6d2..4936b9e 100644
 --- a/src/main/wsl/discovery/wsl-distro-holder-command.ts
 +++ b/src/main/wsl/discovery/wsl-distro-holder-command.ts
 @@ -39,7 +39,7 @@ export function buildWslDistroHolderScript(
@@ -6984,7 +6984,7 @@ index ebae6d27..4936b9e3 100644
      // Also any note half-written by a holder killed mid-write.
      'rm -f "$f" "$b" "$b".*',
 diff --git a/src/main/wsl/host-lifecycle/wsl-host-account-migration.ts b/src/main/wsl/host-lifecycle/wsl-host-account-migration.ts
-index 75f19636..a9e29dda 100644
+index 75f1963..a9e29dd 100644
 --- a/src/main/wsl/host-lifecycle/wsl-host-account-migration.ts
 +++ b/src/main/wsl/host-lifecycle/wsl-host-account-migration.ts
 @@ -17,7 +17,7 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
@@ -6997,7 +6997,7 @@ index 75f19636..a9e29dda 100644
  
  // Guest side ends itself too: an abandoned wsl.exe must not leave a root scan running.
 diff --git a/src/main/wsl/host-lifecycle/wsl-host-ssh-orcad-conflict.ts b/src/main/wsl/host-lifecycle/wsl-host-ssh-orcad-conflict.ts
-index 7ead4a40..d13bce85 100644
+index 7ead4a4..d13bce8 100644
 --- a/src/main/wsl/host-lifecycle/wsl-host-ssh-orcad-conflict.ts
 +++ b/src/main/wsl/host-lifecycle/wsl-host-ssh-orcad-conflict.ts
 @@ -17,7 +17,7 @@ export const ORCAD_PUBLIC_KEY_SED = `sed -n 's/.*"publicKeyB64"[[:space:]]*:[[:s
@@ -7010,7 +7010,7 @@ index 7ead4a40..d13bce85 100644
  
  const READ_PUBLIC_KEY = orcadPublicKeyCommand('$HOME')
 diff --git a/src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts b/src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts
-index 1193da1e..a071bbd4 100644
+index 1193da1..a071bbd 100644
 --- a/src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts
 +++ b/src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts
 @@ -22,7 +22,7 @@ import type { WslOrcadHostTarget } from '../orcad/wsl-orcad-host-target'
@@ -7023,7 +7023,7 @@ index 1193da1e..a071bbd4 100644
  const TerminalListSchema = lazyZodSchema(() =>
    z.object({
 diff --git a/src/main/zcode/hook-service.ts b/src/main/zcode/hook-service.ts
-index 68b73116..9a8a01ee 100644
+index 68b7311..9a8a01e 100644
 --- a/src/main/zcode/hook-service.ts
 +++ b/src/main/zcode/hook-service.ts
 @@ -196,7 +196,7 @@ export class ZCodeHookService {
@@ -7036,7 +7036,7 @@ index 68b73116..9a8a01ee 100644
      const readRemote = async (path: string): Promise<ZCodeHookFile> => {
        try {
 diff --git a/src/main/zcode/zcode-plan-api-key-store.ts b/src/main/zcode/zcode-plan-api-key-store.ts
-index 06ae691e..9f32d75f 100644
+index 06ae691..9f32d75 100644
 --- a/src/main/zcode/zcode-plan-api-key-store.ts
 +++ b/src/main/zcode/zcode-plan-api-key-store.ts
 @@ -1,3 +1,4 @@
@@ -7054,7 +7054,7 @@ index 06ae691e..9f32d75f 100644
  
  function encodeApiKeyEnvelope(kind: ZcodePlanApiKeyEnvelope['kind'], payload: Buffer): string {
 diff --git a/src/preload/index.ts b/src/preload/index.ts
-index debd8772..3011fe39 100644
+index debd877..3011fe3 100644
 --- a/src/preload/index.ts
 +++ b/src/preload/index.ts
 @@ -232,6 +232,12 @@ const api = {
@@ -7071,7 +7071,7 @@ index debd8772..3011fe39 100644
      console.error(error)
    }
 diff --git a/src/renderer/index.html b/src/renderer/index.html
-index e967602d..026b1c8c 100644
+index e967602..026b1c8 100644
 --- a/src/renderer/index.html
 +++ b/src/renderer/index.html
 @@ -6,7 +6,7 @@
@@ -7084,7 +7084,7 @@ index e967602d..026b1c8c 100644
    </head>
  
 diff --git a/src/renderer/popout.html b/src/renderer/popout.html
-index a67accd3..c7e08838 100644
+index a67accd..c7e0883 100644
 --- a/src/renderer/popout.html
 +++ b/src/renderer/popout.html
 @@ -2,7 +2,7 @@
@@ -7097,7 +7097,7 @@ index a67accd3..c7e08838 100644
    </head>
  
 diff --git a/src/renderer/space.html b/src/renderer/space.html
-index 8a057b38..177e0525 100644
+index 8a057b3..177e052 100644
 --- a/src/renderer/space.html
 +++ b/src/renderer/space.html
 @@ -2,7 +2,7 @@
@@ -7109,8 +7109,28 @@ index 8a057b38..177e0525 100644
    </head>
    <body>
      <div id="root"></div>
+diff --git a/src/renderer/src/app-shell/AppWorkspaceShell.tsx b/src/renderer/src/app-shell/AppWorkspaceShell.tsx
+index 2e23d91..adcc0f3 100644
+--- a/src/renderer/src/app-shell/AppWorkspaceShell.tsx
++++ b/src/renderer/src/app-shell/AppWorkspaceShell.tsx
+@@ -23,6 +23,7 @@ import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
+ import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
+ import { RightSidebarToggle } from './chrome/RightSidebarToggle'
+ import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
++import { OntologyWorkbenchHost } from '@/components/dyontop/OntologyWorkbenchHost'
+ import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
+ import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
+ 
+@@ -331,6 +332,7 @@ export function AppWorkspaceShell(props: {
+             onToggle={toggleFloatingWorkspace}
+           />
+         ) : null}
++        <OntologyWorkbenchHost />
+       </div>
+     </RecoverableRenderErrorBoundary>
+   )
 diff --git a/src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx b/src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx
-index 9c60b94d..4d092783 100644
+index 9c60b94..4d09278 100644
 --- a/src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx
 +++ b/src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx
 @@ -1,7 +1,8 @@
@@ -7147,7 +7167,7 @@ index 9c60b94d..4d092783 100644
              </ContextMenuTrigger>
              {hasOpenedAppNameMenu ? (
 diff --git a/src/renderer/src/assets/main.css b/src/renderer/src/assets/main.css
-index ba74050d..7f562043 100644
+index ba74050..7f56204 100644
 --- a/src/renderer/src/assets/main.css
 +++ b/src/renderer/src/assets/main.css
 @@ -2716,17 +2716,12 @@ html.native-shell body > .status-bar-change-notice-card {
@@ -7173,7 +7193,7 @@ index ba74050d..7f562043 100644
  
  /* Fixed window controls replace hidden native chrome in every layout mode. */
 diff --git a/src/renderer/src/component-fixtures/fixture-bot-panel.tsx b/src/renderer/src/component-fixtures/fixture-bot-panel.tsx
-index 6d9afea3..8b4239d7 100644
+index 6d9afea..8b4239d 100644
 --- a/src/renderer/src/component-fixtures/fixture-bot-panel.tsx
 +++ b/src/renderer/src/component-fixtures/fixture-bot-panel.tsx
 @@ -192,7 +192,7 @@ export function botPanelPage(open: boolean, chatState: AgentStatusState | null):
@@ -7186,7 +7206,7 @@ index 6d9afea3..8b4239d7 100644
      ],
      agentStatusByPaneKey: acceptedAgentStatuses(
 diff --git a/src/renderer/src/components/bots/BotWslSetupCard.tsx b/src/renderer/src/components/bots/BotWslSetupCard.tsx
-index e94d2005..756d3991 100644
+index e94d200..756d399 100644
 --- a/src/renderer/src/components/bots/BotWslSetupCard.tsx
 +++ b/src/renderer/src/components/bots/BotWslSetupCard.tsx
 @@ -14,7 +14,7 @@ function stepLabel(step: BotWslSetupStage, t: Translate): string {
@@ -7199,7 +7219,7 @@ index e94d2005..756d3991 100644
        return t('bots.new.wslSetup.connecting', 'Connecting')
      case 'finding-agents':
 diff --git a/src/renderer/src/components/bots/bot-presentation.ts b/src/renderer/src/components/bots/bot-presentation.ts
-index 77e97bab..2b68f6f4 100644
+index 77e97ba..2b68f6f 100644
 --- a/src/renderer/src/components/bots/bot-presentation.ts
 +++ b/src/renderer/src/components/bots/bot-presentation.ts
 @@ -34,7 +34,7 @@ const IS_WINDOWS = navigator.userAgent.includes('Windows')
@@ -7212,7 +7232,7 @@ index 77e97bab..2b68f6f4 100644
  
  /** A bot chat its agent refused, as native chat words it. Its host calls itself this computer, so
 diff --git a/src/renderer/src/components/bots/bot-sidebar-entry-fixture.tsx b/src/renderer/src/components/bots/bot-sidebar-entry-fixture.tsx
-index 6777786d..9abf1ec0 100644
+index 6777786..9abf1ec 100644
 --- a/src/renderer/src/components/bots/bot-sidebar-entry-fixture.tsx
 +++ b/src/renderer/src/components/bots/bot-sidebar-entry-fixture.tsx
 @@ -128,7 +128,7 @@ export function fixtureFor(
@@ -7225,7 +7245,7 @@ index 6777786d..9abf1ec0 100644
        ],
        worktreesByRepo: { 'repo-1': worktrees },
 diff --git a/src/renderer/src/components/bots/items/bot-item-link-chips-fixtures.tsx b/src/renderer/src/components/bots/items/bot-item-link-chips-fixtures.tsx
-index 0bea236e..67c7832f 100644
+index 0bea236..67c7832 100644
 --- a/src/renderer/src/components/bots/items/bot-item-link-chips-fixtures.tsx
 +++ b/src/renderer/src/components/bots/items/bot-item-link-chips-fixtures.tsx
 @@ -135,7 +135,7 @@ export const store = {
@@ -7237,8 +7257,197 @@ index 0bea236e..67c7832f 100644
      })
    ]
  }
+diff --git a/src/renderer/src/components/native-chat/NativeChatResolvedView.tsx b/src/renderer/src/components/native-chat/NativeChatResolvedView.tsx
+index bdf680b..1891325 100644
+--- a/src/renderer/src/components/native-chat/NativeChatResolvedView.tsx
++++ b/src/renderer/src/components/native-chat/NativeChatResolvedView.tsx
+@@ -53,6 +53,7 @@ import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-n
+ import { useNativeChatLocalCommandAnswer } from './session/options/terminal/use-native-chat-local-command-answer'
+ import { useNativeChatImageRuntimeContext } from './media/images/native-chat-image-runtime-context'
+ import { appStoreActions } from '@/store/actions'
++import { insertPromptIntoComposerHandle } from '@/components/dyontop/ontology-ui-bridge'
+ 
+ export function NativeChatResolvedView({
+   paneKey,
+@@ -297,7 +298,13 @@ export function NativeChatResolvedView({
+           ) : viewState.kind === 'error' ? (
+             <NativeChatEmptyState kind="error" message={viewState.message} />
+           ) : viewState.kind === 'empty' ? (
+-            <NativeChatEmptyState kind="empty" agent={agent} />
++            <NativeChatEmptyState
++              kind="empty"
++              agent={agent}
++              onInsertPrompt={(text) => {
++                insertPromptIntoComposerHandle(composerRef.current, text)
++              }}
++            />
+           ) : (
+             <NativeChatSubagentTranscripts
+               find={surface.find}
+diff --git a/src/renderer/src/components/native-chat/NativeChatStructuredSession.tsx b/src/renderer/src/components/native-chat/NativeChatStructuredSession.tsx
+index f6083a6..4549237 100644
+--- a/src/renderer/src/components/native-chat/NativeChatStructuredSession.tsx
++++ b/src/renderer/src/components/native-chat/NativeChatStructuredSession.tsx
+@@ -72,6 +72,7 @@ import {
+   NativeChatWorkerApprovalTimeline,
+   nativeChatWorkerApprovalParty
+ } from './worker-approvals/NativeChatWorkerApprovals'
++import { insertPromptIntoComposerHandle } from '@/components/dyontop/ontology-ui-bridge'
+ 
+ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredViewProps, 'mode'>) {
+   const { ownerWorktreeId, turnBot, bot: chatBot } = useBotChatOwner(props)
+@@ -279,7 +280,14 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
+                       kind={viewState.kind}
+                       readFailure={readFailure}
+                       cue={historyPhase !== 'unread'}
+-                      pane={{ slot: install.slot, agent: install.agent, home }}
++                      pane={{
++                        slot: install.slot,
++                        agent: install.agent,
++                        home,
++                        onInsertPrompt: (text) => {
++                          insertPromptIntoComposerHandle(composerRef.current, text)
++                        }
++                      }}
+                     />
+                   ) : (
+                     <NativeChatRowActionsProvider
+diff --git a/src/renderer/src/components/native-chat/composer/NativeChatComposerPane.tsx b/src/renderer/src/components/native-chat/composer/NativeChatComposerPane.tsx
+index 491d31c..5f8a94a 100644
+--- a/src/renderer/src/components/native-chat/composer/NativeChatComposerPane.tsx
++++ b/src/renderer/src/components/native-chat/composer/NativeChatComposerPane.tsx
+@@ -30,6 +30,8 @@ import { useNativeChatComposerAppMenuSelection } from './focus/use-native-chat-c
+ import { useNativeChatComposerSubmit } from './submit/use-native-chat-composer-submit'
+ import { useNativeChatComposerCommandPicker } from './pickers/use-native-chat-composer-command-picker'
+ import { useUploadNotices as useUp } from '../attachments/uploads/native-chat-upload-refusal-copy'
++import { OntologyComposerPromptBar } from '@/components/dyontop/OntologyChatGuide'
++import { insertPromptIntoComposerHandle } from '@/components/dyontop/ontology-ui-bridge'
+ import type * as C from './native-chat-composer-types'
+ 
+ type ComposerHandle = C.NativeChatComposerHandle
+@@ -366,6 +368,20 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
+     const workspace = { terminalTabId, structuredTransport, isWorking }
+     const workspaceFooter =
+       editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
++    const promptToolbar =
++      !editSession &&
++      !launchPrompt &&
++      !pending &&
++      !room &&
++      typeof window !== 'undefined' &&
++      Boolean(window.dyontop) ? (
++        <OntologyComposerPromptBar
++          disabled={disabled}
++          onInsertPrompt={(text) => {
++            insertPromptIntoComposerHandle(localHandle.current, text)
++          }}
++        />
++      ) : undefined
+     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
+     const contextUsage = useNativeChatContextUsageSummary(structuredTransport)
+     const hasNotices = up.notices.length > 0
+@@ -414,7 +430,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
+             sessionOptionsSnapshot={sessionOptions.snapshot}
+             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
+             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
+-            {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage }}
++            {...{ agent, launchPrompt, workspaceFooter, promptToolbar, imageAttachments, contextUsage }}
+             {...fieldOverrides}
+           />
+         </NativeChatComposerRoomProvider>
+diff --git a/src/renderer/src/components/native-chat/composer/editor/NativeChatComposerField.tsx b/src/renderer/src/components/native-chat/composer/editor/NativeChatComposerField.tsx
+index 131bf7b..a0a906f 100644
+--- a/src/renderer/src/components/native-chat/composer/editor/NativeChatComposerField.tsx
++++ b/src/renderer/src/components/native-chat/composer/editor/NativeChatComposerField.tsx
+@@ -90,6 +90,7 @@ export function NativeChatComposerField({
+   agent,
+   launchPrompt,
+   workspaceFooter,
++  promptToolbar,
+   sideChat
+ }: NativeChatComposerFieldProps): React.JSX.Element {
+   const t = useTranslate()
+@@ -259,6 +260,7 @@ export function NativeChatComposerField({
+             )}
+             className="mb-1.5"
+           />
++          {promptToolbar}
+           {joinedCard}
+           <div
+             ref={card}
+diff --git a/src/renderer/src/components/native-chat/host-access/NativeChatEmptyPane.tsx b/src/renderer/src/components/native-chat/host-access/NativeChatEmptyPane.tsx
+index 4c60500..cd0bab2 100644
+--- a/src/renderer/src/components/native-chat/host-access/NativeChatEmptyPane.tsx
++++ b/src/renderer/src/components/native-chat/host-access/NativeChatEmptyPane.tsx
+@@ -10,12 +10,18 @@ export function NativeChatEmptyPane(props: {
+   slot: NativeChatInstallSlotState
+   agent: AgentType
+   home: BotChatHome | null
++  onInsertPrompt?: (prompt: string) => void
+ }): React.JSX.Element {
+-  const { slot, agent, home } = props
++  const { slot, agent, home, onInsertPrompt } = props
+   const persona = useBotChatPersona(home)
+   return slot.kind === 'install' ? (
+     <NativeChatInstallHero slot={slot} agentLabel={structuredAgentLabel(agent)} />
+   ) : (
+-    <NativeChatEmptyState kind="empty" agent={agent} persona={persona} />
++    <NativeChatEmptyState
++      kind="empty"
++      agent={agent}
++      persona={persona}
++      onInsertPrompt={onInsertPrompt}
++    />
+   )
+ }
+diff --git a/src/renderer/src/components/native-chat/host-access/NativeChatEmptyState.tsx b/src/renderer/src/components/native-chat/host-access/NativeChatEmptyState.tsx
+index c6bd9c6..2527c7d 100644
+--- a/src/renderer/src/components/native-chat/host-access/NativeChatEmptyState.tsx
++++ b/src/renderer/src/components/native-chat/host-access/NativeChatEmptyState.tsx
+@@ -7,6 +7,7 @@ import { useScrollEdgeFades } from '@/lib/list-interaction/use-scroll-edge-fades
+ import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+ import { NATIVE_CHAT_EMPTY_STATE_COPY } from '../../../../../shared/native-chat/native-chat-empty-state'
+ import type { NativeChatSession } from '../../../../../shared/native-chat/native-chat-types'
++import { OntologyChatEmptyState } from '@/components/dyontop/OntologyChatGuide'
+ import './native-chat-empty-state.css'
+ 
+ /** Who an empty chat introduces in the agent's place, e.g. a bot. */
+@@ -19,7 +20,8 @@ export function NativeChatEmptyState({
+   agent,
+   persona,
+   retrying = false,
+-  status
++  status,
++  onInsertPrompt
+ }: {
+   kind: 'loading' | 'empty' | 'error' | 'not-agent'
+   message?: string
+@@ -31,6 +33,8 @@ export function NativeChatEmptyState({
+   retrying?: boolean
+   /** Progress the chat is waiting on before it can start, e.g. its workspace being created. */
+   status?: React.ReactNode
++  /** Optional callback to insert a preset prompt into the active composer without submitting. */
++  onInsertPrompt?: (prompt: string) => void
+ }): React.JSX.Element {
+   const t = useTranslate()
+   const {
+@@ -90,6 +94,14 @@ export function NativeChatEmptyState({
+             </p>
+           ) : null}
+           {status}
++          {kind === 'empty' &&
++          !shownPersona &&
++          !status &&
++          onInsertPrompt &&
++          typeof window !== 'undefined' &&
++          Boolean(window.dyontop) ? (
++            <OntologyChatEmptyState onInsertPrompt={onInsertPrompt} />
++          ) : null}
+         </div>
+       </div>
+     </div>
 diff --git a/src/renderer/src/components/native-chat/mcp/native-chat-mcp-server-text.ts b/src/renderer/src/components/native-chat/mcp/native-chat-mcp-server-text.ts
-index bf96f763..b5000300 100644
+index bf96f76..b500030 100644
 --- a/src/renderer/src/components/native-chat/mcp/native-chat-mcp-server-text.ts
 +++ b/src/renderer/src/components/native-chat/mcp/native-chat-mcp-server-text.ts
 @@ -19,7 +19,7 @@ export const isTrayAtRest = (state: AgentSessionMcpPanelState): boolean =>
@@ -7250,8 +7459,20 @@ index bf96f763..b5000300 100644
      case 'claudeai':
        return 'claude.ai'
      case 'project':
+diff --git a/src/renderer/src/components/native-chat/native-chat-composer-field-props.ts b/src/renderer/src/components/native-chat/native-chat-composer-field-props.ts
+index d56ad42..0b67d85 100644
+--- a/src/renderer/src/components/native-chat/native-chat-composer-field-props.ts
++++ b/src/renderer/src/components/native-chat/native-chat-composer-field-props.ts
+@@ -95,6 +95,7 @@ export type NativeChatComposerFieldProps = {
+   agent?: string
+   launchPrompt?: { placeholder: string }
+   workspaceFooter?: React.ReactNode
++  promptToolbar?: React.ReactNode
+   /** Send opens `/btw` and `/side` drafts as side chats here. */
+   sideChat?: boolean
+ }
 diff --git a/src/renderer/src/components/onboarding/OnboardingFlow.tsx b/src/renderer/src/components/onboarding/OnboardingFlow.tsx
-index 10c13913..8d109c7d 100644
+index 10c1391..8d109c7 100644
 --- a/src/renderer/src/components/onboarding/OnboardingFlow.tsx
 +++ b/src/renderer/src/components/onboarding/OnboardingFlow.tsx
 @@ -18,7 +18,8 @@ import { useOnboardingFlow } from './use-onboarding-flow'
@@ -7298,7 +7519,7 @@ index 10c13913..8d109c7d 100644
                  {copy.title}
                </h1>
 diff --git a/src/renderer/src/components/onboarding/landing/Landing.tsx b/src/renderer/src/components/onboarding/landing/Landing.tsx
-index cf40f592..48c88d6a 100644
+index cf40f59..48c88d6 100644
 --- a/src/renderer/src/components/onboarding/landing/Landing.tsx
 +++ b/src/renderer/src/components/onboarding/landing/Landing.tsx
 @@ -26,6 +26,7 @@ import {
@@ -7320,7 +7541,7 @@ index cf40f592..48c88d6a 100644
    // Probe the active execution host, including remote runtimes.
    const { preflightIssues } = useLandingPreflightRuntime()
 diff --git a/src/renderer/src/components/onboarding/landing/landing-github-star-state.ts b/src/renderer/src/components/onboarding/landing/landing-github-star-state.ts
-index 5d45e490..0ec164b8 100644
+index 5d45e49..0ec164b 100644
 --- a/src/renderer/src/components/onboarding/landing/landing-github-star-state.ts
 +++ b/src/renderer/src/components/onboarding/landing/landing-github-star-state.ts
 @@ -1,4 +1,5 @@
@@ -7346,7 +7567,7 @@ index 5d45e490..0ec164b8 100644
      void window.api.gh.checkOrcaStarred().then((result) => {
        if (cancelled) {
 diff --git a/src/renderer/src/components/onboarding/landing/landing-layout.tsx b/src/renderer/src/components/onboarding/landing/landing-layout.tsx
-index a2e9a65f..d4480290 100644
+index a2e9a65..d448029 100644
 --- a/src/renderer/src/components/onboarding/landing/landing-layout.tsx
 +++ b/src/renderer/src/components/onboarding/landing/landing-layout.tsx
 @@ -1,7 +1,6 @@
@@ -7385,7 +7606,7 @@ index a2e9a65f..d4480290 100644
      </>
    )
 diff --git a/src/renderer/src/components/onboarding/landing/landing-preflight-issues.ts b/src/renderer/src/components/onboarding/landing/landing-preflight-issues.ts
-index 49c38ed8..89a2d74a 100644
+index 49c38ed..89a2d74 100644
 --- a/src/renderer/src/components/onboarding/landing/landing-preflight-issues.ts
 +++ b/src/renderer/src/components/onboarding/landing/landing-preflight-issues.ts
 @@ -58,7 +58,7 @@ export function getLandingPreflightIssues(
@@ -7397,8 +7618,80 @@ index 49c38ed8..89a2d74a 100644
        ),
        fixLabel: t('auto.components.Landing.installGitHubCli', 'Install GitHub CLI'),
        fixUrl: 'https://cli.github.com',
+diff --git a/src/renderer/src/components/right-sidebar/activity-bar/right-sidebar-default-activity-items.ts b/src/renderer/src/components/right-sidebar/activity-bar/right-sidebar-default-activity-items.ts
+index 2a5b214..3c25b6c 100644
+--- a/src/renderer/src/components/right-sidebar/activity-bar/right-sidebar-default-activity-items.ts
++++ b/src/renderer/src/components/right-sidebar/activity-bar/right-sidebar-default-activity-items.ts
+@@ -5,6 +5,7 @@ import {
+   House,
+   ListChecks,
+   MessagesSquare,
++  Network,
+   Plug,
+   Users,
+   Workflow
+@@ -48,6 +49,12 @@ export function getDefaultRightSidebarActivityItems({
+       onBotPage: true,
+       labeledTab: isBot
+     },
++    {
++      id: 'ontology',
++      icon: Network,
++      title: t('auto.components.right.sidebar.index.ontology', 'Dynamic Ontology'),
++      shortcut: ''
++    },
+     {
+       id: 'bot-activity',
+       icon: showsHomeTab ? House : Activity,
+diff --git a/src/renderer/src/components/right-sidebar/right-sidebar-panel-content.tsx b/src/renderer/src/components/right-sidebar/right-sidebar-panel-content.tsx
+index 98dae21..10ad045 100644
+--- a/src/renderer/src/components/right-sidebar/right-sidebar-panel-content.tsx
++++ b/src/renderer/src/components/right-sidebar/right-sidebar-panel-content.tsx
+@@ -8,6 +8,7 @@ import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-lo
+ import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
+ 
+ const FolderWorkspaceSourceControl = lazy(rightSidebarPanelLoaders.folderSourceControl)
++const OntologySidebarPanel = lazy(rightSidebarPanelLoaders.ontology)
+ const SourceControl = lazy(rightSidebarPanelLoaders.sourceControl)
+ const ChecksPanel = lazy(rightSidebarPanelLoaders.checks)
+ const PortsPanel = lazy(rightSidebarPanelLoaders.ports)
+@@ -70,6 +71,12 @@ export function RightSidebarPanelContent({
+       data-right-sidebar-panel=""
+     >
+       {effectiveTab === 'explorer' && <ExplorerPanel {...loading} />}
++      {effectiveTab === 'ontology' && (
++        <OntologySidebarPanel.WithFallback
++          {...loading}
++          isVisible={rightSidebarOpen && effectiveTab === 'ontology'}
++        />
++      )}
+       {effectiveTab === 'source-control' &&
+         (isFolderWorkspace ? (
+           rightSidebarOpen && <FolderWorkspaceSourceControl.WithFallback {...loading} />
+diff --git a/src/renderer/src/components/right-sidebar/right-sidebar-panel-loaders.ts b/src/renderer/src/components/right-sidebar/right-sidebar-panel-loaders.ts
+index 70779e8..da8e9fd 100644
+--- a/src/renderer/src/components/right-sidebar/right-sidebar-panel-loaders.ts
++++ b/src/renderer/src/components/right-sidebar/right-sidebar-panel-loaders.ts
+@@ -3,6 +3,7 @@ import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chro
+ 
+ export const rightSidebarPanelLoaders = {
+   explorer: () => import('./file-explorer/panel/FileExplorer'),
++  ontology: () => import('@/components/dyontop/OntologySidebarPanel'),
+   folderSourceControl: () => import('./folder-workspaces/FolderWorkspaceSourceControlPanel'),
+   sourceControl: () => import('./source-control/panel/SourceControl'),
+   checks: () => import('./checks-panel/ChecksPanel'),
+@@ -28,6 +29,9 @@ export function preloadRightSidebarPanel(
+     case 'explorer':
+       FileExplorer.preload()
+       break
++    case 'ontology':
++      void rightSidebarPanelLoaders.ontology().catch(ignore)
++      break
+     case 'source-control':
+       void (
+         isFolderWorkspace
 diff --git a/src/renderer/src/components/settings/page/orca-logo-settings-icon.tsx b/src/renderer/src/components/settings/page/orca-logo-settings-icon.tsx
-index a8646a38..fa20ea27 100644
+index a8646a3..fa20ea2 100644
 --- a/src/renderer/src/components/settings/page/orca-logo-settings-icon.tsx
 +++ b/src/renderer/src/components/settings/page/orca-logo-settings-icon.tsx
 @@ -1,6 +1,6 @@
@@ -7418,7 +7711,7 @@ index a8646a38..fa20ea27 100644
    })
  }
 diff --git a/src/renderer/src/components/settings/repository/hooks/repository-git-hooks-search-entries.ts b/src/renderer/src/components/settings/repository/hooks/repository-git-hooks-search-entries.ts
-index 56bbac6b..39a5b851 100644
+index 56bbac6..39a5b85 100644
 --- a/src/renderer/src/components/settings/repository/hooks/repository-git-hooks-search-entries.ts
 +++ b/src/renderer/src/components/settings/repository/hooks/repository-git-hooks-search-entries.ts
 @@ -241,7 +241,7 @@ export function getRepositoryGitHooksSearchParts(
@@ -7431,7 +7724,7 @@ index 56bbac6b..39a5b851 100644
        ]
      }
 diff --git a/src/renderer/src/components/settings/runtime-environments/managed-servers/managed-server-copy.ts b/src/renderer/src/components/settings/runtime-environments/managed-servers/managed-server-copy.ts
-index 9fbbc7b6..0fd21c4f 100644
+index 9fbbc7b..0fd21c4 100644
 --- a/src/renderer/src/components/settings/runtime-environments/managed-servers/managed-server-copy.ts
 +++ b/src/renderer/src/components/settings/runtime-environments/managed-servers/managed-server-copy.ts
 @@ -264,13 +264,13 @@ export function managedServerOutcomeLabel(
@@ -7451,7 +7744,7 @@ index 9fbbc7b6..0fd21c4f 100644
    }
    if (result.outcome === 'deferred' || result.outcome === 'pending') {
 diff --git a/src/renderer/src/components/settings/shortcuts/ShortcutsPane.tsx b/src/renderer/src/components/settings/shortcuts/ShortcutsPane.tsx
-index 0f9a6a23..b22b0e44 100644
+index 0f9a6a2..b22b0e4 100644
 --- a/src/renderer/src/components/settings/shortcuts/ShortcutsPane.tsx
 +++ b/src/renderer/src/components/settings/shortcuts/ShortcutsPane.tsx
 @@ -200,7 +200,7 @@ export function ShortcutsPane(): React.JSX.Element {
@@ -7464,7 +7757,7 @@ index 0f9a6a23..b22b0e44 100644
                </span>{' '}
                {t('auto.components.settings.ShortcutsPane.4b7ae34062', 'directly.')}
 diff --git a/src/renderer/src/components/settings/ssh/server-actions/server-action-error-fixture.ts b/src/renderer/src/components/settings/ssh/server-actions/server-action-error-fixture.ts
-index c7fc1d11..ecdfddbc 100644
+index c7fc1d1..ecdfddb 100644
 --- a/src/renderer/src/components/settings/ssh/server-actions/server-action-error-fixture.ts
 +++ b/src/renderer/src/components/settings/ssh/server-actions/server-action-error-fixture.ts
 @@ -3,7 +3,7 @@ import { expectElementWraps } from '@/component-fixtures/expect-element-wraps'
@@ -7477,51 +7770,28 @@ index c7fc1d11..ecdfddbc 100644
  }
  
 diff --git a/src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx b/src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx
-index eeb1f0ff..e704282f 100644
+index eeb1f0f..542c8dc 100644
 --- a/src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx
 +++ b/src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx
-@@ -11,7 +11,12 @@ import { RepoMark } from '@/components/repo/RepoMark'
- import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
- 
- import '@/store/project-groups/project-group-owner-routing'
--import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-+import {
-+  getRepoExecutionHostId,
-+  isRepoOnCatalogHost,
-+  toRuntimeExecutionHostId
-+} from '../../../../../../shared/execution-host/execution-host'
-+import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
- import {
-   getHeaderDragRepo,
-   isSingleHostProjectHeader,
-@@ -24,6 +29,7 @@ import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/pres
+@@ -24,6 +24,8 @@ import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/pres
  import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
  import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
  import { resolveProjectGroupHeaderColor } from './project-header-color'
 +import { OntologyLauncher } from '@/components/dyontop/OntologyLauncher'
++import { resolveLocalOrActiveWebProject } from '@/components/dyontop/ontology-ui-bridge'
  import { ProjectHeaderActions } from './ProjectHeaderActions'
  import {
    getProjectGroupHeaderPaddingLeft,
-@@ -155,6 +161,18 @@ export function renderWorktreeSectionHeaderRow(
+@@ -155,6 +157,8 @@ export function renderWorktreeSectionHeaderRow(
      badgeColor: row.repo?.badgeColor
    })
    const folderBackedProjectGroup = folderBackedProjectGroupOf(row, isProjectGroupHeader)
 +  const ontologyProject = isRepoHeader ? row.repo : folderBackedProjectGroup
-+  const activeWebEnv =
-+    typeof window !== 'undefined' &&
-+    (window as unknown as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ === true
-+      ? getActiveWebEnvironmentOrNull()
-+      : null
-+  const isLocalOrActiveWebHost =
-+    ontologyProject !== undefined &&
-+    (isRepoOnCatalogHost(ontologyProject) ||
-+      (activeWebEnv !== null &&
-+        ontologyProject.executionHostId === toRuntimeExecutionHostId(activeWebEnv.id)))
-+  const ontologyProjectId = window.dyontop && isLocalOrActiveWebHost ? ontologyProject.id : undefined
++  const ontologyProjectId = resolveLocalOrActiveWebProject(ontologyProject)?.id
    const projectGroupPathStatus = folderBackedProjectGroupPathStatus(ctx, folderBackedProjectGroup)
    const collapseKey = row.collapseKey ?? row.key
    const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
-@@ -364,8 +382,11 @@ export function renderWorktreeSectionHeaderRow(
+@@ -364,8 +368,11 @@ export function renderWorktreeSectionHeaderRow(
                </div>
              </div>
  
@@ -7535,7 +7805,7 @@ index eeb1f0ff..e704282f 100644
  
                  {isProjectGroupHeader && !row.repo && projectGroupIdForHeader ? (
 diff --git a/src/renderer/src/components/star-nag/StarNagCardBody.tsx b/src/renderer/src/components/star-nag/StarNagCardBody.tsx
-index 33447958..917cfe05 100644
+index 3344795..917cfe0 100644
 --- a/src/renderer/src/components/star-nag/StarNagCardBody.tsx
 +++ b/src/renderer/src/components/star-nag/StarNagCardBody.tsx
 @@ -1,182 +1,12 @@
@@ -7725,7 +7995,7 @@ index 33447958..917cfe05 100644
 +  return null
  }
 diff --git a/src/renderer/src/i18n/i18n.ts b/src/renderer/src/i18n/i18n.ts
-index 4128858f..11b177a0 100644
+index 4128858..11b177a 100644
 --- a/src/renderer/src/i18n/i18n.ts
 +++ b/src/renderer/src/i18n/i18n.ts
 @@ -23,6 +23,7 @@ import type { PluginLanguagePackRegistration } from '../../../shared/plugins/art
@@ -7745,8 +8015,32 @@ index 4128858f..11b177a0 100644
  }
  
  // The provider, onboarding switcher and backend can ask for one locale at once; share the fetch.
+diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
+index 0dcf6a7..e1f22c8 100644
+--- a/src/renderer/src/i18n/locales/en.json
++++ b/src/renderer/src/i18n/locales/en.json
+@@ -17817,6 +17817,7 @@
+             "parentPrChecks": "PR Checks",
+             "creatingWorkspace": "Available when the workspace is ready",
+             "explorer": "Explorer",
++            "ontology": "Dynamic Ontology",
+             "sourceControl": "Source Control",
+             "checks": "Checks",
+             "ports": "Ports",
+diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
+index 844fb3d..3307ba7 100644
+--- a/src/renderer/src/i18n/locales/zh.json
++++ b/src/renderer/src/i18n/locales/zh.json
+@@ -16702,6 +16702,7 @@
+             "parentPrChecks": "PR 检查",
+             "creatingWorkspace": "工作区就绪后可用",
+             "explorer": "资源管理器",
++            "ontology": "动态本体",
+             "sourceControl": "源代码控制",
+             "checks": "检查项",
+             "ports": "端口",
 diff --git a/src/renderer/src/lib/editor/markdown/documents/markdown-document-templates.ts b/src/renderer/src/lib/editor/markdown/documents/markdown-document-templates.ts
-index 268fd608..63c13c1a 100644
+index 268fd60..63c13c1 100644
 --- a/src/renderer/src/lib/editor/markdown/documents/markdown-document-templates.ts
 +++ b/src/renderer/src/lib/editor/markdown/documents/markdown-document-templates.ts
 @@ -7,7 +7,7 @@ import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadat
@@ -7759,7 +8053,7 @@ index 268fd608..63c13c1a 100644
  const MARKDOWN_TEMPLATE_MAX_COUNT = 100
  
 diff --git a/src/renderer/src/lib/workspace/creation/new-workspace.ts b/src/renderer/src/lib/workspace/creation/new-workspace.ts
-index c81efce4..f8f0b93c 100644
+index c81efce..f8f0b93 100644
 --- a/src/renderer/src/lib/workspace/creation/new-workspace.ts
 +++ b/src/renderer/src/lib/workspace/creation/new-workspace.ts
 @@ -37,7 +37,7 @@ export function canUseIssueCommandForLinkedItemProvider(
@@ -7772,7 +8066,7 @@ index c81efce4..f8f0b93c 100644
    template: string,
    vars: { issueNumber: number | null; artifactUrl: string | null }
 diff --git a/src/renderer/src/runtime/files/imports/agent-file-staging.ts b/src/renderer/src/runtime/files/imports/agent-file-staging.ts
-index 9a6153f2..afdab86e 100644
+index 9a6153f..afdab86 100644
 --- a/src/renderer/src/runtime/files/imports/agent-file-staging.ts
 +++ b/src/renderer/src/runtime/files/imports/agent-file-staging.ts
 @@ -44,7 +44,7 @@ export function resolveAgentStagingWorktreePath(
@@ -7794,7 +8088,7 @@ index 9a6153f2..afdab86e 100644
    target: AgentFileStagingTarget,
    sourcePaths: string[],
 diff --git a/src/renderer/src/runtime/files/imports/runtime-file-import-client.ts b/src/renderer/src/runtime/files/imports/runtime-file-import-client.ts
-index 60b66072..cf4a2e5f 100644
+index 60b6607..cf4a2e5 100644
 --- a/src/renderer/src/runtime/files/imports/runtime-file-import-client.ts
 +++ b/src/renderer/src/runtime/files/imports/runtime-file-import-client.ts
 @@ -35,7 +35,7 @@ export async function importExternalPathsToRuntime(
@@ -7807,7 +8101,7 @@ index 60b66072..cf4a2e5f 100644
      /** A person dropped these: the first call may wake a host stopped idle. A drop is no user
       *  activation in Chromium, so the recent-gesture default would read it as automatic. */
 diff --git a/src/renderer/src/ssh/ssh-host-fixable-unavailable-copy.ts b/src/renderer/src/ssh/ssh-host-fixable-unavailable-copy.ts
-index bf2559ad..04a3e5a9 100644
+index bf2559a..04a3e5a 100644
 --- a/src/renderer/src/ssh/ssh-host-fixable-unavailable-copy.ts
 +++ b/src/renderer/src/ssh/ssh-host-fixable-unavailable-copy.ts
 @@ -10,7 +10,7 @@ export function hostFixableUnavailableText(
@@ -7819,8 +8113,20 @@ index bf2559ad..04a3e5a9 100644
        )
      case 'windows_build_unsupported':
        return t(
+diff --git a/src/renderer/src/store/slices/right-sidebar/right-sidebar-route.ts b/src/renderer/src/store/slices/right-sidebar/right-sidebar-route.ts
+index ff92d29..2a8b0da 100644
+--- a/src/renderer/src/store/slices/right-sidebar/right-sidebar-route.ts
++++ b/src/renderer/src/store/slices/right-sidebar/right-sidebar-route.ts
+@@ -43,6 +43,7 @@ export function normalizeRightSidebarRoute(
+   }
+   if (
+     tab === 'explorer' ||
++    tab === 'ontology' ||
+     tab === 'vault' ||
+     tab === 'workspaces' ||
+     tab === 'pr-checks' ||
 diff --git a/src/renderer/src/web/main.tsx b/src/renderer/src/web/main.tsx
-index 0c908fa4..99f0358d 100644
+index 0c908fa..99f0358 100644
 --- a/src/renderer/src/web/main.tsx
 +++ b/src/renderer/src/web/main.tsx
 @@ -53,7 +53,7 @@ function WebRoot(): React.JSX.Element {
@@ -7842,7 +8148,7 @@ index 0c908fa4..99f0358d 100644
          'app.recoverableError.webDescription',
          'Retry the web client or reconnect to the paired runtime.'
 diff --git a/src/renderer/src/web/pairing/WebConnect.tsx b/src/renderer/src/web/pairing/WebConnect.tsx
-index ca477047..cd0f9663 100644
+index ca47704..cd0f966 100644
 --- a/src/renderer/src/web/pairing/WebConnect.tsx
 +++ b/src/renderer/src/web/pairing/WebConnect.tsx
 @@ -33,7 +33,7 @@ export default function WebConnect({
@@ -7915,7 +8221,7 @@ index ca477047..cd0f9663 100644
              spellCheck={false}
            />
 diff --git a/src/renderer/src/web/pairing/web-pairing.ts b/src/renderer/src/web/pairing/web-pairing.ts
-index 622c02bd..7f574522 100644
+index 622c02b..7f57452 100644
 --- a/src/renderer/src/web/pairing/web-pairing.ts
 +++ b/src/renderer/src/web/pairing/web-pairing.ts
 @@ -203,12 +203,52 @@ function base64UrlToBytes(value: string): Uint8Array {
@@ -7979,7 +8285,7 @@ index 622c02bd..7f574522 100644
 +  return rewriteSamePortLocalEndpoint(endpoint)
  }
 diff --git a/src/renderer/src/web/pairing/web-runtime-environment.ts b/src/renderer/src/web/pairing/web-runtime-environment.ts
-index 8dd6fec4..94dc4940 100644
+index 8dd6fec..94dc494 100644
 --- a/src/renderer/src/web/pairing/web-runtime-environment.ts
 +++ b/src/renderer/src/web/pairing/web-runtime-environment.ts
 @@ -8,8 +8,12 @@ import {
@@ -8034,7 +8340,7 @@ index 8dd6fec4..94dc4940 100644
 +  return support === 'session-no-ed25519' && !canUseBrowserLocalStorage()
  }
 diff --git a/src/renderer/src/web/preload-api/app/web-app-api.ts b/src/renderer/src/web/preload-api/app/web-app-api.ts
-index 2b34ce62..1c170c0b 100644
+index 2b34ce6..1c170c0 100644
 --- a/src/renderer/src/web/preload-api/app/web-app-api.ts
 +++ b/src/renderer/src/web/preload-api/app/web-app-api.ts
 @@ -16,7 +16,7 @@ export function createWebAppApi(): Partial<PreloadApi> {
@@ -8047,7 +8353,7 @@ index 2b34ce62..1c170c0b 100644
            devLabel: null,
            devBranch: null,
 diff --git a/src/renderer/src/web/runtime/client/web-runtime-client-error.ts b/src/renderer/src/web/runtime/client/web-runtime-client-error.ts
-index 90b60d34..8e0028a9 100644
+index 90b60d3..8e0028a 100644
 --- a/src/renderer/src/web/runtime/client/web-runtime-client-error.ts
 +++ b/src/renderer/src/web/runtime/client/web-runtime-client-error.ts
 @@ -29,12 +29,12 @@ function webRuntimeAuthFailureMessage(reason: WebRuntimeAuthFailureReason): stri
@@ -8075,7 +8381,7 @@ index 90b60d34..8e0028a9 100644
    }
  }
 diff --git a/src/renderer/src/web/runtime/client/web-runtime-credentials.ts b/src/renderer/src/web/runtime/client/web-runtime-credentials.ts
-index 44f663a3..dbda027e 100644
+index 44f663a..dbda027 100644
 --- a/src/renderer/src/web/runtime/client/web-runtime-credentials.ts
 +++ b/src/renderer/src/web/runtime/client/web-runtime-credentials.ts
 @@ -1,7 +1,9 @@
@@ -8127,7 +8433,7 @@ index 44f663a3..dbda027e 100644
      ...callbacks
    })
 diff --git a/src/renderer/src/web/runtime/client/web-runtime-session.ts b/src/renderer/src/web/runtime/client/web-runtime-session.ts
-index 79d0e7dc..fd3702f8 100644
+index 79d0e7d..fd3702f 100644
 --- a/src/renderer/src/web/runtime/client/web-runtime-session.ts
 +++ b/src/renderer/src/web/runtime/client/web-runtime-session.ts
 @@ -191,7 +191,7 @@ export function resolveEnvironment(selector: string): StoredWebRuntimeEnvironmen
@@ -8162,7 +8468,7 @@ index 79d0e7dc..fd3702f8 100644
  export function assertActiveEnvironment(environmentId: string): void {
    if (requireActiveEnvironment().id !== environmentId) {
 diff --git a/src/renderer/src/web/runtime/security/web-device-key-store.ts b/src/renderer/src/web/runtime/security/web-device-key-store.ts
-index 44acc743..25cb0d2f 100644
+index 44acc74..25cb0d2 100644
 --- a/src/renderer/src/web/runtime/security/web-device-key-store.ts
 +++ b/src/renderer/src/web/runtime/security/web-device-key-store.ts
 @@ -21,6 +21,161 @@ export type WebDeviceKeyStore = {
@@ -8328,7 +8634,7 @@ index 44acc743..25cb0d2f 100644
  export function webDeviceKeyId(hostPublicKeyB64: string, environmentId: string): string {
    return `${hostPublicKeyB64}|${environmentId}`
 diff --git a/src/renderer/src/web/runtime/security/web-device-key.ts b/src/renderer/src/web/runtime/security/web-device-key.ts
-index 779166e7..791ddc50 100644
+index 779166e..791ddc5 100644
 --- a/src/renderer/src/web/runtime/security/web-device-key.ts
 +++ b/src/renderer/src/web/runtime/security/web-device-key.ts
 @@ -1,11 +1,16 @@
@@ -8409,7 +8715,7 @@ index 779166e7..791ddc50 100644
 +  return bytes
 +}
 diff --git a/src/renderer/src/web/runtime/security/web-runtime-credential-source.ts b/src/renderer/src/web/runtime/security/web-runtime-credential-source.ts
-index e7eb893e..a0d13f0d 100644
+index e7eb893..a0d13f0 100644
 --- a/src/renderer/src/web/runtime/security/web-runtime-credential-source.ts
 +++ b/src/renderer/src/web/runtime/security/web-runtime-credential-source.ts
 @@ -4,12 +4,18 @@ import {
@@ -8545,7 +8851,7 @@ index e7eb893e..a0d13f0d 100644
        if (!record || record.deviceId !== deviceId) {
          return false
 diff --git a/src/renderer/src/web/web-preload-api.ts b/src/renderer/src/web/web-preload-api.ts
-index d0264213..5fcb9c1b 100644
+index d026421..5fcb9c1 100644
 --- a/src/renderer/src/web/web-preload-api.ts
 +++ b/src/renderer/src/web/web-preload-api.ts
 @@ -67,9 +67,22 @@ import { readStoredWebRuntimeEnvironment } from './pairing/web-runtime-environme
@@ -8573,7 +8879,7 @@ index d0264213..5fcb9c1b 100644
  
  function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins' | 'speech'> & {
 diff --git a/src/renderer/web-index.html b/src/renderer/web-index.html
-index 397d12f2..7e6f19bf 100644
+index 397d12f..7e6f19b 100644
 --- a/src/renderer/web-index.html
 +++ b/src/renderer/web-index.html
 @@ -3,8 +3,8 @@
@@ -8588,7 +8894,7 @@ index 397d12f2..7e6f19bf 100644
    <body>
      <div id="root"></div>
 diff --git a/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts b/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts
-index 3d3a75bb..faf49cca 100644
+index 3d3a75b..faf49cc 100644
 --- a/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts
 +++ b/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts
 @@ -1,3 +1,4 @@
@@ -8606,7 +8912,7 @@ index 3d3a75bb..faf49cca 100644
  
  // Why: turning an agent off removes its hooks, so any install that reads only the global switch writes them back.
 diff --git a/src/shared/agent-hook-listener/transport/wsl-hook-relay-contract.ts b/src/shared/agent-hook-listener/transport/wsl-hook-relay-contract.ts
-index d0f25ec8..473e6f56 100644
+index d0f25ec..473e6f5 100644
 --- a/src/shared/agent-hook-listener/transport/wsl-hook-relay-contract.ts
 +++ b/src/shared/agent-hook-listener/transport/wsl-hook-relay-contract.ts
 @@ -1,7 +1,7 @@
@@ -8628,7 +8934,7 @@ index d0f25ec8..473e6f56 100644
  
  /** Keep instance keys shell/path-inert on both sides of the boundary. */
 diff --git a/src/shared/app-lifecycle/identity/app-identity.ts b/src/shared/app-lifecycle/identity/app-identity.ts
-index 9a57c484..fc2c18f4 100644
+index 9a57c48..fc2c18f 100644
 --- a/src/shared/app-lifecycle/identity/app-identity.ts
 +++ b/src/shared/app-lifecycle/identity/app-identity.ts
 @@ -1,3 +1,8 @@
@@ -8641,7 +8947,7 @@ index 9a57c484..fc2c18f4 100644
    name: string
    isDev: boolean
 diff --git a/src/shared/app-lifecycle/windows/hidden-window-frame-pump.ts b/src/shared/app-lifecycle/windows/hidden-window-frame-pump.ts
-index 4f011954..c78617b0 100644
+index 4f01195..c78617b 100644
 --- a/src/shared/app-lifecycle/windows/hidden-window-frame-pump.ts
 +++ b/src/shared/app-lifecycle/windows/hidden-window-frame-pump.ts
 @@ -12,7 +12,7 @@ export function shouldPumpHiddenWindowFrames(
@@ -8654,7 +8960,7 @@ index 4f011954..c78617b0 100644
  
  export function formatHiddenWindowFramePumpArgument(): string {
 diff --git a/src/shared/bots/bot-group-record-schema.ts b/src/shared/bots/bot-group-record-schema.ts
-index 77dfa213..166fce42 100644
+index 77dfa21..166fce4 100644
 --- a/src/shared/bots/bot-group-record-schema.ts
 +++ b/src/shared/bots/bot-group-record-schema.ts
 @@ -111,7 +111,7 @@ export const BotGroupSchema = lazyZodSchema(() =>
@@ -8667,7 +8973,7 @@ index 77dfa213..166fce42 100644
      folderWorkspaceId: z.string().min(1),
      createdAt: z.number(),
 diff --git a/src/shared/bots/bot-record-schemas.ts b/src/shared/bots/bot-record-schemas.ts
-index 859c85f4..0d86066e 100644
+index 859c85f..0d86066 100644
 --- a/src/shared/bots/bot-record-schemas.ts
 +++ b/src/shared/bots/bot-record-schemas.ts
 @@ -156,7 +156,7 @@ export const BotSchema = lazyZodSchema(() =>
@@ -8680,7 +8986,7 @@ index 859c85f4..0d86066e 100644
      /** The bot's home folder workspace, in the hidden Bots project group. */
      folderWorkspaceId: z.string().min(1),
 diff --git a/src/shared/browser/network/tunnels/wsl-browser-network-relay-contract.ts b/src/shared/browser/network/tunnels/wsl-browser-network-relay-contract.ts
-index b35a1272..fd9f8e33 100644
+index b35a127..fd9f8e3 100644
 --- a/src/shared/browser/network/tunnels/wsl-browser-network-relay-contract.ts
 +++ b/src/shared/browser/network/tunnels/wsl-browser-network-relay-contract.ts
 @@ -1,6 +1,6 @@
@@ -8692,7 +8998,7 @@ index b35a1272..fd9f8e33 100644
  export const WSL_BROWSER_NETWORK_RELAY_STALE_EXIT_CODE = 72
  export const WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE = 73
 diff --git a/src/shared/file-import/drop-staging-ignore.ts b/src/shared/file-import/drop-staging-ignore.ts
-index fb72341c..8fc4c5e0 100644
+index fb72341..8fc4c5e 100644
 --- a/src/shared/file-import/drop-staging-ignore.ts
 +++ b/src/shared/file-import/drop-staging-ignore.ts
 @@ -1,5 +1,5 @@
@@ -8703,7 +9009,7 @@ index fb72341c..8fc4c5e0 100644
  // Why: `*` also matches the ignore file itself. Un-ignoring it (`!.gitignore`) left
  // `?? .orca/.gitignore` behind, which still blocked a plain workspace delete.
 diff --git a/src/shared/i18n/orca-i18n-instance.ts b/src/shared/i18n/orca-i18n-instance.ts
-index ab7a90c8..d3c73c41 100644
+index ab7a90c..d3c73c4 100644
 --- a/src/shared/i18n/orca-i18n-instance.ts
 +++ b/src/shared/i18n/orca-i18n-instance.ts
 @@ -11,6 +11,7 @@ import { isPseudoLocalizationLocale, pseudoLocalizeString } from './pseudo-local
@@ -8745,7 +9051,7 @@ index ab7a90c8..d3c73c41 100644
      setPluginLanguagePacks: (packs) => {
        if (packs === pluginLanguagePacks) {
 diff --git a/src/shared/keybindings/global-settings.ts b/src/shared/keybindings/global-settings.ts
-index 7b4aa167..c037cc4f 100644
+index 7b4aa16..c037cc4 100644
 --- a/src/shared/keybindings/global-settings.ts
 +++ b/src/shared/keybindings/global-settings.ts
 @@ -4,7 +4,7 @@ export type KeybindingGlobalSettings = {
@@ -8758,7 +9064,7 @@ index 7b4aa167..c037cc4f 100644
    /** Profile-owned defaults; legacy profiles keep their shortcuts without writing the shared file. */
    tabSwitchKeybindingSeed?: 'pending' | 'done' | 'legacy'
 diff --git a/src/shared/orca-profiles/constants.ts b/src/shared/orca-profiles/constants.ts
-index bc22bb0d..d4d45c8f 100644
+index bc22bb0..d4d45c8 100644
 --- a/src/shared/orca-profiles/constants.ts
 +++ b/src/shared/orca-profiles/constants.ts
 @@ -1,4 +1,5 @@
@@ -8787,7 +9093,7 @@ index bc22bb0d..d4d45c8f 100644
  export function getDefaultSettings(homedir: string): GlobalSettings {
 diff --git a/src/shared/orca-profiles/user-configuration-root.ts b/src/shared/orca-profiles/user-configuration-root.ts
 new file mode 100644
-index 00000000..793ca47c
+index 0000000..793ca47
 --- /dev/null
 +++ b/src/shared/orca-profiles/user-configuration-root.ts
 @@ -0,0 +1,6 @@
@@ -8798,7 +9104,7 @@ index 00000000..793ca47c
 +  return resolveStudioProfileDir(process.env, process.platform, home)
 +}
 diff --git a/src/shared/plugins/declarative/plugin-declarative-host-typings.ts b/src/shared/plugins/declarative/plugin-declarative-host-typings.ts
-index 9983ee3a..39a0049e 100644
+index 9983ee3..39a0049 100644
 --- a/src/shared/plugins/declarative/plugin-declarative-host-typings.ts
 +++ b/src/shared/plugins/declarative/plugin-declarative-host-typings.ts
 @@ -7,7 +7,7 @@ import {
@@ -8812,7 +9118,7 @@ index 9983ee3a..39a0049e 100644
      ORCA_HOST_TYPINGS_BEGIN,
 diff --git a/src/shared/product-brand/studio-isolation.ts b/src/shared/product-brand/studio-isolation.ts
 new file mode 100644
-index 00000000..904c1034
+index 0000000..904c103
 --- /dev/null
 +++ b/src/shared/product-brand/studio-isolation.ts
 @@ -0,0 +1,234 @@
@@ -9051,7 +9357,7 @@ index 00000000..904c1034
 +  return value
 +}
 diff --git a/src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json b/src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json
-index 57bd2f0a..5624fec9 100644
+index 57bd2f0..5624fec 100644
 --- a/src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json
 +++ b/src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json
 @@ -1,6 +1,6 @@
@@ -9063,7 +9369,7 @@ index 57bd2f0a..5624fec9 100644
    "readableStateSchemaVersions": [1],
    "daemonProtocolVersion": 75,
 diff --git a/src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.ts b/src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.ts
-index 833b8eaf..1b793cc9 100644
+index 833b8ea..1b793cc 100644
 --- a/src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.ts
 +++ b/src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.ts
 @@ -1,6 +1,6 @@
@@ -9075,7 +9381,7 @@ index 833b8eaf..1b793cc9 100644
    readableStateSchemaVersions: [1],
    daemonProtocolVersion: 75,
 diff --git a/src/shared/remote-runtime/pairing/pairing.ts b/src/shared/remote-runtime/pairing/pairing.ts
-index 5d3a545e..93741fbf 100644
+index 5d3a545..93741fb 100644
 --- a/src/shared/remote-runtime/pairing/pairing.ts
 +++ b/src/shared/remote-runtime/pairing/pairing.ts
 @@ -34,19 +34,15 @@ export function encodePairingOffer(offer: PairingOffer): string {
@@ -9105,7 +9411,7 @@ index 5d3a545e..93741fbf 100644
  
  function extractPairingCodeFromUrl(url: string): string | null {
 diff --git a/src/shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff.ts b/src/shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff.ts
-index 6aead612..2e66776d 100644
+index 6aead61..2e66776 100644
 --- a/src/shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff.ts
 +++ b/src/shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff.ts
 @@ -2,7 +2,7 @@
@@ -9118,7 +9424,7 @@ index 6aead612..2e66776d 100644
  export const ORCAD_UPDATE_NOTICE_FILENAME = 'orcad-update-notice.json'
  
 diff --git a/src/shared/remote-runtime/serve-supervisor/serve-bundle-coordination.ts b/src/shared/remote-runtime/serve-supervisor/serve-bundle-coordination.ts
-index dc51aae2..f6732935 100644
+index dc51aae..f673293 100644
 --- a/src/shared/remote-runtime/serve-supervisor/serve-bundle-coordination.ts
 +++ b/src/shared/remote-runtime/serve-supervisor/serve-bundle-coordination.ts
 @@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
@@ -9131,7 +9437,7 @@ index dc51aae2..f6732935 100644
  /** orcad restarts its own browser helper; under the serve prefix so older installers park it too. */
  export const ORCAD_BROWSER_PARK_LABEL = `${SERVE_LAUNCHD_LABEL_PREFIX}.orcad-browser`
 diff --git a/src/shared/skills/bundled/bundled-skill-locations.ts b/src/shared/skills/bundled/bundled-skill-locations.ts
-index 19e22f04..d6206019 100644
+index 19e22f0..d620601 100644
 --- a/src/shared/skills/bundled/bundled-skill-locations.ts
 +++ b/src/shared/skills/bundled/bundled-skill-locations.ts
 @@ -54,7 +54,7 @@ export function collapseHomePath(path: string, homeDirectory: string): string {
@@ -9143,8 +9449,42 @@ index 19e22f04..d6206019 100644
  }
  
  function agentNames(agents: readonly string[]): string[] {
+diff --git a/src/shared/ui-chrome/ui-chrome-types.ts b/src/shared/ui-chrome/ui-chrome-types.ts
+index 06ba5f3..3e11308 100644
+--- a/src/shared/ui-chrome/ui-chrome-types.ts
++++ b/src/shared/ui-chrome/ui-chrome-types.ts
+@@ -96,6 +96,7 @@ export type TaskResumeState = {
+ 
+ export const STATIC_RIGHT_SIDEBAR_TABS = [
+   'explorer',
++  'ontology',
+   'search',
+   'vault',
+   'workspaces',
+diff --git a/src/shared/updater/agent-cli-update-mode.ts b/src/shared/updater/agent-cli-update-mode.ts
+index b1f22f0..3bc32fd 100644
+--- a/src/shared/updater/agent-cli-update-mode.ts
++++ b/src/shared/updater/agent-cli-update-mode.ts
+@@ -1,6 +1,7 @@
+ import { MAX_CLOCK_ROLLBACK_TOLERANCE_MS } from '../orca-profiles/orca-managed-auth-gate'
+ import { getGoverningTeamCapabilities } from '../orca-profiles/orca-cloud-team-policy'
+ import type { OrcaProfileAuthStatus } from '../orca-profiles/orca-profiles'
++import { STUDIO_ISOLATION_POLICY } from '../product-brand/studio-isolation'
+ 
+ export type AgentCliUpdateMode = 'off' | 'remind' | 'auto'
+ 
+@@ -62,6 +63,9 @@ export function resolveAgentCliUpdateMode(
+     agentCliUpdateMode?: unknown
+   } | null
+ ): AgentCliUpdateMode {
++  if (!STUDIO_ISOLATION_POLICY.allowAutoUpdate) {
++    return 'off'
++  }
+   if (settings?.checkAgentCliUpdates === false) {
+     return 'off'
+   }
 diff --git a/src/shared/worktree/creation/create-preparation.ts b/src/shared/worktree/creation/create-preparation.ts
-index 0ca9cf83..27cabe72 100644
+index 0ca9cf8..27cabe7 100644
 --- a/src/shared/worktree/creation/create-preparation.ts
 +++ b/src/shared/worktree/creation/create-preparation.ts
 @@ -1,5 +1,5 @@
@@ -9156,7 +9496,7 @@ index 0ca9cf83..27cabe72 100644
  const WORKTREE_CREATE_PREPARATION_ID_PATTERN =
    /^([1-9]\d*)-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 diff --git a/src/wsl-guest/agent-hooks/server/agent-hook-endpoint-coordinates.ts b/src/wsl-guest/agent-hooks/server/agent-hook-endpoint-coordinates.ts
-index dde40695..f16347d6 100644
+index dde4069..f16347d 100644
 --- a/src/wsl-guest/agent-hooks/server/agent-hook-endpoint-coordinates.ts
 +++ b/src/wsl-guest/agent-hooks/server/agent-hook-endpoint-coordinates.ts
 @@ -8,7 +8,7 @@ import {
@@ -9169,7 +9509,7 @@ index dde40695..f16347d6 100644
  
  export function defaultEndpointDir(): string {
 diff --git a/src/wsl-guest/agent-hooks/server/agent-hook-server-contract.ts b/src/wsl-guest/agent-hooks/server/agent-hook-server-contract.ts
-index 83e03337..ac716c75 100644
+index 83e0333..ac716c7 100644
 --- a/src/wsl-guest/agent-hooks/server/agent-hook-server-contract.ts
 +++ b/src/wsl-guest/agent-hooks/server/agent-hook-server-contract.ts
 @@ -8,7 +8,7 @@ import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener
@@ -9182,7 +9522,7 @@ index 83e03337..ac716c75 100644
    // Default remote tag avoids main’s dev/prod mismatch warnings.
    env?: string
 diff --git a/src/wsl-guest/plugins/opencode/opencode-canonical-config.ts b/src/wsl-guest/plugins/opencode/opencode-canonical-config.ts
-index db0c3947..78ec94fb 100644
+index db0c394..78ec94f 100644
 --- a/src/wsl-guest/plugins/opencode/opencode-canonical-config.ts
 +++ b/src/wsl-guest/plugins/opencode/opencode-canonical-config.ts
 @@ -5,7 +5,7 @@ import { isInstalledOpenCodePluginCurrent } from '../../../shared/agent-launch/p
@@ -9195,7 +9535,7 @@ index db0c3947..78ec94fb 100644
  export type OpenCodeAgent = 'opencode' | 'opencode2'
  
 diff --git a/src/wsl-guest/plugins/overlays/claude-agent-view-plugin.ts b/src/wsl-guest/plugins/overlays/claude-agent-view-plugin.ts
-index 7bf2c666..37a4acd6 100644
+index 7bf2c66..37a4acd 100644
 --- a/src/wsl-guest/plugins/overlays/claude-agent-view-plugin.ts
 +++ b/src/wsl-guest/plugins/overlays/claude-agent-view-plugin.ts
 @@ -31,7 +31,7 @@ export class RelayClaudeAgentViewPlugin {
@@ -9208,7 +9548,7 @@ index 7bf2c666..37a4acd6 100644
        ),
        configDir
 diff --git a/src/wsl-guest/plugins/overlays/omp-status-extension.ts b/src/wsl-guest/plugins/overlays/omp-status-extension.ts
-index 0347c205..d3d1b0d1 100644
+index 0347c20..d3d1b0d 100644
 --- a/src/wsl-guest/plugins/overlays/omp-status-extension.ts
 +++ b/src/wsl-guest/plugins/overlays/omp-status-extension.ts
 @@ -2,7 +2,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -9221,7 +9561,7 @@ index 0347c205..d3d1b0d1 100644
      mkdirSync(directory, { recursive: true })
      const path = join(directory, 'orca-agent-status.ts')
 diff --git a/src/wsl-guest/plugins/overlays/plugin-overlay.ts b/src/wsl-guest/plugins/overlays/plugin-overlay.ts
-index a4a88775..59b1a04d 100644
+index a4a8877..59b1a04 100644
 --- a/src/wsl-guest/plugins/overlays/plugin-overlay.ts
 +++ b/src/wsl-guest/plugins/overlays/plugin-overlay.ts
 @@ -27,7 +27,7 @@ import {

@@ -17,6 +17,13 @@ type Suggestion = {
   parameters: Record<string, Value>
 }
 type Field = { iri: string; label: string; value: string; kind: string }
+export type ProjectFileRole = 'ontology' | 'mappings' | 'queries' | 'archives' | 'configs' | 'documents'
+export type ProjectOverview = {
+  manifest: { exists: boolean; valid: boolean; workspace?: string; queryFile?: string }
+  counts: Record<ProjectFileRole, number>
+  filesByRole: Record<ProjectFileRole, string[]>
+  services: { sparqlRunning: boolean; sparqlUrl: string; actionRunning: boolean; actionUrl: string }
+}
 export type Result = Partial<Scene> & {
   ok: boolean
   message?: string
@@ -53,6 +60,7 @@ export type Result = Partial<Scene> & {
   choose?: { role: string; options: string[] }[]
   archives?: string[]
   directories?: string[]
+  overview?: ProjectOverview
   response?: { ontology?: string; suggestions?: Suggestion[]; message?: string }
 }
 type Operation = 'project-config' | 'save-config' | 'read-config-file' | 'save-config-file' | 'list-project-files' | 'open' | 'graph' | 'object' | 'neighbors' | 'database-password' | 'connect' | 'suggest' | 'preflight' | 'apply' |
@@ -81,7 +89,25 @@ async function ask(projectId: string, operation: Operation, input?: Record<strin
   }
 }
 
-export default function OntologyWorkspace({ projectId, chinese }: { projectId: string; chinese: boolean }): React.JSX.Element {
+function canSelectTab(tab: string, result: Result | undefined): boolean {
+  if (!result) return tab === 'config'
+  if (tab === 'config') return true
+  if (tab === 'import') return Boolean(result.ok)
+  if (tab === 'runtime') return Boolean(result.graphAvailable || result.config?.files.server)
+  return Boolean(result.graphAvailable)
+}
+
+export default function OntologyWorkspace({
+  projectId,
+  chinese,
+  initialTab = null,
+  openSeq
+}: {
+  projectId: string
+  chinese: boolean
+  initialTab?: 'graph' | 'import' | 'query' | 'runtime' | 'config' | null
+  openSeq?: number
+}): React.JSX.Element {
   const request = useCallback<Request>((operation, input) => ask(projectId, operation, input), [projectId])
   const t = (en: string, zh: string): string => chinese ? zh : en
   const [scene, setScene] = useState<Scene>(empty)
@@ -130,11 +156,17 @@ export default function OntologyWorkspace({ projectId, chinese }: { projectId: s
   const load = useCallback(async () => {
     const result = await request('project-config')
     setProject(result)
-    if (result.graphAvailable) {
+    if (initialTab && canSelectTab(initialTab, result)) {
+      setActive(initialTab)
+    } else if (result.graphAvailable) {
       setActive('graph')
+    } else {
+      setActive('config')
+    }
+    if (result.graphAvailable) {
       void refresh()
     }
-  }, [request, refresh])
+  }, [request, refresh, initialTab, openSeq])
 
   useEffect(() => { void load() }, [load])
 

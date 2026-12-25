@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, readdirSync } from 'node:fs';
-import { lstat, mkdir, mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, open, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -51,6 +51,26 @@ const engineDir = resolve(argValue('--engine-dir', ''));
 const shellDir = resolve(argValue('--shell-dir', dirname(new URL(import.meta.url).pathname)));
 const nodeBin = resolve(argValue('--node-bin', process.execPath));
 const screenshotPath = argValue('--screenshot', '');
+const guideScreenshots = process.argv.includes('--guide-screenshots');
+const guideZhLightPath = argValue(
+  '--guide-zh-light',
+  '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-guide-chat-and-sidebar-zh.png'
+);
+const guideDarkPath = argValue(
+  '--guide-dark',
+  '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-guide-filled-dark.png'
+);
+
+function listStudioJavaPids() {
+  const res = spawnSync('ps', ['-eo', 'pid=,comm=,args='], { encoding: 'utf8' });
+  if (res.status !== 0) return [];
+  return res.stdout
+    .split('\n')
+    .filter(line => /\bjava\b/.test(line) && (line.includes('workspace-cli.jar') || line.includes('dyontop')))
+    .map(line => line.trim().split(/\s+/)[0])
+    .filter(Boolean)
+    .sort();
+}
 
 assert.ok(orcadDir && existsSync(join(orcadDir, 'orcad-server.js')), `Missing orcad-server.js in ${orcadDir}`);
 assert.ok(webRoot && existsSync(join(webRoot, 'web-index.html')), `Missing web-index.html in ${webRoot}`);
@@ -95,6 +115,26 @@ await Promise.all([
 
 await writeFile(join(fakeHostBin, 'orca'), '#!/bin/sh\necho REAL_HOST_ORCA_OK\n', { mode: 0o755 });
 await writeFile(join(fakePoisonShimDir, 'orca'), '#!/bin/sh\necho POISON_SHIM_RAN\nexit 99\n', { mode: 0o755 });
+// Expose only the codex executable itself (never its parent directory) so host `orca` stays isolated.
+// If the host `codex` is a `$HOME`-relative wrapper, invoke the real `@openai/codex` entry directly so redirected HOME works.
+// Keep app-server state out of the guarded personal `home/.codex` fixture directory so Guardrail 2 verifies Studio never touches it.
+const codexTestHome = join(scratch, 'codex-test-home');
+await mkdir(codexTestHome, { recursive: true, mode: 0o700 });
+const codexLookup = spawnSync('which', ['codex'], { encoding: 'utf8' });
+const codexPath = codexLookup.status === 0 ? codexLookup.stdout.trim() : '';
+const realCodexJs = join(homedir(), '.npm-global', 'lib', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+if (codexPath && existsSync(codexPath)) {
+  const rawShim = await readFile(codexPath, 'utf8').catch(() => '');
+  if (rawShim.startsWith('#!') && rawShim.includes('$HOME') && existsSync(realCodexJs)) {
+    await writeFile(
+      join(fakeHostBin, 'codex'),
+      `#!/bin/sh\nCODEX_HOME="${codexTestHome}" exec "${nodeBin}" "${realCodexJs}" "$@"\n`,
+      { mode: 0o755 }
+    );
+  } else {
+    await symlink(codexPath, join(fakeHostBin, 'codex'));
+  }
+}
 
 const stockOrcaHome = join(home, '.orca');
 const stockOrcaConfigLower = join(config, 'orca');
@@ -353,7 +393,7 @@ try {
   assert.deepEqual(webMeta, { mode: 'web', nativeDialogs: false });
 
   async function dismissTransientTips(p) {
-    for (const label of ['Set up later', 'Skip tour', 'Got it']) {
+    for (const label of ['Set up later', 'Skip tour', 'Got it', '稍后设置', '跳过导览', '知道了']) {
       const btn = p.getByRole('button', { name: label, exact: true });
       if (await btn.isVisible({ timeout: 500 }).catch(() => false)) {
         await btn.click().catch(() => {});
@@ -387,6 +427,11 @@ try {
       return false;
     }
   }, { timeout: 20000 });
+
+  // Default agent launches to structured chat so selecting Codex in the + menu opens an empty chat pane.
+  await page.evaluate(async () => {
+    await window.api.settings.set({ agentDefaultSurface: 'chat' });
+  });
 
   // Navigate to bare URL + full reload, then open a second tab — both must reconnect without #pairing=.
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
@@ -459,6 +504,217 @@ try {
     await ontology.getByRole('tab', { name: 'Objects and Actions' }).click();
     await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
     await page.screenshot({ path: screenshotPath });
+  }
+  await ontology.getByRole('button', { name: 'Close', exact: true }).click();
+  await ontology.waitFor({ state: 'hidden' });
+
+  async function waitVisible(locator, timeout) {
+    return locator.waitFor({ state: 'visible', timeout }).then(() => true, () => false);
+  }
+
+  async function ensureWorkspaceAndEmptyChat(p, repoId) {
+    const overview = p.locator('[data-ontology-sidebar-overview]');
+    if (!(await waitVisible(overview, 2000))) {
+      const sampleRow = p.locator(`[data-worktree-id*="${repoId}"]`).first();
+      await sampleRow.waitFor({ state: 'visible', timeout: 15000 });
+      await sampleRow.click();
+      await overview.waitFor({ state: 'visible', timeout: 15000 });
+    }
+    const emptyGuide = p.locator('[data-ontology-empty-guide]');
+    if (!(await waitVisible(emptyGuide, 2000))) {
+      const existingCodexTab = p.locator('[role="tab"]', { hasText: 'Codex' }).first();
+      if (await waitVisible(existingCodexTab, 1500)) {
+        await existingCodexTab.click();
+      }
+    }
+    if (!(await waitVisible(emptyGuide, 1500))) {
+      const createBtn = p.locator('[data-contextual-tour-target="tab-create-menu"]').first();
+      await createBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await createBtn.click();
+      const menu = p.locator('[role="menu"]').first();
+      await menu.waitFor({ state: 'visible', timeout: 10000 });
+      await delay(400);
+      const menuDump = await menu.innerText().catch(() => '<unreadable>');
+      const launchBtn = menu.locator('[data-agent-launch-row] button', { hasText: 'Codex' }).first();
+      const codexItem = menu.getByRole('menuitem', { name: /Codex/ }).first();
+      const codexText = menu.getByText('Codex', { exact: true }).first();
+      if (await waitVisible(launchBtn, 8000)) {
+        await launchBtn.click();
+      } else if (await waitVisible(codexItem, 2000)) {
+        await codexItem.click();
+      } else if (await waitVisible(codexText, 2000)) {
+        await codexText.click();
+      } else {
+        throw new Error(`Could not find Codex chat launch option in + menu:\n${menuDump}`);
+      }
+      await emptyGuide.waitFor({ state: 'visible', timeout: 15000 }).catch(async err => {
+        const tabs = await p.locator('[role="tab"]').allInnerTexts().catch(() => []);
+        const body = await p.locator('body').innerText().catch(() => '<unreadable>');
+        const startCount = await p.getByText(/Start a chat with|开始与/).count().catch(() => -1);
+        throw new Error(`${err.message}\nmenuDump=${JSON.stringify(menuDump.slice(0, 600))}\ntabs=${JSON.stringify(tabs)}\nstartCount=${startCount}\nbody=${body.slice(0, 1000)}`);
+      });
+    }
+  }
+
+  // Verify right-sidebar Dynamic Ontology ('ontology') tab, pure-Node overview (zero Java spawn), shared modal, copy fallback, and reload persistence.
+  const javaBefore = listStudioJavaPids();
+  const sidebarOpenAttr = await page.locator('[data-right-sidebar-open]').count();
+  if (sidebarOpenAttr === 0) {
+    await page.getByRole('button', { name: 'Toggle right sidebar', exact: true }).click();
+  }
+  const ontologyTabBtn = page.locator('[data-activity-item-id="ontology"]');
+  await ontologyTabBtn.waitFor({ timeout: 10000 });
+  await ontologyTabBtn.click();
+  const sidebarPanel = page.locator('[data-ontology-sidebar-panel]');
+  await sidebarPanel.waitFor({ timeout: 10000 });
+  assert.equal(await ontologyTabBtn.getAttribute('aria-current'), 'page', 'Expected ontology sidebar tab active');
+  const overviewCard = sidebarPanel.locator('[data-ontology-sidebar-overview]');
+  if (!(await overviewCard.isVisible({ timeout: 1500 }).catch(() => false))) {
+    // On the initial welcome canvas, no worktree is active yet; select the Maintenance example workspace row.
+    const sampleCard = page.locator(`[data-worktree-id*="${sampleAdded.repo.id}"]`).first();
+    await sampleCard.waitFor({ timeout: 10000 });
+    await sampleCard.click();
+  }
+  await overviewCard.waitFor({ timeout: 10000 });
+  await overviewCard.getByText('Maintenance graph.zip', { exact: true }).first().waitFor({ timeout: 10000 });
+  await overviewCard.getByText('maintenance.rq', { exact: true }).first().waitFor({ timeout: 10000 });
+  await overviewCard.getByText('maintenance.ttl', { exact: true }).waitFor({ timeout: 10000 });
+  await overviewCard.getByText('Site installation.pdf', { exact: true }).first().waitFor({ timeout: 10000 });
+  await overviewCard.getByText('Service handover.docx', { exact: true }).first().waitFor({ timeout: 10000 });
+  await sidebarPanel.getByRole('button', { name: 'Refresh overview', exact: true }).click();
+  await delay(500);
+  const javaAfter = listStudioJavaPids();
+  assert.deepEqual(javaAfter, javaBefore, `Opening/refreshing ontology sidebar spawned Java process(es): before=${javaBefore.join(',')} after=${javaAfter.join(',')}`);
+
+  // Verify en-US chat empty-state guide (4 cards) + plain-HTTP copy + non-submitting insert + composer drawer inside Maintenance example.
+  if (codexPath) {
+    await ensureWorkspaceAndEmptyChat(page, sampleAdded.repo.id);
+    await page.getByText('Start a chat with Codex', { exact: true }).waitFor({ timeout: 15000 });
+    const emptyGuide = page.locator('[data-ontology-empty-guide]');
+    await emptyGuide.waitFor({ state: 'visible', timeout: 15000 });
+    const cardCount = await emptyGuide.locator('[data-ontology-guide-card]').count();
+    assert.equal(cardCount, 4, `Expected 4 empty-state Dynamic Ontology guide cards, got ${cardCount}`);
+    const copyBtn = emptyGuide.locator('[data-ontology-guide-copy="inspection-overview"]');
+    await copyBtn.click();
+    await copyBtn.getByText('Copied', { exact: true }).waitFor({ timeout: 5000 });
+    await emptyGuide.locator('[data-ontology-guide-insert="inspection-overview"]').click();
+    const promptEditor = page.locator('[data-native-chat-prompt-editor="true"]').first();
+    await promptEditor.waitFor({ timeout: 5000 });
+    const draftAfterInsert = await promptEditor.innerText();
+    assert.ok(draftAfterInsert.includes('dyontop workspace tools'), `Expected preset prompt inserted into draft, got: ${draftAfterInsert.slice(0, 160)}`);
+    await page.locator('[data-ontology-composer-prompts-trigger]').first().click();
+    const drawer = page.locator('[data-ontology-composer-prompts-drawer]').first();
+    await drawer.waitFor({ timeout: 5000 });
+    assert.equal(await drawer.locator('[data-ontology-drawer-insert]').count(), 8, 'Expected 8 presets in composer drawer');
+    await drawer.locator('[data-ontology-drawer-insert="sparql-plan"]').click();
+    await drawer.waitFor({ state: 'hidden', timeout: 5000 });
+    const draftAfterDrawer = await promptEditor.innerText();
+    assert.ok(draftAfterDrawer.includes('SQL reformulation plan'), `Expected drawer prompt appended into draft, got: ${draftAfterDrawer.slice(0, 200)}`);
+    await promptEditor.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Backspace');
+  }
+
+  // Verify cross-pane insert from right sidebar (inserts into active chat or falls back to copy when no chat tab is open).
+  await sidebarPanel.locator('[data-ontology-sidebar-insert="inspection-overview"]').click();
+  const sidebarFeedback = sidebarPanel.locator('[data-ontology-sidebar-feedback]').first();
+  await sidebarFeedback.waitFor({ timeout: 5000 });
+  const feedbackKind = await sidebarFeedback.getAttribute('data-ontology-sidebar-feedback');
+  assert.ok(feedbackKind === 'inserted' || feedbackKind === 'copied-fallback', `Unexpected sidebar insert feedback: ${feedbackKind}`);
+  const enEditorAfterSidebar = page.locator('[data-native-chat-prompt-editor="true"]').first();
+  if (await waitVisible(enEditorAfterSidebar, 1500)) {
+    await enEditorAfterSidebar.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Backspace');
+  }
+
+  // Verify shared single-instance workbench modal from right sidebar & quick tab routing.
+  await sidebarPanel.getByRole('button', { name: 'Open Dynamic Ontology Workbench', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Maintenance example · Dynamic ontology' }).waitFor({ timeout: 10000 });
+  assert.equal(await page.getByRole('dialog').count(), 1, 'Expected exactly one shared ontology modal instance');
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+
+  await sidebarPanel.locator('[data-ontology-quick-tab="query"]').click();
+  const sparqlModal = page.getByRole('dialog', { name: 'Maintenance example · Dynamic ontology' });
+  await sparqlModal.waitFor({ timeout: 10000 });
+  await sparqlModal.getByRole('tab', { name: 'SPARQL', selected: true }).waitFor({ timeout: 10000 });
+  await sparqlModal.getByRole('button', { name: 'Close', exact: true }).click();
+  await sparqlModal.waitFor({ state: 'hidden' });
+
+  // Verify reload persistence keeps right sidebar on 'ontology' (orcad Zod + normalizeRightSidebarRoute agree).
+  await delay(600);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Settings', exact: true }).waitFor({ timeout: 30000 });
+  await dismissTransientTips(page);
+  await page.locator('[data-activity-item-id="ontology"][aria-current="page"]').waitFor({ timeout: 15000 });
+  await page.locator('[data-ontology-sidebar-panel]').waitFor({ timeout: 15000 });
+  const reloadedText = await page.locator('body').innerText();
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(reloadedText), `Reloaded web UI leaked Orca/ORCA copy: ${reloadedText.slice(0, 400)}`);
+
+  // Verify zh-CN + Light/Dark modes and optionally capture visual verification screenshots.
+  await page.evaluate(async () => {
+    await window.api.settings.set({ uiLanguage: 'zh', theme: 'light', agentDefaultSurface: 'chat' });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '设置', exact: true }).waitFor({ timeout: 30000 });
+  await page.waitForFunction(() => document.documentElement.lang.startsWith('zh') && !document.documentElement.classList.contains('dark'), { timeout: 15000 });
+  await dismissTransientTips(page);
+  await page.locator('[data-activity-item-id="ontology"][aria-current="page"]').waitFor({ timeout: 15000 });
+  await page.locator('[data-ontology-sidebar-panel]').waitFor({ timeout: 15000 });
+
+  // Verify copy-fallback when no worktree/chat tab is active on the welcome canvas.
+  await page.locator('[data-ontology-sidebar-panel]').getByText('未选中本地项目', { exact: true }).waitFor({ timeout: 10000 });
+  await page.locator('[data-ontology-sidebar-insert="inspection-overview"]').click();
+  await page.locator('[data-ontology-sidebar-feedback="copied-fallback"]').waitFor({ timeout: 5000 });
+
+  // Activate Maintenance example workspace and an empty Codex chat tab.
+  await ensureWorkspaceAndEmptyChat(page, sampleAdded.repo.id);
+  await page.locator('[data-ontology-sidebar-panel]').getByText('打开动态本体工作台', { exact: true }).waitFor({ timeout: 15000 });
+  await page.locator('[data-ontology-sidebar-overview]').getByText('Maintenance graph.zip', { exact: true }).first().waitFor({ timeout: 10000 });
+  await page.locator('[data-ontology-sidebar-overview]').getByText('maintenance.rq', { exact: true }).first().waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('[data-ontology-empty-guide] [data-ontology-guide-card]').count(), 4, 'Expected 4 zh-CN empty-state guide cards');
+  await page.locator('[data-ontology-empty-guide]').getByText('本体模型与映射检视', { exact: true }).waitFor({ timeout: 10000 });
+  await page.locator('[data-ontology-composer-prompts-trigger]').first().getByText('动态本体提示', { exact: true }).waitFor({ timeout: 10000 });
+  const zhLightText = await page.locator('body').innerText();
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(zhLightText), `zh-CN light UI leaked Orca/ORCA copy: ${zhLightText.slice(0, 400)}`);
+  if (guideScreenshots) {
+    await delay(400);
+    await page.screenshot({ path: guideZhLightPath });
+    console.log(`[guide-shot] zh-light emptyGuideVisible=${await page.locator('[data-ontology-empty-guide]').isVisible().catch(() => false)}`);
+  }
+
+  // Verify cross-pane insert populates the active chat draft.
+  await page.locator('[data-ontology-sidebar-insert="inspection-overview"]').click();
+  await page.locator('[data-ontology-sidebar-feedback="inserted"]').waitFor({ timeout: 5000 });
+  const zhInsertedDraft = await page.locator('[data-native-chat-prompt-editor="true"]').first().innerText();
+  assert.ok(zhInsertedDraft.includes('请调用当前项目的 dyontop 工作区工具'), `Expected zh-CN cross-pane insert text, got: ${zhInsertedDraft.slice(0, 200)}`);
+
+  await page.evaluate(async () => {
+    await window.api.settings.set({ uiLanguage: 'zh', theme: 'dark', agentDefaultSurface: 'chat' });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '设置', exact: true }).waitFor({ timeout: 30000 });
+  await page.waitForFunction(() => document.documentElement.lang.startsWith('zh') && document.documentElement.classList.contains('dark'), { timeout: 15000 });
+  await dismissTransientTips(page);
+  await ensureWorkspaceAndEmptyChat(page, sampleAdded.repo.id);
+  await page.locator('[data-ontology-sidebar-panel]').getByText('打开动态本体工作台', { exact: true }).waitFor({ timeout: 15000 });
+  const darkEditor = page.locator('[data-native-chat-prompt-editor="true"]').first();
+  await darkEditor.waitFor({ state: 'visible', timeout: 5000 });
+  await darkEditor.click();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Backspace');
+  await page.locator('[data-ontology-empty-guide] [data-ontology-guide-insert="inspection-overview"]').click();
+  const zhDarkDraft = await darkEditor.innerText();
+  assert.ok(zhDarkDraft.includes('请调用当前项目的 dyontop 工作区工具'), `Expected zh-CN dark draft insert text, got: ${zhDarkDraft.slice(0, 200)}`);
+  await page.locator('[data-ontology-composer-prompts-trigger]').first().click();
+  await page.locator('[data-ontology-composer-prompts-drawer]').first().waitFor({ timeout: 5000 });
+  const zhDarkText = await page.locator('body').innerText();
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(zhDarkText), `zh-CN dark UI leaked Orca/ORCA copy: ${zhDarkText.slice(0, 400)}`);
+  if (guideScreenshots) {
+    await delay(400);
+    await page.screenshot({ path: guideDarkPath });
+    console.log(`[guide-shot] zh-dark drawerVisible=${await page.locator('[data-ontology-composer-prompts-drawer]').isVisible().catch(() => false)}`);
   }
 
   // Security assertions: traversal + external import + unconfirmed apply fail closed.
