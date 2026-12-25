@@ -1,0 +1,517 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { existsSync, readdirSync } from 'node:fs';
+import { lstat, mkdir, mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import http from 'node:http';
+import { createServer } from 'node:net';
+import { homedir, tmpdir } from 'node:os';
+import { delimiter, dirname, join, relative, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from 'playwright-core';
+
+function argValue(flag, fallback) {
+  const index = process.argv.indexOf(flag);
+  return index === -1 ? fallback : process.argv[index + 1];
+}
+
+function findChromiumExecutable() {
+  if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE && existsSync(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE)) {
+    return process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
+  }
+  const cacheRoot = join(homedir(), '.cache', 'ms-playwright');
+  if (existsSync(cacheRoot)) {
+    const dirs = readdirSync(cacheRoot)
+      .filter(name => /^chromium-\d+$/.test(name))
+      .sort()
+      .reverse();
+    for (const dir of dirs) {
+      for (const sub of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
+        const candidate = join(cacheRoot, dir, sub);
+        if (existsSync(candidate)) return candidate;
+      }
+    }
+  }
+  return undefined;
+}
+
+async function pickFreePort() {
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address();
+  await new Promise(resolveClose => server.close(resolveClose));
+  return port;
+}
+
+const orcadDir = resolve(argValue('--orcad-dir', ''));
+const webRoot = resolve(argValue('--web-root', ''));
+const engineDir = resolve(argValue('--engine-dir', ''));
+const shellDir = resolve(argValue('--shell-dir', dirname(new URL(import.meta.url).pathname)));
+const nodeBin = resolve(argValue('--node-bin', process.execPath));
+const screenshotPath = argValue('--screenshot', '');
+
+assert.ok(orcadDir && existsSync(join(orcadDir, 'orcad-server.js')), `Missing orcad-server.js in ${orcadDir}`);
+assert.ok(webRoot && existsSync(join(webRoot, 'web-index.html')), `Missing web-index.html in ${webRoot}`);
+assert.ok(engineDir && existsSync(join(engineDir, 'workspace-cli.jar')), `Missing workspace-cli.jar in ${engineDir}`);
+assert.ok(existsSync(join(shellDir, 'workbench-service.cjs')), `Missing workbench-service.cjs in ${shellDir}`);
+
+const scratch = await mkdtemp(join(process.env.DYONTOP_SMOKE_PARENT || tmpdir(), 'dyontop-web-smoke-'));
+const home = join(scratch, 'home');
+const config = join(scratch, 'config');
+const cache = join(scratch, 'cache');
+const data = join(scratch, 'data');
+const state = join(scratch, 'state');
+const local = join(scratch, 'local');
+const tmp = join(scratch, 'tmp');
+const profile = join(config, 'Dy-Ontop Studio');
+const dataHome = join(data, 'dyontop-studio');
+const sampleProject = join(dataHome, 'Maintenance example');
+const secondProject = join(scratch, 'second-project');
+const legacyRegistry = join(profile, 'mcp-servers', '.orca', 'bot-tools.json');
+const registry = join(profile, 'mcp-servers', '.dyontop', 'bot-tools.json');
+const serverLog = join(scratch, 'orcad.log');
+const ptyReport = join(scratch, 'pty-report.txt');
+const ptyDone = join(scratch, 'pty-done.txt');
+const uid = typeof process.getuid === 'function' ? process.getuid() : 1000;
+
+const fakeHostBin = join(scratch, 'host-bin');
+const fakePoisonShimDir = join(scratch, 'poison-shims', 'linux-orca-cli-shim');
+await Promise.all([
+  mkdir(home, { recursive: true, mode: 0o700 }),
+  mkdir(config, { recursive: true, mode: 0o700 }),
+  mkdir(cache, { recursive: true, mode: 0o700 }),
+  mkdir(data, { recursive: true, mode: 0o700 }),
+  mkdir(state, { recursive: true, mode: 0o700 }),
+  mkdir(local, { recursive: true, mode: 0o700 }),
+  mkdir(tmp, { recursive: true, mode: 0o700 }),
+  mkdir(profile, { recursive: true, mode: 0o700 }),
+  mkdir(dataHome, { recursive: true, mode: 0o700 }),
+  mkdir(secondProject, { recursive: true, mode: 0o700 }),
+  mkdir(fakeHostBin, { recursive: true }),
+  mkdir(fakePoisonShimDir, { recursive: true })
+]);
+
+await writeFile(join(fakeHostBin, 'orca'), '#!/bin/sh\necho REAL_HOST_ORCA_OK\n', { mode: 0o755 });
+await writeFile(join(fakePoisonShimDir, 'orca'), '#!/bin/sh\necho POISON_SHIM_RAN\nexit 99\n', { mode: 0o755 });
+
+const stockOrcaHome = join(home, '.orca');
+const stockOrcaConfigLower = join(config, 'orca');
+const stockOrcaConfigUpper = join(config, 'Orca');
+const stockOrcaCache = join(cache, 'orca');
+const stockOrcaData = join(data, 'orca');
+const stockLocalOrca = join(local, 'Orca');
+const stockTmpDaemon = join(tmp, `.orca-daemon-${uid}`);
+const codexHome = join(home, '.codex');
+const claudeJson = join(home, '.claude.json');
+const claudeSkills = join(home, '.claude', 'skills');
+const cursorDir = join(home, '.cursor');
+const agentsSkills = join(home, '.agents', 'skills');
+const geminiDir = join(home, '.gemini');
+
+const seededFiles = [
+  [join(stockOrcaHome, 'keybindings.json'), '{"existingOrcaConfiguration":true}\n'],
+  [join(stockOrcaHome, 'orca-runtime.json'), '{"runtimeId":"host-real-orca","authToken":"do-not-touch"}\n'],
+  [join(stockOrcaHome, 'orchestration.db'), 'sqlite-sentinel-host-orca'],
+  [join(stockOrcaConfigLower, 'theme.toml'), 'name = "HostTheme"\n'],
+  [join(stockOrcaConfigUpper, 'keybindings.json'), '{"existingOrcaConfiguration":true}\n'],
+  [join(stockOrcaCache, 'appimage', 'marker.txt'), 'host-appimage-cache\n'],
+  [join(stockOrcaData, 'codex-accounts', 'acc.json'), '{"account":"host"}\n'],
+  [join(stockLocalOrca, 'keybindings.json'), '{"existingOrcaConfiguration":true}\n'],
+  [join(stockTmpDaemon, 'terminals', 'host-1.json'), '{"pid":999999,"count":1}\n'],
+  [join(codexHome, 'config.toml'), '# Existing Codex preferences\nmodel = "gpt-5"\n'],
+  [join(codexHome, 'AGENTS.md'), '# Personal Codex instructions\n'],
+  [claudeJson, '{"projects":{},"hasCompletedOnboarding":true}\n'],
+  [join(claudeSkills, 's1', 'SKILL.md'), '---\nname: s1\n---\nPersonal skill\n'],
+  [join(cursorDir, 'mcp.json'), '{"mcpServers":{}}\n'],
+  [join(agentsSkills, 'a1', 'SKILL.md'), '---\nname: a1\n---\nPersonal agent skill\n'],
+  [join(geminiDir, 'settings.json'), '{"theme":"default"}\n']
+];
+for (const [filePath, content] of seededFiles) {
+  await mkdir(dirname(filePath), { recursive: true });
+  await writeFile(filePath, content);
+}
+
+const guardedRoots = [
+  stockOrcaHome, stockOrcaConfigLower, stockOrcaConfigUpper, stockOrcaCache,
+  stockOrcaData, stockLocalOrca, stockTmpDaemon, codexHome, claudeJson,
+  join(home, '.claude'), cursorDir, join(home, '.agents'), geminiDir
+];
+
+async function snapshotPath(target, base, map) {
+  const info = await lstat(target);
+  const rel = relative(base, target);
+  if (info.isFile()) {
+    const content = await readFile(target);
+    map.set(rel, `file:${info.size}:${createHash('sha256').update(content).digest('hex')}`);
+    return;
+  }
+  if (info.isDirectory()) {
+    map.set(rel, 'dir');
+    for (const name of (await readdir(target)).sort()) {
+      await snapshotPath(join(target, name), base, map);
+    }
+  }
+}
+
+async function captureSnapshot() {
+  const entries = new Map();
+  for (const root of guardedRoots) {
+    await snapshotPath(root, scratch, entries);
+  }
+  return Object.fromEntries([...entries.entries()].sort(([a], [b]) => a.localeCompare(b)));
+}
+
+const beforeSnapshot = await captureSnapshot();
+
+// Legacy Studio-internal MCP registry migration fixture.
+const oldEngine = join(scratch, 'previous-build', 'dyontop-engine');
+const customServer = { id: '643ea941-0dd5-4ef1-a35d-5f399b41e228', name: 'custom', command: process.execPath, args: ['--version'] };
+await mkdir(dirname(legacyRegistry), { recursive: true });
+await writeFile(legacyRegistry, JSON.stringify({
+  servers: [
+    {
+      name: 'dyontop',
+      command: join(oldEngine, 'runtime', 'bin', 'java'),
+      args: [
+        `-Ddyontop.home=${oldEngine}`, `-Ddyontop.data=${join(profile, 'engine-data')}`,
+        '-jar', join(oldEngine, 'workspace-cli.jar'), 'agent', 'mcp', '--project', '.', '--import-dir', '.'
+      ]
+    },
+    customServer
+  ]
+}));
+
+const outboundRequests = [];
+const proxyServer = http.createServer((req, res) => {
+  outboundRequests.push(req.url || '');
+  res.writeHead(403, { 'Content-Type': 'text/plain' });
+  res.end('Blocked by web smoke proxy');
+});
+proxyServer.on('connect', (req, socket) => {
+  outboundRequests.push(`CONNECT ${req.url || ''}`);
+  socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+  socket.destroy();
+});
+proxyServer.listen(0, '127.0.0.1');
+await once(proxyServer, 'listening');
+const proxyUrl = `http://127.0.0.1:${proxyServer.address().port}`;
+
+const poisonedEnv = {
+  ORCA_USER_DATA_PATH: stockOrcaConfigUpper,
+  ORCA_USER_DATA: stockOrcaHome,
+  ORCA_E2E_USER_DATA_DIR: join(scratch, 'poison-e2e-ud'),
+  ORCA_E2E_HOME_DIR: join(scratch, 'poison-e2e-home'),
+  ORCA_DEV_USER_DATA_PATH: join(scratch, 'poison-dev-ud'),
+  ORCA_CLI_BIN_DIR: fakePoisonShimDir,
+  ORCA_CLI_COMMAND: join(fakePoisonShimDir, 'orca'),
+  ORCA_CLI_APP_ROOT: '/opt/Orca',
+  ORCA_CLI_CWD: stockOrcaHome,
+  ORCA_APP_EXECUTABLE: '/opt/Orca/orca-ide',
+  ORCA_CODEX_HOME: join(stockOrcaConfigUpper, 'codex-runtime-home', 'home'),
+  ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: join(stockOrcaHome, 'claude-plugin'),
+  ORCA_CLAUDE_CONFIG_DIR: join(stockOrcaHome, 'claude-config'),
+  CLAUDE_CODE_PLUGIN_DIRS: join(stockOrcaHome, 'claude-plugins'),
+  ANTIGRAVITY_APP_DATA_DIR: join(stockOrcaConfigLower, 'agy'),
+  ANTIGRAVITY_CONVERSATION_ID: 'poison-conversation-id',
+  ORCA_TERMINAL_HANDLE: 'poison-handle',
+  ORCA_PANE_KEY: 'poison-pane',
+  ORCA_AGENT_SESSION_ID: 'poison-session',
+  ORCA_BOT_TOOLS_TOKEN: 'poison-bot-token',
+  ORCA_MCP_TOKEN: 'poison-mcp-token',
+  ORCA_ENVIRONMENT: 'poison-env',
+  ORCA_PAIRING_CODE: 'poison-pairing',
+  ORCA_BACKGROUND_LAUNCH: '0',
+  ORCA_PLUGIN_INSTALL_STATS: '1',
+  ORCA_STARTUP_DIAGNOSTICS: '1',
+  ORCA_STARTUP_DIAGNOSTICS_FILE: join(stockOrcaConfigLower, 'poison-diag.log'),
+  STABLY_API_KEY: 'poison-stably-key'
+};
+
+const basePath = [fakePoisonShimDir, fakeHostBin, '/usr/local/bin', '/usr/bin', '/bin'].join(delimiter);
+const env = {
+  ...process.env,
+  ...poisonedEnv,
+  PATH: basePath,
+  HOME: home,
+  USERPROFILE: home,
+  CODEX_HOME: codexHome,
+  XDG_CONFIG_HOME: config,
+  XDG_CACHE_HOME: cache,
+  XDG_DATA_HOME: data,
+  XDG_STATE_HOME: state,
+  LOCALAPPDATA: local,
+  TMPDIR: tmp,
+  TEMP: tmp,
+  TMP: tmp,
+  HTTP_PROXY: proxyUrl,
+  HTTPS_PROXY: proxyUrl,
+  ALL_PROXY: proxyUrl,
+  NO_PROXY: '127.0.0.1,localhost',
+  http_proxy: proxyUrl,
+  https_proxy: proxyUrl,
+  all_proxy: proxyUrl,
+  no_proxy: '127.0.0.1,localhost',
+  DYONTOP_STUDIO: '1',
+  DYONTOP_STUDIO_PROFILE: profile,
+  DYONTOP_STUDIO_DATA: dataHome,
+  DYONTOP_ENGINE_DIR: engineDir,
+  DYONTOP_SHELL_DIR: shellDir
+};
+
+const port = await pickFreePort();
+const logHandle = await open(serverLog, 'a');
+let server;
+let browser;
+
+async function cleanupDaemons() {
+  const daemonDir = join(profile, 'daemon');
+  const names = await readdir(daemonDir).catch(() => []);
+  for (const name of names) {
+    if (!/^daemon-v\d+\.pid$/.test(name)) continue;
+    try {
+      const raw = (await readFile(join(daemonDir, name), 'utf8')).trim();
+      const pid = /^\d+$/.test(raw) ? Number(raw) : Number(JSON.parse(raw)?.pid);
+      if (!Number.isInteger(pid) || pid <= 1) continue;
+      const envBytes = await readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '');
+      if (envBytes.includes(scratch)) process.kill(pid, 'SIGTERM');
+    } catch {}
+  }
+  const runtimeHash = createHash('sha256').update(daemonDir).digest('hex').slice(0, 12);
+  await rm(join(tmp, `.dyontop-daemon-${uid}`, runtimeHash), { recursive: true, force: true }).catch(() => {});
+  await rm(join(`/tmp/.dyontop-daemon-${uid}`, runtimeHash), { recursive: true, force: true }).catch(() => {});
+}
+
+try {
+  server = spawn(
+    nodeBin,
+    [
+      join(orcadDir, 'orcad-server.js'),
+      '--bind', '127.0.0.1',
+      '--port', String(port),
+      '--refuse-public',
+      '--web-client-root', webRoot
+    ],
+    { cwd: orcadDir, env, stdio: ['ignore', logHandle.fd, logHandle.fd] }
+  );
+  await logHandle.close();
+
+  const deadline = Date.now() + 45000;
+  for (;;) {
+    assert.ok(server.exitCode === null && server.signalCode === null, 'orcad exited before becoming ready');
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/web-index.html`, { signal: AbortSignal.timeout(2000) });
+      if (res.status === 200 && existsSync(join(profile, 'orca-runtime.json'))) break;
+    } catch {}
+    assert.ok(Date.now() < deadline, 'orcad did not become ready in time');
+    await delay(250);
+  }
+
+  // Verify legacy MCP migration & starter seeding happened in orcad startup.
+  assert.ok(existsSync(registry), 'Expected .dyontop/bot-tools.json in isolated profile');
+  assert.ok(!existsSync(legacyRegistry), 'Expected legacy .orca/bot-tools.json to be migrated');
+  assert.ok(existsSync(join(sampleProject, 'Maintenance graph.zip')), 'Expected starter Maintenance graph.zip');
+  const savedServers = JSON.parse(await readFile(registry, 'utf8')).servers;
+  assert.equal(savedServers[0].command, join(engineDir, 'runtime', 'bin', 'java'));
+  assert.deepEqual(savedServers[1], customServer);
+
+  // Mint bare base64url pairing offer via bundled CLI (never invoking orca://).
+  const pairRun = spawnSync(
+    nodeBin,
+    [join(orcadDir, 'out', 'cli', 'index.js'), 'pair', '--address', `127.0.0.1:${port}`, '--rotate', '--json'],
+    { cwd: orcadDir, env, encoding: 'utf8', timeout: 30000 }
+  );
+  assert.equal(pairRun.status, 0, pairRun.stderr || pairRun.stdout);
+  const pairEnvelope = JSON.parse(pairRun.stdout);
+  assert.equal(pairEnvelope.ok, true, pairRun.stdout);
+  const offer = pairEnvelope.result.pairingUrl;
+  assert.ok(offer && !offer.includes('://'), `Expected bare base64url offer, got: ${offer}`);
+  const webUrl = `http://127.0.0.1:${port}/web-index.html#pairing=${encodeURIComponent(offer)}`;
+
+  const executablePath = findChromiumExecutable();
+  browser = await chromium.launch({
+    headless: true,
+    ...(executablePath ? { executablePath } : {}),
+    args: ['--no-sandbox', `--proxy-server=${proxyUrl}`, '--proxy-bypass-list=127.0.0.1;localhost']
+  });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(30000);
+  await page.goto(webUrl, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Settings', exact: true }).waitFor({ timeout: 30000 });
+  assert.equal(await page.title(), 'Dynamic Ontop Studio');
+  const webMeta = await page.evaluate(() => ({ mode: window.dyontop?.mode, nativeDialogs: window.dyontop?.nativeDialogs }));
+  assert.deepEqual(webMeta, { mode: 'web', nativeDialogs: false });
+
+  async function dismissTransientTips(p) {
+    for (const label of ['Set up later', 'Skip tour', 'Got it']) {
+      const btn = p.getByRole('button', { name: label, exact: true });
+      if (await btn.isVisible({ timeout: 500 }).catch(() => false)) {
+        await btn.click().catch(() => {});
+      }
+    }
+  }
+
+  await page.getByText('Start a chat with Codex', { exact: true }).waitFor({ timeout: 15000 }).catch(() => {});
+  await dismissTransientTips(page);
+
+  const bodyText = await page.locator('body').innerText();
+  assert.ok(!/\bOrca\b/.test(bodyText), `Visible web UI leaked Orca copy: ${bodyText.slice(0, 400)}`);
+
+  const sampleAdded = await page.evaluate(
+    args => window.api.repos.add(args),
+    { path: sampleProject, displayName: 'Maintenance example', kind: 'folder' }
+  );
+  assert.ok(sampleAdded.repo, sampleAdded.error);
+  const secondAdded = await page.evaluate(
+    args => window.api.repos.add(args),
+    { path: secondProject, displayName: 'Second project', kind: 'folder' }
+  );
+  assert.ok(secondAdded.repo, secondAdded.error);
+
+  await delay(1200);
+  await dismissTransientTips(page);
+
+  const ontologyButton = page.getByRole('button', { name: 'Ontology · Maintenance example', exact: true }).first();
+  await ontologyButton.click();
+  const lateTip = page.getByRole('button', { name: 'Got it', exact: true });
+  if (await lateTip.isVisible({ timeout: 1500 }).catch(() => false)) {
+    await lateTip.click().catch(() => {});
+  }
+  const ontology = page.getByRole('dialog', { name: 'Maintenance example · Dynamic ontology' });
+  await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
+  await ontology.getByLabel('Riverside Plant', { exact: true }).click();
+  await ontology.getByRole('heading', { name: 'Riverside Plant', exact: true }).waitFor();
+
+  // Verify Web dialog fallback for "Link workspace ZIP".
+  await ontology.getByRole('button', { name: 'Link workspace ZIP' }).click();
+  const openModal = page.getByRole('dialog', { name: 'Open a workspace in this project' });
+  await openModal.getByRole('button', { name: 'Maintenance.zip', exact: true }).click();
+  await openModal.getByRole('button', { name: 'Open workspace', exact: true }).click();
+  await openModal.waitFor({ state: 'hidden' });
+  await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
+
+  await ontology.getByRole('button', { name: 'Link workspace ZIP' }).click();
+  const openModal2 = page.getByRole('dialog', { name: 'Open a workspace in this project' });
+  await openModal2.getByRole('button', { name: 'Maintenance graph.zip', exact: true }).click();
+  await openModal2.getByRole('button', { name: 'Open workspace', exact: true }).click();
+  await openModal2.waitFor({ state: 'hidden' });
+  await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
+
+  // Verify Web dialog fallback for Import -> Choose source folder.
+  await ontology.getByRole('tab', { name: 'Import' }).click();
+  await ontology.getByRole('button', { name: 'Choose source folder' }).click();
+  const importModal = page.getByRole('dialog', { name: 'Choose a source folder' });
+  await importModal.getByRole('button', { name: '.', exact: true }).click();
+  await importModal.getByRole('button', { name: 'Preview folder', exact: true }).click();
+  await importModal.waitFor({ state: 'hidden' });
+  await ontology.getByText('maintenance.ttl', { exact: true }).waitFor();
+
+  // Verify SPARQL query + SQL plan.
+  await ontology.getByRole('tab', { name: 'SPARQL' }).click();
+  await ontology.locator('.monaco-editor').getByText(/SELECT.*\?item.*\?type/).first().waitFor();
+  await ontology.getByRole('button', { name: 'Run query' }).click();
+  await ontology.getByRole('columnheader', { name: 'item' }).waitFor();
+  await ontology.getByRole('button', { name: 'SQL plan' }).click();
+  await ontology.getByLabel('Query result').locator('pre').waitFor();
+
+  if (screenshotPath) {
+    await ontology.getByRole('tab', { name: 'Objects and Actions' }).click();
+    await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
+    await page.screenshot({ path: screenshotPath });
+  }
+
+  // Security assertions: traversal + external import + unconfirmed apply fail closed.
+  const projectId = sampleAdded.repo.id;
+  const securityChecks = await page.evaluate(async pid => {
+    const traversalOpen = await window.dyontop.ontology('open', { projectId: pid, workspacePath: '../outside.zip' });
+    const outsideImport = await window.dyontop.ontology('preview-import', { projectId: pid, importDir: '/tmp' });
+    const unconfirmedApply = await window.dyontop.ontology('apply', { projectId: pid, reviewId: 'unreviewed' });
+    return { traversalOpen, outsideImport, unconfirmedApply };
+  }, projectId);
+  assert.equal(securityChecks.traversalOpen.ok, false, 'Path traversal open must fail');
+  assert.equal(securityChecks.outsideImport.ok, false, 'External importDir without allowlist must fail');
+  assert.equal(securityChecks.unconfirmedApply.ok, false, 'Unconfirmed apply must fail');
+
+  // Verify PTY env scrubbing and daemon isolation inside orcad via bundled CLI.
+  const command =
+    `which orca > "${ptyReport}" 2>&1; ` +
+    `orca >> "${ptyReport}" 2>&1; ` +
+    `echo "---ENV---" >> "${ptyReport}"; ` +
+    `env >> "${ptyReport}"; ` +
+    `echo __PTY_DONE__ > "${ptyDone}"`;
+  const termCreate = spawnSync(
+    nodeBin,
+    [
+      join(orcadDir, 'out', 'cli', 'index.js'),
+      'terminal', 'create',
+      '--worktree', `id:${sampleAdded.repo.id}::${sampleProject}`,
+      '--command', command,
+      '--json'
+    ],
+    { cwd: orcadDir, env, encoding: 'utf8', timeout: 30000 }
+  );
+  assert.equal(termCreate.status, 0, termCreate.stderr || termCreate.stdout);
+  const termEnvelope = JSON.parse(termCreate.stdout);
+  const termHandle = termEnvelope?.result?.terminal?.handle;
+  assert.ok(termHandle, `orcad terminal create returned no handle: ${termCreate.stdout}`);
+  const ptyDeadline = Date.now() + 20000;
+  while (!existsSync(ptyDone) && Date.now() < ptyDeadline) await delay(150);
+  assert.ok(existsSync(ptyDone), 'PTY command did not finish');
+  spawnSync(
+    nodeBin,
+    [join(orcadDir, 'out', 'cli', 'index.js'), 'terminal', 'close', '--terminal', termHandle, '--json'],
+    { cwd: orcadDir, env, encoding: 'utf8', timeout: 15000 }
+  );
+
+  const report = await readFile(ptyReport, 'utf8');
+  assert.ok(!report.includes('POISON_SHIM_RAN'), `Foreign shim ran:\n${report}`);
+  assert.ok(report.includes(join(fakeHostBin, 'orca')), `which orca wrong:\n${report}`);
+  assert.ok(report.includes('REAL_HOST_ORCA_OK'), `Host orca missing:\n${report}`);
+  const envLines = (report.split('\n---ENV---\n')[1] || '').split('\n').filter(Boolean);
+  assert.deepEqual(envLines.filter(line => /^(?:ORCA|STABLY)_/i.test(line)), []);
+  assert.equal(envLines.find(line => line.startsWith('TERM_PROGRAM=')), 'TERM_PROGRAM=Dynamic Ontop Studio');
+
+  const daemonDir = join(profile, 'daemon');
+  const pidFiles = (await readdir(daemonDir)).filter(name => /^daemon-v\d+\.pid$/.test(name));
+  assert.ok(pidFiles.length > 0, 'Expected daemon PID file');
+  const rawPid = (await readFile(join(daemonDir, pidFiles[0]), 'utf8')).trim();
+  const daemonPid = /^\d+$/.test(rawPid) ? Number(rawPid) : Number(JSON.parse(rawPid)?.pid);
+  assert.equal((await readFile(`/proc/${daemonPid}/comm`, 'utf8')).trim(), 'dyontop-agents');
+
+  await browser.close();
+  browser = undefined;
+
+  const exited = once(server, 'exit');
+  server.kill('SIGTERM');
+  await Promise.race([exited, delay(15000)]);
+  assert.equal(server.exitCode, 0, `orcad exited with ${server.exitCode}`);
+
+  const afterSnapshot = await captureSnapshot();
+  assert.deepEqual(afterSnapshot, beforeSnapshot, 'Host Orca or personal AI CLI files changed!');
+
+  const forbiddenTraffic = outboundRequests.filter(entry => /(?:orca\.dev|onorca\.dev|posthog\.com|stablyai\/orca)/i.test(entry));
+  assert.deepEqual(forbiddenTraffic, [], `Forbidden outbound traffic: ${forbiddenTraffic.join(', ')}`);
+
+  console.log(
+    `[smoke-web] PASS: bare base64url pairing, Dynamic Ontop Studio web UI, Ontology graph/ZIP/import/SPARQL, ` +
+    `security checks, PTY/daemon isolation, ${Object.keys(beforeSnapshot).length} host paths untouched, zero forbidden traffic.`
+  );
+} catch (error) {
+  const log = await readFile(serverLog, 'utf8').catch(() => '');
+  if (log) console.error(log.slice(-6000));
+  throw error;
+} finally {
+  if (browser) await browser.close().catch(() => {});
+  if (server && server.exitCode === null && server.signalCode === null) {
+    const exited = once(server, 'exit');
+    server.kill('SIGTERM');
+    await Promise.race([exited, delay(5000)]);
+    if (server.exitCode === null && server.signalCode === null) server.kill('SIGKILL');
+  }
+  await cleanupDaemons();
+  proxyServer.close();
+  await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+}
+process.exit(0);

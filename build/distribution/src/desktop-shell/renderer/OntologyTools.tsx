@@ -3,6 +3,7 @@ import Editor from '@monaco-editor/react'
 import { Braces, FolderOpen, Network, Play, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
@@ -96,16 +97,42 @@ export function ImportPanel({ request, chinese, onImported }: {
   const [sources, setSources] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
+  const [folderDialog, setFolderDialog] = useState(false)
+  const [importDir, setImportDir] = useState('.')
+  const [projectDirs, setProjectDirs] = useState<string[]>(['.'])
+  const [saveDialog, setSaveDialog] = useState(false)
+  const [outputPath, setOutputPath] = useState('workspace.zip')
+  const nativeDialogs = window.dyontop?.nativeDialogs !== false
 
-  async function inspect(selection?: Record<string, string>): Promise<void> {
+  async function inspect(selection?: Record<string, string>, chosenDir?: string): Promise<void> {
+    if (!selection && !chosenDir && !nativeDialogs) {
+      setFailure('')
+      setFolderDialog(true)
+      const listing = await request('list-project-files')
+      if (listing.ok && listing.directories) setProjectDirs(listing.directories)
+      return
+    }
     setBusy(true)
     setFailure('')
-    const result = await request('preview-import', selection ? { sources: selection } : undefined)
+    const input = selection ? { sources: selection } : chosenDir ? { importDir: chosenDir } : undefined
+    const result = await request('preview-import', input)
     setBusy(false)
     if (result.ok && !result.canceled) {
+      setFolderDialog(false)
       setPreview(result)
       setSources(selection ?? {})
     } else if (!result.ok) setFailure(result.message ?? t('Could not read the source folder.', '无法读取资料目录。'))
+  }
+
+  async function saveWorkspace(targetPath?: string): Promise<void> {
+    setBusy(true)
+    setFailure('')
+    const result = await request('import-workspace', targetPath ? { sources, outputPath: targetPath } : { sources })
+    setBusy(false)
+    if (result.ok && !result.canceled) {
+      setSaveDialog(false)
+      onImported(result)
+    } else if (!result.ok) setFailure(result.message ?? t('Could not save the workspace.', '无法保存工作区。'))
   }
 
   return (
@@ -132,15 +159,56 @@ export function ImportPanel({ request, chinese, onImported }: {
           </div>)}
           {preview && !preview.ready && !preview.choose?.length && <p role="status" className="text-sm text-muted-foreground">{t('No recognized files in this folder.', '这个文件夹内没有识别到可导入的文件。')}</p>}
           {failure && <p role="alert" className="break-words text-sm text-destructive">{failure}</p>}
-          {preview?.ready && <Button disabled={busy} onClick={async () => {
-            setBusy(true)
-            const result = await request('import-workspace', { sources })
-            setBusy(false)
-            if (result.ok && !result.canceled) onImported(result)
-            else if (!result.ok) setFailure(result.message ?? t('Could not save the workspace.', '无法保存工作区。'))
+          {preview?.ready && <Button disabled={busy} onClick={() => {
+            if (nativeDialogs) {
+              void saveWorkspace()
+            } else {
+              setOutputPath('workspace.zip')
+              setSaveDialog(true)
+            }
           }}>{t('Save and open workspace', '保存并打开工作区')}</Button>}
         </CardContent>
       </Card>
+      <Dialog open={folderDialog} onOpenChange={setFolderDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('Choose a source folder', '选择资料文件夹')}</DialogTitle>
+            <DialogDescription>{t('Enter a project-relative directory or pick one below.', '输入项目内相对目录，或从下方列表选择。')}</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-3" onSubmit={event => { event.preventDefault(); void inspect(undefined, importDir) }}>
+            <Input value={importDir} onChange={event => setImportDir(event.target.value)}
+              aria-label={t('Source folder path', '资料文件夹路径')} placeholder="." required />
+            <div className="max-h-40 space-y-1 overflow-auto rounded-md border border-border p-1.5">
+              {projectDirs.map(item => (
+                <button key={item} type="button" onClick={() => setImportDir(item)}
+                  className={`block w-full rounded px-2 py-1 text-left text-xs hover:bg-accent ${importDir === item ? 'bg-accent font-medium' : ''}`}>
+                  {item}
+                </button>
+              ))}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setFolderDialog(false)}>{t('Cancel', '取消')}</Button>
+              <Button type="submit" disabled={busy || !importDir.trim()}>{t('Preview folder', '预览目录')}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={saveDialog} onOpenChange={setSaveDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('Save the workspace in this project', '在当前项目保存工作区')}</DialogTitle>
+            <DialogDescription>{t('Enter a project-relative .zip filename to save and open.', '输入项目内相对 .zip 文件名以保存并打开。')}</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-3" onSubmit={event => { event.preventDefault(); void saveWorkspace(outputPath) }}>
+            <Input value={outputPath} onChange={event => setOutputPath(event.target.value)}
+              aria-label={t('Output workspace ZIP path', '保存工作区 ZIP 路径')} placeholder="workspace.zip" required />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setSaveDialog(false)}>{t('Cancel', '取消')}</Button>
+              <Button type="submit" disabled={busy || !outputPath.trim()}>{t('Save workspace', '保存工作区')}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </section>
   )
 }

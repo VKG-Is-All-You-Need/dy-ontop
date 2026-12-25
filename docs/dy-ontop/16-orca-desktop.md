@@ -82,3 +82,12 @@ python3 -B build/distribution/src/desktop-shell/package-desktop.py \
 ```
 
 Linux 安装包使用 Debian 的安装和卸载机制。Windows 便携构建用 MSVC 编译带有 Dynamic Ontop 图标和版本资源的启动程序，将上游运行库装入独立的 `runtime` 目录。下载更新通过 Dynamic Ontop Releases。
+
+## 独立 Web 服务模式
+
+除桌面安装包外，Dynamic Ontop Studio 支持通过无 Electron 的 `orcad` 运行时直接提供浏览器工作台：
+
+- 浏览器与 `orcad` 间的所有请求（含动态本体工作台 `dyontop.ontology`）复用同一套 **E2EE WebSocket RPC** 通道、每设备密钥认证和撤销机制，无需额外暴露未加密 HTTP 管理 API。
+- 配对链接采用不含自定义 `orca://` 协议的裸 `base64url` 载荷（`http://<host>:<port>/web-index.html#pairing=<base64url>`）；当浏览器访问地址的端口与配对载荷一致且载荷主机为 `0.0.0.0` / `127.0.0.1` / `localhost` 时，前端自动改写为当前页面的主机名，以便同一链接在局域网/VPN 与 SSH 本地转发之间无缝使用。
+- Web 模式复用纯 Node 的 `studio-engine-init.cjs` 与 `workbench-service.cjs`（`DYONTOP_ENGINE_DIR`、`DYONTOP_SHELL_DIR`），不调用服务端原生弹窗；项目 ZIP 选择、资料目录预览/导入和动作执行确认改用浏览器内对话框完成，`open` / `preview-import` / `import-workspace` 均强制 `realpath` 项目边界校验（外部资料目录须由 `DYONTOP_ALLOW_IMPORT_ROOT` 显式授权），`apply` 仍须经人工确认（`confirmed: true`）。
+- 建议通过 `--bind 0.0.0.0 --port 28762 --refuse-public --web-client-root <web-dir>` 启动（仅接受回环、私有 LAN 和 Tailscale 来源），并使用独立的 `DYONTOP_STUDIO_PROFILE` 与 `DYONTOP_STUDIO_DATA` 目录与宿主机其它实例隔离。

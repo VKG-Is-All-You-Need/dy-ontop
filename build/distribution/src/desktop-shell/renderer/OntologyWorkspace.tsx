@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowDownRight, CircleCheck, FolderOpen, Play, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { OntologyGraph, type ObjectNode, type Scene } from './OntologyGraph'
@@ -30,7 +31,11 @@ export type Result = Partial<Scene> & {
   connected?: boolean
   fields?: Field[]
   reviewId?: string
+  reviewAction?: string
+  reviewOntology?: string
+  reviewEndpoint?: string
   reviewedVersion?: string
+  confirmationRequired?: boolean
   validationCode?: string
   executionId?: string
   kind?: string
@@ -46,9 +51,11 @@ export type Result = Partial<Scene> & {
   ready?: boolean
   selected?: Record<string, string | string[]>
   choose?: { role: string; options: string[] }[]
+  archives?: string[]
+  directories?: string[]
   response?: { ontology?: string; suggestions?: Suggestion[]; message?: string }
 }
-type Operation = 'project-config' | 'save-config' | 'read-config-file' | 'save-config-file' | 'open' | 'graph' | 'object' | 'neighbors' | 'database-password' | 'connect' | 'suggest' | 'preflight' | 'apply' |
+type Operation = 'project-config' | 'save-config' | 'read-config-file' | 'save-config-file' | 'list-project-files' | 'open' | 'graph' | 'object' | 'neighbors' | 'database-password' | 'connect' | 'suggest' | 'preflight' | 'apply' |
   'query' | 'plan' | 'runtime-status' | 'start-sparql' | 'stop-sparql' | 'start-actions' | 'stop-actions' |
   'preview-import' | 'import-workspace'
 
@@ -56,7 +63,7 @@ export type Request = (operation: Operation, input?: Record<string, unknown>) =>
 
 declare global {
   interface Window {
-    dyontop?: { ontology: Request }
+    dyontop?: { mode?: 'desktop' | 'web'; nativeDialogs?: boolean; ontology: Request }
   }
 }
 
@@ -89,6 +96,10 @@ export default function OntologyWorkspace({ projectId, chinese }: { projectId: s
   const [graphKey, setGraphKey] = useState(0)
   const [active, setActive] = useState('config')
   const [showEvidence, setShowEvidence] = useState(false)
+  const [openDialog, setOpenDialog] = useState(false)
+  const [workspacePath, setWorkspacePath] = useState('')
+  const [projectArchives, setProjectArchives] = useState<string[]>([])
+  const nativeDialogs = window.dyontop?.nativeDialogs !== false
   const hasEvidence = scene.nodes.some(isEvidence)
   const visible = useMemo(() => {
     if (showEvidence || !hasEvidence) return scene
@@ -137,11 +148,12 @@ export default function OntologyWorkspace({ projectId, chinese }: { projectId: s
     if ((result ?? project)?.graphAvailable) void refresh()
   }
 
-  async function choose(): Promise<void> {
+  async function submitOpen(path?: string): Promise<void> {
     setPending(true)
     setFailure('')
-    const result = await request('open')
+    const result = await request('open', path ? { workspacePath: path } : undefined)
     if (result.ok && !result.canceled) {
+      setOpenDialog(false)
       setSearch('')
       changed(result)
       setActive('graph')
@@ -150,6 +162,18 @@ export default function OntologyWorkspace({ projectId, chinese }: { projectId: s
       setFailure(result.message ?? t('Could not open the workspace.', '无法打开工作区。'))
     }
     setPending(false)
+  }
+
+  async function choose(): Promise<void> {
+    if (nativeDialogs) {
+      await submitOpen()
+      return
+    }
+    setFailure('')
+    setWorkspacePath(project?.config?.workspace ?? 'workspace.zip')
+    setOpenDialog(true)
+    const listing = await request('list-project-files')
+    if (listing.ok && listing.archives) setProjectArchives(listing.archives)
   }
 
   async function follow(node: ObjectNode): Promise<void> {
@@ -240,6 +264,32 @@ export default function OntologyWorkspace({ projectId, chinese }: { projectId: s
           {!project && <p role="status" className="p-6 text-sm">{t('Reading project configuration…', '正在读取项目配置…')}</p>}
         </TabsContent>
       </Tabs>
+      <Dialog open={openDialog} onOpenChange={setOpenDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('Open a workspace in this project', '打开项目内的工作区')}</DialogTitle>
+            <DialogDescription>{t('Enter a project-relative .zip path or choose one discovered below.', '输入项目内相对 .zip 路径，或从下方列表选择。')}</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-3" onSubmit={event => { event.preventDefault(); void submitOpen(workspacePath) }}>
+            <Input value={workspacePath} onChange={event => setWorkspacePath(event.target.value)}
+              aria-label={t('Workspace ZIP path', '工作区 ZIP 路径')} placeholder="workspace.zip" required />
+            {projectArchives.length > 0 && (
+              <div className="max-h-40 space-y-1 overflow-auto rounded-md border border-border p-1.5">
+                {projectArchives.map(item => (
+                  <button key={item} type="button" onClick={() => setWorkspacePath(item)}
+                    className={`block w-full rounded px-2 py-1 text-left text-xs hover:bg-accent ${workspacePath === item ? 'bg-accent font-medium' : ''}`}>
+                    {item}
+                  </button>
+                ))}
+              </div>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOpenDialog(false)}>{t('Cancel', '取消')}</Button>
+              <Button type="submit" disabled={pending || !workspacePath.trim()}>{t('Open workspace', '打开工作区')}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -395,9 +445,21 @@ function ActionForm({ request, action, ontology, chinese, onApplied }: {
 }): React.JSX.Element {
   const [values, setValues] = useState<Record<string, Value>>(action.parameters)
   const [review, setReview] = useState<Result>()
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
+  const nativeDialogs = window.dyontop?.nativeDialogs !== false
   const t = (en: string, zh: string): string => chinese ? zh : en
+
+  async function executeApply(confirmed?: boolean): Promise<void> {
+    if (!review?.reviewId) return
+    setBusy(true)
+    const result = await request('apply', confirmed ? { reviewId: review.reviewId, confirmed: true } : { reviewId: review.reviewId })
+    setBusy(false)
+    setConfirmOpen(false)
+    if (result.ok && result.executionId) onApplied(result.executionId)
+    else if (!result.canceled) setFeedback(result.message ?? result.response?.message ?? result.validationCode ?? t('Action failed to finish.', '动作未执行完成。'))
+  }
 
   function change(name: string, value: Value): void {
     setReview(undefined)
@@ -431,14 +493,30 @@ function ActionForm({ request, action, ontology, chinese, onApplied }: {
       {review && <p role="status" className={`break-words text-xs ${review.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-destructive'}`}>{review.ok
         ? `${t('Checks passed', '预检通过')}${review.reviewedVersion ? ` · ${t('object version', '对象版本')} ${review.reviewedVersion}` : ''}`
         : review.message ?? review.response?.message ?? review.validationCode ?? t('Checks failed', '预检未通过')}</p>}
-      {review?.ok && <Button type="button" size="sm" disabled={busy} onClick={async () => {
-        setBusy(true)
-        const result = await request('apply', { reviewId: review.reviewId })
-        setBusy(false)
-        if (result.ok && result.executionId) onApplied(result.executionId)
-        else if (!result.canceled) setFeedback(result.message ?? result.response?.message ?? result.validationCode ?? t('Action failed to finish.', '动作未执行完成。'))
+      {review?.ok && <Button type="button" size="sm" disabled={busy} onClick={() => {
+        if (nativeDialogs) {
+          void executeApply()
+        } else {
+          setConfirmOpen(true)
+        }
       }}>{t('Apply Action', '执行动作')}</Button>}
       {feedback && <p role="alert" className="break-words text-xs text-destructive">{feedback}</p>}
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('Apply the reviewed Action?', '确认执行已预检的动作？')}</DialogTitle>
+            <DialogDescription>
+              {`${review?.reviewAction ?? action.actionType.apiName} · ${review?.reviewOntology ?? ontology}`}
+              {review?.reviewEndpoint ? `\n${review.reviewEndpoint}` : ''}
+              {review?.reviewedVersion ? `\n${t('Reviewed object version', '已预检对象版本')}: ${review.reviewedVersion}` : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmOpen(false)}>{t('Cancel', '取消')}</Button>
+            <Button type="button" disabled={busy} onClick={() => void executeApply(true)}>{t('Confirm Apply Action', '确认执行')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </form>
   )
 }

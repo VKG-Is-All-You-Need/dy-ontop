@@ -1,0 +1,674 @@
+const { execFile } = require('node:child_process');
+const { existsSync } = require('node:fs');
+const { lstat, mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } = require('node:fs/promises');
+const { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } = require('node:path');
+const { promisify } = require('node:util');
+const { deploymentKey, launch } = require('./runtime.cjs');
+
+const runProcess = promisify(execFile);
+
+const FOREIGN_ENV_KEY_RE = /^(?:ORCA|STABLY)_/i;
+const SESSION_IDLE_TTL_MS = 60 * 60 * 1000;
+const SESSION_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+const LIST_MAX_DEPTH = 4;
+const LIST_MAX_ITEMS = 200;
+const SKIP_LIST_DIRS = new Set(['.git', 'node_modules', '.dyontop-studio']);
+
+function cleanStudioSubprocessEnv(extra = {}) {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (FOREIGN_ENV_KEY_RE.test(key)) delete env[key];
+  }
+  return { ...env, ...extra };
+}
+
+function relativeProjectFile(root, file) {
+  const path = relative(root, file);
+  if (!path || isAbsolute(path) || path.split(sep).some(part => ['..', '.git'].includes(part.toLowerCase()))) {
+    throw new Error('Choose a file within this project.');
+  }
+  return path.split(sep).join('/');
+}
+
+function isWithinRoot(base, target) {
+  if (target === base) return true;
+  const rel = relative(base, target);
+  return Boolean(rel) && !isAbsolute(rel) && !rel.split(sep).some(part => ['..', '.git'].includes(part.toLowerCase()));
+}
+
+async function resolveImportDirectory(root, rawDir) {
+  if (typeof rawDir !== 'string' || !rawDir.trim() || rawDir.includes('\0')) {
+    throw new Error('Choose a source folder within this project.');
+  }
+  const trimmed = rawDir.trim();
+  const candidate = isAbsolute(trimmed) ? resolve(trimmed) : resolve(root, trimmed);
+  let target;
+  try {
+    target = await realpath(candidate);
+  } catch {
+    throw new Error('The selected source folder is unavailable.');
+  }
+  const info = await stat(target);
+  if (!info.isDirectory()) {
+    throw new Error('Choose a source folder within this project.');
+  }
+  if (isWithinRoot(root, target)) {
+    return target;
+  }
+  const allowedExternal = process.env.DYONTOP_ALLOW_IMPORT_ROOT?.trim();
+  if (allowedExternal) {
+    try {
+      const allowedRoot = await realpath(allowedExternal);
+      if (isWithinRoot(allowedRoot, target)) {
+        return target;
+      }
+    } catch {
+      // Ignore misconfigured external root and fail closed below.
+    }
+  }
+  throw new Error('Choose a source folder within this project.');
+}
+
+async function resolveWorkspaceInputZip(root, rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath.trim() || rawPath.includes('\0')) {
+    throw new Error('Choose a workspace ZIP within this project.');
+  }
+  const candidate = resolve(root, rawPath.trim());
+  let archive;
+  try {
+    archive = await realpath(candidate);
+  } catch {
+    throw new Error('The selected workspace ZIP is unavailable.');
+  }
+  if (!archive.toLowerCase().endsWith('.zip')) {
+    throw new Error('Choose a workspace ZIP file.');
+  }
+  const workspacePath = relativeProjectFile(root, archive);
+  const info = await stat(archive);
+  if (!info.isFile()) {
+    throw new Error('Choose a workspace ZIP file.');
+  }
+  return { archive, workspacePath };
+}
+
+async function resolveOutputZip(root, rawOutput) {
+  if (typeof rawOutput !== 'string' || !rawOutput.trim() || rawOutput.includes('\0')) {
+    throw new Error('Choose an output workspace ZIP path within this project.');
+  }
+  const trimmed = rawOutput.trim();
+  if (!trimmed.toLowerCase().endsWith('.zip')) {
+    throw new Error('Save the workspace as a .zip file.');
+  }
+  const candidate = resolve(root, trimmed);
+  try {
+    const existing = await lstat(candidate);
+    if (existing.isSymbolicLink()) {
+      throw new Error('Choose a file within this project.');
+    }
+    if (existing.isDirectory()) {
+      throw new Error('Save the workspace as a .zip file.');
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const parentPath = dirname(candidate);
+  let parent;
+  try {
+    parent = await realpath(parentPath);
+  } catch {
+    throw new Error('The output folder does not exist inside this project.');
+  }
+  if (!isWithinRoot(root, parent)) {
+    throw new Error('Choose a file within this project.');
+  }
+  const archive = join(parent, basename(candidate));
+  const workspacePath = relativeProjectFile(root, archive);
+  return { archive, workspacePath };
+}
+
+async function listProjectFiles(root) {
+  const archives = [];
+  const directories = ['.'];
+  const queue = [{ dir: root, depth: 0 }];
+
+  while (queue.length > 0 && (archives.length + directories.length) < LIST_MAX_ITEMS) {
+    const { dir, depth } = queue.shift();
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if ((archives.length + directories.length) >= LIST_MAX_ITEMS) break;
+      const nameLower = entry.name.toLowerCase();
+      if (SKIP_LIST_DIRS.has(nameLower)) continue;
+      const fullPath = join(dir, entry.name);
+      let real;
+      try {
+        real = await realpath(fullPath);
+      } catch {
+        continue;
+      }
+      if (!isWithinRoot(root, real)) continue;
+      let rel;
+      try {
+        rel = relativeProjectFile(root, real);
+      } catch {
+        continue;
+      }
+      let info;
+      try {
+        info = await stat(real);
+      } catch {
+        continue;
+      }
+      if (info.isDirectory()) {
+        if (!directories.includes(rel)) directories.push(rel);
+        if (depth + 1 < LIST_MAX_DEPTH) {
+          queue.push({ dir: real, depth: depth + 1 });
+        }
+      } else if (info.isFile() && nameLower.endsWith('.zip')) {
+        if (!archives.includes(rel)) archives.push(rel);
+      }
+    }
+  }
+  archives.sort((a, b) => a.localeCompare(b));
+  const subdirs = directories.slice(1).sort((a, b) => a.localeCompare(b));
+  return { ok: true, archives, directories: ['.', ...subdirs] };
+}
+
+function createOntologyWorkbenchService({ engine, profile, dataHome, sample, resolveProject, uiHooks = null }) {
+  const java = engine ? join(engine, 'runtime', 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : '';
+  const launcher = engine ? join(engine, 'workspace-cli.jar') : '';
+  const sampleWorkspace = sample ? join(sample, 'Maintenance graph.zip') : '';
+  const runtimeData = join(dataHome || profile, 'runtime');
+  const projects = new Map();
+  const sessions = new Map();
+  let disposed = false;
+
+  const sweepTimer = setInterval(() => evictExpiredSessions(), SESSION_SWEEP_INTERVAL_MS);
+  sweepTimer.unref?.();
+
+  async function runtimeFolder(prefix) {
+    await mkdir(runtimeData, { recursive: true, mode: 0o700 });
+    return mkdtemp(join(runtimeData, prefix));
+  }
+
+  function evictExpiredSessions(now = Date.now()) {
+    for (const [key, session] of sessions.entries()) {
+      if (now - session.lastActiveAt > SESSION_IDLE_TTL_MS) {
+        abortSessionReads(session);
+        sessions.delete(key);
+      }
+    }
+  }
+
+  function abortSessionReads(session) {
+    for (const sp of session.projects.values()) {
+      for (const controller of sp.reads.values()) controller.abort();
+      sp.reads.clear();
+    }
+  }
+
+  function projectStateFor(root) {
+    if (!projects.has(root)) {
+      projects.set(root, {
+        root,
+        sparql: null,
+        deployed: null,
+        startingSparql: false,
+        startingActions: false,
+        config: null,
+        configUpdate: false,
+        editing: false,
+        applying: false,
+        generation: 0
+      });
+    }
+    return projects.get(root);
+  }
+
+  function sessionProjectFor(sessionKey, root) {
+    const now = Date.now();
+    evictExpiredSessions(now);
+    if (!sessions.has(sessionKey)) {
+      sessions.set(sessionKey, { lastActiveAt: now, projects: new Map() });
+    }
+    const session = sessions.get(sessionKey);
+    session.lastActiveAt = now;
+    if (!session.projects.has(root)) {
+      session.projects.set(root, {
+        root,
+        jdbcPassword: undefined,
+        service: null,
+        review: null,
+        reads: new Map(),
+        importDirectory: null
+      });
+    }
+    return session.projects.get(root);
+  }
+
+  function resetProjectRuntime(projectState, { clearPasswords = false } = {}) {
+    projectState.sparql?.stop();
+    projectState.deployed?.stop();
+    projectState.sparql = null;
+    projectState.deployed = null;
+    projectState.generation++;
+    for (const session of sessions.values()) {
+      const sp = session.projects.get(projectState.root);
+      if (!sp) continue;
+      for (const controller of sp.reads.values()) controller.abort();
+      sp.reads.clear();
+      sp.service = null;
+      sp.review = null;
+      if (clearPasswords) sp.jdbcPassword = undefined;
+    }
+  }
+
+  function disposeSession(sessionKey, { stopProjectServices = false } = {}) {
+    const session = sessions.get(sessionKey);
+    if (!session) return;
+    abortSessionReads(session);
+    const touchedRoots = [...session.projects.keys()];
+    sessions.delete(sessionKey);
+    if (!stopProjectServices) return;
+    for (const root of touchedRoots) {
+      const stillUsed = [...sessions.values()].some(other => other.projects.has(root));
+      if (!stillUsed) {
+        const ps = projects.get(root);
+        if (ps) resetProjectRuntime(ps, { clearPasswords: true });
+      }
+    }
+  }
+
+  function disposeAll() {
+    disposed = true;
+    clearInterval(sweepTimer);
+    for (const session of sessions.values()) abortSessionReads(session);
+    for (const ps of projects.values()) resetProjectRuntime(ps, { clearPasswords: true });
+    sessions.clear();
+    projects.clear();
+  }
+
+  async function workspace(execState, command, options = [], service = null, signal, input) {
+    const argv = [
+      `-Ddyontop.home=${engine}`, `-Ddyontop.data=${join(profile, 'engine-data')}`,
+      `-Dlogback.configurationFile=${join(engine, 'log', 'logback.xml')}`, '-jar', launcher,
+      'workspace', command, ...(execState.root ? ['--project', execState.root] : []),
+      ...(execState.archive ? ['--workspace', execState.archive] : []), ...options
+    ];
+    if (service) argv.push('--endpoint', service.endpoint);
+    const env = cleanStudioSubprocessEnv();
+    delete env.DYONTOP_ACTION_TOKEN;
+    delete env.DYONTOP_JDBC_PASSWORD;
+    if (service) env.DYONTOP_ACTION_TOKEN = service.token;
+    if (execState.jdbcPassword !== undefined) env.DYONTOP_JDBC_PASSWORD = execState.jdbcPassword;
+    try {
+      const processResult = runProcess(java, argv, {
+        cwd: execState.root, env, signal, windowsHide: true, timeout: 45000, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8'
+      });
+      if (input) {
+        processResult.child.stdin.on('error', () => {});
+        processResult.child.stdin.end(JSON.stringify(input));
+      }
+      const { stdout } = await processResult;
+      return JSON.parse(stdout);
+    } catch (error) {
+      try {
+        return JSON.parse(error.stdout);
+      } catch {
+        return { ok: false, message: 'The Dynamic Ontop engine could not finish this request.' };
+      }
+    }
+  }
+
+  async function configuration(projectState, operation, input) {
+    const result = await workspace({ root: projectState.root }, 'project-ontology', [], null, undefined, { ...input, operation });
+    if (!result.ok && operation === 'read' && projectState.config) {
+      resetProjectRuntime(projectState, { clearPasswords: true });
+      projectState.config = null;
+    }
+    if (result.ok && result.config) {
+      if (projectState.config && JSON.stringify(projectState.config) !== JSON.stringify(result)) {
+        resetProjectRuntime(projectState, { clearPasswords: true });
+      }
+      projectState.config = result;
+    }
+    if (result.ok && operation === 'save-file') {
+      resetProjectRuntime(projectState, { clearPasswords: input.role === 'jdbc' });
+    }
+    return result;
+  }
+
+  async function readLatest(sessionProject, command, options, service) {
+    sessionProject.reads.get(command)?.abort();
+    const controller = new AbortController();
+    sessionProject.reads.set(command, controller);
+    try {
+      return await workspace(sessionProject, command, options, service, controller.signal);
+    } finally {
+      if (sessionProject.reads.get(command) === controller) sessionProject.reads.delete(command);
+    }
+  }
+
+  async function handle(sessionKey, operation, input = {}, context = {}) {
+    if (disposed) return { ok: false, message: 'The Studio workbench is shutting down.' };
+    if (!engine || !existsSync(launcher) || !existsSync(java)) {
+      return { ok: false, message: 'Dynamic Ontop engine is not configured on this server.' };
+    }
+    const resolver = context.resolveProject || resolveProject;
+    const isDisposed = context.isDisposed || (() => disposed);
+    const uiContext = context.uiContext;
+
+    const project = typeof input.projectId === 'string' && resolver?.(input.projectId);
+    if (!project) return { ok: false, message: 'Open a local Studio project to use its dynamic ontology.' };
+    let root;
+    try {
+      root = await realpath(project);
+    } catch {
+      return { ok: false, message: 'The selected project folder is unavailable.' };
+    }
+    if (isDisposed()) return { ok: false, message: 'The Studio window closed.' };
+
+    const projectState = projectStateFor(root);
+    const sessionProject = sessionProjectFor(sessionKey, root);
+
+    if (operation === 'list-project-files') {
+      return listProjectFiles(root);
+    }
+
+    if (projectState.applying || projectState.configUpdate || projectState.editing) {
+      return { ok: false, message: 'Wait for the project operation to finish.' };
+    }
+
+    if (['project-config', 'save-config', 'read-config-file', 'save-config-file', 'open', 'import-workspace'].includes(operation)) {
+      projectState.configUpdate = true;
+      const writes = !['project-config', 'read-config-file'].includes(operation);
+      if (writes) projectState.editing = true;
+      try {
+        switch (operation) {
+          case 'project-config':
+            return await configuration(projectState, 'read');
+          case 'save-config':
+            return await configuration(projectState, 'save', { config: input.config, revision: input.revision });
+          case 'read-config-file':
+            return await configuration(projectState, 'read-file', { role: input.role });
+          case 'save-config-file':
+            return await configuration(projectState, 'save-file', {
+              role: input.role, content: input.content, revision: input.revision, configRevision: input.configRevision
+            });
+          case 'open': {
+            const before = await configuration(projectState, 'read');
+            if (!before.ok) return before;
+            let archive;
+            let workspacePath;
+            if (typeof input.workspacePath === 'string' && input.workspacePath.trim()) {
+              ({ archive, workspacePath } = await resolveWorkspaceInputZip(root, input.workspacePath));
+            } else if (uiHooks?.openWorkspaceFile) {
+              const selected = await uiHooks.openWorkspaceFile({ root, uiContext });
+              if (!selected) return { ok: true, canceled: true };
+              archive = await realpath(selected);
+              workspacePath = relativeProjectFile(root, archive);
+            } else {
+              return { ok: false, message: 'Choose a workspace ZIP within this project.' };
+            }
+            const checked = await workspace({ archive }, 'info');
+            if (!checked.ok) return checked;
+            return await configuration(projectState, 'save', {
+              config: { ...before.config, workspace: workspacePath }, revision: before.revision
+            });
+          }
+          case 'import-workspace': {
+            const folder = sessionProject.importDirectory;
+            if (!folder) return { ok: false, message: 'Preview a source folder first.' };
+            const before = await configuration(projectState, 'read');
+            if (!before.ok) return before;
+            let archive;
+            let workspacePath;
+            if (typeof input.outputPath === 'string' && input.outputPath.trim()) {
+              ({ archive, workspacePath } = await resolveOutputZip(root, input.outputPath));
+            } else if (uiHooks?.saveWorkspaceFile) {
+              const selected = await uiHooks.saveWorkspaceFile({ root, uiContext });
+              if (!selected) return { ok: true, canceled: true };
+              const parent = await realpath(dirname(selected));
+              archive = join(parent, basename(selected));
+              workspacePath = relativeProjectFile(root, archive);
+            } else {
+              return { ok: false, message: 'Choose an output workspace ZIP path within this project.' };
+            }
+            const result = await workspace({}, 'import', [
+              '--import-dir', folder, '--sources', JSON.stringify(input.sources ?? {}), '--out', archive
+            ]);
+            if (!result.ok) return result;
+            return await configuration(projectState, 'save', {
+              config: { ...before.config, workspace: workspacePath }, revision: before.revision
+            });
+          }
+        }
+      } catch (error) {
+        return { ok: false, message: error.message };
+      } finally {
+        projectState.configUpdate = false;
+        if (writes) projectState.editing = false;
+      }
+    }
+
+    switch (operation) {
+      case 'preview-import': {
+        if (!input.sources) {
+          if (typeof input.importDir === 'string' && input.importDir.trim()) {
+            try {
+              sessionProject.importDirectory = await resolveImportDirectory(root, input.importDir);
+            } catch (error) {
+              return { ok: false, message: error.message };
+            }
+          } else if (uiHooks?.openImportDirectory) {
+            const selected = await uiHooks.openImportDirectory({ root, uiContext });
+            if (!selected) return { ok: true, canceled: true };
+            sessionProject.importDirectory = selected;
+          } else {
+            return { ok: false, message: 'Choose a source folder within this project.' };
+          }
+        }
+        if (!sessionProject.importDirectory) return { ok: false, message: 'Choose a source folder.' };
+        const args = ['--import-dir', sessionProject.importDirectory];
+        if (input.sources) args.push('--sources', JSON.stringify(input.sources));
+        return workspace({}, 'import-preview', args);
+      }
+      case 'database-password':
+        if (typeof input.password !== 'string' || input.password.length > 4096 || input.password.includes('\0')) {
+          return { ok: false, message: 'Enter a valid database password.' };
+        }
+        sessionProject.jdbcPassword = input.password;
+        projectState.sparql?.stop();
+        projectState.generation++;
+        sessionProject.review = null;
+        return { ok: true };
+      case 'graph': {
+        const search = typeof input.search === 'string' ? input.search.trim().slice(0, 256) : '';
+        if (search.startsWith('--')) return { ok: false, message: 'Search for an object name or IRI.' };
+        const result = await readLatest(sessionProject, 'graph', search ? ['--search', search] : []);
+        return {
+          ...result,
+          sample: Boolean(sampleWorkspace) && join(root, projectState.config?.config.workspace ?? '') === sampleWorkspace,
+          connected: sessionProject.service !== null
+        };
+      }
+      case 'object':
+      case 'neighbors':
+        return readLatest(sessionProject, operation, ['--class', input.type, '--iri', input.iri]);
+      case 'query':
+      case 'plan':
+        if (typeof input.query !== 'string' || !input.query.trim() || input.query.length > 120000) {
+          return { ok: false, message: 'Enter a SPARQL query.' };
+        }
+        return readLatest(sessionProject, operation, ['--query', input.query]);
+      case 'runtime-status':
+        return {
+          ok: true,
+          sparql: projectState.sparql?.running ? projectState.sparql.url : '',
+          actionUrl: projectState.deployed?.running ? projectState.deployed.url : '',
+          deployment: projectState.config?.config.files.server ?? ''
+        };
+      case 'start-sparql': {
+        if (projectState.sparql?.running) return projectState.sparql.ready;
+        if (projectState.startingSparql) return { ok: false, message: 'The SPARQL service is starting.' };
+        projectState.startingSparql = true;
+        let folder;
+        try {
+          folder = await runtimeFolder('sparql-');
+          const generation = projectState.generation;
+          const files = await workspace(sessionProject, 'portal-files', ['--out-dir', folder]);
+          if (!files.ok || generation !== projectState.generation || isDisposed()) {
+            await rm(folder, { recursive: true, force: true });
+            return files.ok ? { ok: false, message: 'The workspace changed.' } : files;
+          }
+          const classpath = [join(engine, 'lib', '*'), join(profile, 'engine-data', 'drivers', '*')].join(delimiter);
+          const args = ['-cp', classpath, 'it.unibz.inf.ontop.cli.Ontop',
+            'endpoint', '--host', '127.0.0.1', '--port', '0', '--disable-portal-page',
+            '--mapping', files.mapping, '--properties', files.properties];
+          if (files.ontology) args.push('--ontology', files.ontology);
+          if (files.facts) args.push('--facts', files.facts);
+          projectState.sparql = launch(java, args, {
+            env: cleanStudioSubprocessEnv(),
+            ready: /Tomcat started on port(?:\(s\))?[: ]+(\d+)/,
+            cleanup: folder,
+            secrets: [sessionProject.jdbcPassword, process.env.DYONTOP_JDBC_PASSWORD]
+          });
+          return await projectState.sparql.ready;
+        } catch {
+          if (folder) await rm(folder, { recursive: true, force: true });
+          return { ok: false, message: 'Could not prepare the SPARQL endpoint.' };
+        } finally {
+          projectState.startingSparql = false;
+        }
+      }
+      case 'stop-sparql':
+        projectState.sparql?.stop();
+        projectState.generation++;
+        return { ok: true };
+      case 'start-actions': {
+        if (projectState.deployed?.running) return projectState.deployed.ready;
+        const deploymentPath = projectState.config?.config.files.server;
+        if (!deploymentPath) return { ok: false, message: 'Set an Action deployment file in project configuration.' };
+        if (projectState.startingActions) return { ok: false, message: 'The Action service is starting.' };
+        projectState.startingActions = true;
+        const generation = projectState.generation;
+        let folder;
+        try {
+          const deployment = await realpath(join(root, deploymentPath));
+          relativeProjectFile(root, deployment);
+          const key = await deploymentKey(profile, deployment, input.key);
+          folder = await runtimeFolder('deployment-');
+          const prepared = await configuration(projectState, 'prepare-deployment', { directory: folder });
+          if (!prepared.ok) return prepared;
+          if (isDisposed() || generation !== projectState.generation || projectState.configUpdate) {
+            return { ok: false, message: 'The project configuration changed.' };
+          }
+          const password = input.password || sessionProject.jdbcPassword || '';
+          projectState.deployed = launch(java, ['-jar', join(engine, 'action', 'server.jar'),
+            '--config', prepared.deployment, '--host', '127.0.0.1', '--port', '0'], {
+            env: cleanStudioSubprocessEnv({ DY_ACTION_HMAC_KEY: key, DY_ACTION_JDBC_PASSWORD: password }),
+            ready: /(?:Dynamic Ontop|Dy-Ontop) Action API listening on .*127\.0\.0\.1:(\d+)/,
+            cleanup: folder,
+            secrets: [key, password]
+          });
+          folder = undefined;
+          return await projectState.deployed.ready;
+        } catch (error) {
+          return { ok: false, message: error.message };
+        } finally {
+          if (folder) await rm(folder, { recursive: true, force: true });
+          projectState.startingActions = false;
+        }
+      }
+      case 'stop-actions': {
+        const stoppedUrl = projectState.deployed?.url;
+        if (stoppedUrl) {
+          for (const session of sessions.values()) {
+            const sp = session.projects.get(root);
+            if (sp && sp.service?.endpoint === stoppedUrl) {
+              sp.service = null;
+              sp.review = null;
+            }
+          }
+        }
+        projectState.deployed?.stop();
+        return { ok: true, connected: sessionProject.service !== null };
+      }
+      case 'connect': {
+        const service = { endpoint: input.endpoint, token: input.token };
+        const generation = projectState.generation;
+        const result = await workspace(sessionProject, 'catalog', [], service);
+        if (generation !== projectState.generation) return { ok: false, message: 'The project configuration changed.' };
+        if (result.ok) {
+          sessionProject.service = service;
+          sessionProject.review = null;
+        }
+        return result;
+      }
+      case 'suggest':
+        return sessionProject.service ? readLatest(sessionProject, 'suggest', ['--iri', input.iri], sessionProject.service)
+          : { ok: false, message: 'Connect the published Action service for this workspace.' };
+      case 'preflight': {
+        sessionProject.review = null;
+        const service = sessionProject.service;
+        if (!service) return { ok: false, message: 'Connect the published Action service first.' };
+        const result = await workspace(sessionProject, 'preflight', [
+          '--ontology', input.ontology, '--action', input.action, '--parameters', JSON.stringify(input.parameters)
+        ], service);
+        if (result.ok && result.review && service === sessionProject.service) {
+          sessionProject.review = result.review;
+          // The form must apply exactly the review it displayed, even if another review finishes late.
+          const { review, ...feedback } = result;
+          return {
+            ...feedback,
+            reviewId: review.key,
+            reviewAction: review.action,
+            reviewOntology: review.ontology,
+            reviewEndpoint: review.endpoint,
+            reviewedVersion: review.reviewedVersion ?? feedback.reviewedVersion
+          };
+        }
+        return { ...result, review: undefined, ok: false };
+      }
+      case 'apply': {
+        if (!sessionProject.review || !sessionProject.service || input.reviewId !== sessionProject.review.key) {
+          return { ok: false, message: 'Review the current Action before applying it.' };
+        }
+        projectState.applying = true;
+        let temporary;
+        try {
+          if (uiHooks?.confirmApplyAction) {
+            const confirmed = await uiHooks.confirmApplyAction({ review: sessionProject.review, uiContext });
+            if (!confirmed) return { ok: true, canceled: true };
+          } else if (input.confirmed !== true) {
+            return {
+              ok: false,
+              confirmationRequired: true,
+              message: 'Confirm the reviewed Action before applying it.'
+            };
+          }
+          temporary = await runtimeFolder('action-review-');
+          const file = join(temporary, 'review.json');
+          await writeFile(file, JSON.stringify(sessionProject.review), { mode: 0o600, flag: 'wx' });
+          const result = await workspace(sessionProject, 'apply', ['--review', file, '--confirm'], sessionProject.service);
+          if (result.ok) sessionProject.review = null;
+          return result;
+        } finally {
+          projectState.applying = false;
+          if (temporary) await rm(temporary, { recursive: true, force: true });
+        }
+      }
+      default:
+        throw new Error('Unknown ontology workbench operation.');
+    }
+  }
+
+  return { handle, disposeSession, disposeAll };
+}
+
+module.exports = { createOntologyWorkbenchService, cleanStudioSubprocessEnv, relativeProjectFile };

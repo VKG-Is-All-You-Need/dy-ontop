@@ -1172,6 +1172,58 @@ index 62aacc72..6dcd1207 100644
 +    homeDir
 +  )
  }
+diff --git a/src/cli/runtime/serve/startup/serve-orcad-launch.ts b/src/cli/runtime/serve/startup/serve-orcad-launch.ts
+index 675f18d2..1357ddbf 100644
+--- a/src/cli/runtime/serve/startup/serve-orcad-launch.ts
++++ b/src/cli/runtime/serve/startup/serve-orcad-launch.ts
+@@ -131,6 +131,9 @@ export function orcadServeProcessSpec(
+   const env: NodeJS.ProcessEnv = {
+     ...baseEnv,
+     // The desktop's profile: its instance lock makes the two refuse each other.
++    DYONTOP_STUDIO: '1',
++    DYONTOP_STUDIO_PROFILE: userDataPath,
++    DYONTOP_STUDIO_INTERNAL_HANDOFF: '1',
+     ORCA_USER_DATA: userDataPath,
+     ORCA_VERSION: selection.version,
+     // Always set: a value inherited from an Orca terminal would name another install's copy.
+diff --git a/src/cli/runtime/serve/supervision/serve-service-unit.ts b/src/cli/runtime/serve/supervision/serve-service-unit.ts
+index 589f4299..9e03725f 100644
+--- a/src/cli/runtime/serve/supervision/serve-service-unit.ts
++++ b/src/cli/runtime/serve/supervision/serve-service-unit.ts
+@@ -66,7 +66,11 @@ export function renderServeService(input: ServeServiceInput): ServeServiceSpec {
+   }
+   const suffix = profileSuffix(input)
+   // The manager’s environment may resolve a different default profile.
+-  const env: Record<string, string> = { PATH: input.path, ORCA_USER_DATA_PATH: input.userDataPath }
++  const env: Record<string, string> = {
++    PATH: input.path,
++    DYONTOP_STUDIO: '1',
++    DYONTOP_STUDIO_PROFILE: input.userDataPath
++  }
+   const argv = [input.command, ...serveServiceArgs(input)]
+   if (manager === 'launchd') {
+     const name = suffix ? `${SERVE_LAUNCHD_LABEL_PREFIX}.${suffix}` : SERVE_LAUNCHD_LABEL_PREFIX
+diff --git a/src/cli/runtime/serve/supervision/serve-supervisor-relocation.ts b/src/cli/runtime/serve/supervision/serve-supervisor-relocation.ts
+index 44473a15..c8dccf85 100644
+--- a/src/cli/runtime/serve/supervision/serve-supervisor-relocation.ts
++++ b/src/cli/runtime/serve/supervision/serve-supervisor-relocation.ts
+@@ -155,7 +155,7 @@ export async function relocateServeSupervisor(
+     return 'already-relocated'
+   }
+   // Dev and overridden executables are not swapped by app updates.
+-  const override = deps.env.ORCA_APP_EXECUTABLE
++  const override = deps.env.DYONTOP_STUDIO_APP_EXECUTABLE
+   if (
+     deps.env.ELECTRON_RUN_AS_NODE !== '1' ||
+     (typeof override === 'string' && override.trim().length > 0) ||
+@@ -180,6 +180,7 @@ export async function relocateServeSupervisor(
+   try {
+     deps.execve(deps.execPath, [deps.execPath, cliEntry, ...deps.argv.slice(2)], {
+       ...deps.env,
++      DYONTOP_STUDIO_SUPERVISOR_RELOCATED: '1',
+       [SERVE_SUPERVISOR_APP_ROOT_ENV]: deps.appRoot
+     })
+   } catch (error) {
 diff --git a/src/cli/runtime/serve/updates/testing/supervised-orcad-profile-fixture.ts b/src/cli/runtime/serve/updates/testing/supervised-orcad-profile-fixture.ts
 index cc47216b..56e52b8e 100644
 --- a/src/cli/runtime/serve/updates/testing/supervised-orcad-profile-fixture.ts
@@ -1245,6 +1297,32 @@ index cc47216b..56e52b8e 100644
  });
  `
  /** Like the real launcher: loads the server entry only while it matches the digest built into the launcher. */
+diff --git a/src/cli/server/pair.ts b/src/cli/server/pair.ts
+index bda1e3ed..f16fbbec 100644
+--- a/src/cli/server/pair.ts
++++ b/src/cli/server/pair.ts
+@@ -42,10 +42,10 @@ export function formatPairingOffer(offer: PairingCreateOfferResult): string {
+     if (offer.qr) {
+       lines.push(offer.qr.trimEnd(), '')
+     }
+-    lines.push('Scan with Orca Mobile (Pair), or paste this link:', offer.pairingUrl)
++    lines.push('Scan with Dynamic Ontop Studio Mobile (Pair), or paste this code:', offer.pairingUrl)
+   } else {
+     lines.push(
+-      'Paste this link in Orca: Settings → Remote Orca Servers → Add Server.',
++      'Paste this code in Dynamic Ontop Studio: Settings → Remote Servers → Add Server.',
+       offer.pairingUrl
+     )
+     if (offer.webClientUrl) {
+@@ -55,7 +55,7 @@ export function formatPairingOffer(offer: PairingCreateOfferResult): string {
+   if (offer.endpoint) {
+     lines.push('', `The client will connect to ${offer.endpoint}.`)
+   }
+-  lines.push('Treat the link like a password: it grants access to this Orca.')
++  lines.push('Treat the link like a password: it grants access to this Dynamic Ontop Studio.')
+   return lines.join('\n')
+ }
+ 
 diff --git a/src/cli/skills/bundled-skill-guides.ts b/src/cli/skills/bundled-skill-guides.ts
 index 8ebc57a3..eb24eeaf 100644
 --- a/src/cli/skills/bundled-skill-guides.ts
@@ -1387,13 +1465,21 @@ index 61f18fc0..cf40395b 100644
  export const SKILL_COMMAND_SPECS: CommandSpec[] = [
 diff --git a/src/cli/studio-cli-firewall.ts b/src/cli/studio-cli-firewall.ts
 new file mode 100644
-index 00000000..2029c4d4
+index 00000000..f980d179
 --- /dev/null
 +++ b/src/cli/studio-cli-firewall.ts
-@@ -0,0 +1,3 @@
+@@ -0,0 +1,11 @@
 +import { scrubStudioIngressEnv } from '../shared/product-brand/studio-isolation'
 +
++const supervisorRelocated = process.env.DYONTOP_STUDIO_SUPERVISOR_RELOCATED === '1'
++const savedSupervisorRoot = supervisorRelocated ? process.env.ORCA_SERVE_SUPERVISOR_APP_ROOT : undefined
++
 +scrubStudioIngressEnv(process.env)
++
++if (typeof savedSupervisorRoot === 'string' && savedSupervisorRoot.length > 0) {
++  process.env.ORCA_SERVE_SUPERVISOR_APP_ROOT = savedSupervisorRoot
++}
++delete process.env.DYONTOP_STUDIO_SUPERVISOR_RELOCATED
 diff --git a/src/main/acp/launch/acp-launch-invocation.ts b/src/main/acp/launch/acp-launch-invocation.ts
 index a2d8b532..c6e8e7a6 100644
 --- a/src/main/acp/launch/acp-launch-invocation.ts
@@ -1459,34 +1545,39 @@ index 611dcc70..dc9ca01a 100644
    await mkdir(lockParent, { recursive: true })
    const hostIdentity = suppliedHostIdentity ?? (await readManagedHookHostIdentity())
 diff --git a/src/main/agent-hooks/installation/managed-agent-hook-controls.ts b/src/main/agent-hooks/installation/managed-agent-hook-controls.ts
-index eaa2a3a6..f13f08b6 100644
+index eaa2a3a6..7ce09f28 100644
 --- a/src/main/agent-hooks/installation/managed-agent-hook-controls.ts
 +++ b/src/main/agent-hooks/installation/managed-agent-hook-controls.ts
-@@ -144,6 +144,9 @@ export async function installManagedAgentHooks(
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import type {
+   AgentHookInstallStatus,
+   AgentHookTarget
+@@ -144,6 +145,9 @@ export async function installManagedAgentHooks(
    settings: ManagedHookSettings = null,
    options: InstallOptions = {}
  ): Promise<AgentHookInstallStatus[]> {
-+  if (process.env.DYONTOP_STUDIO === '1') {
++  if (!STUDIO_ISOLATION_POLICY.allowGlobalAgentWrites) {
 +    return []
 +  }
    await refreshExistingManagedScripts(options)
    const installers = selectedInstallers(options)
    const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
-@@ -217,6 +220,9 @@ export async function installManagedAgentHooks(
+@@ -217,6 +221,9 @@ export async function installManagedAgentHooks(
  export async function removeManagedAgentHooks(
    options: RemoveOptions = {}
  ): Promise<AgentHookInstallStatus[]> {
-+  if (process.env.DYONTOP_STUDIO === '1') {
++  if (!STUDIO_ISOLATION_POLICY.allowGlobalAgentWrites) {
 +    return []
 +  }
    clearManagedAgentHookOutcomes(options.agents)
    const allowed = options.agents ? new Set(options.agents) : null
    const results: AgentHookInstallStatus[] = []
-@@ -236,6 +242,9 @@ export async function removeManagedAgentHooks(
+@@ -236,6 +243,9 @@ export async function removeManagedAgentHooks(
  export async function removeManagedAgentHooksAsync(
    options: RemoveOptions = {}
  ): Promise<AgentHookInstallStatus[]> {
-+  if (process.env.DYONTOP_STUDIO === '1') {
++  if (!STUDIO_ISOLATION_POLICY.allowGlobalAgentWrites) {
 +    return []
 +  }
    const allowed = options.agents ? new Set(options.agents) : null
@@ -1504,14 +1595,19 @@ index d8bb5590..ff45c845 100644
 +  return join(homedir(), '.dyontop-studio', 'agent-hooks', scriptFileName)
  }
 diff --git a/src/main/agent-launch/trust/execution-host-workspace-trust.ts b/src/main/agent-launch/trust/execution-host-workspace-trust.ts
-index 01bdac0e..b3ec906a 100644
+index 01bdac0e..a3bbf0f5 100644
 --- a/src/main/agent-launch/trust/execution-host-workspace-trust.ts
 +++ b/src/main/agent-launch/trust/execution-host-workspace-trust.ts
-@@ -152,6 +152,9 @@ export async function applyWorkspaceTrustOnThisHost(
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import { realpath } from 'node:fs/promises'
+ import { homedir } from 'node:os'
+ import { join, resolve } from 'node:path'
+@@ -152,6 +153,9 @@ export async function applyWorkspaceTrustOnThisHost(
    workspacePath: string,
    describeHost: () => WorkspaceTrustHost
  ): Promise<void> {
-+  if (process.env.DYONTOP_STUDIO === '1') {
++  if (!STUDIO_ISOLATION_POLICY.allowGlobalAgentWrites) {
 +    return
 +  }
    try {
@@ -1692,6 +1788,24 @@ index 22f574ba..a3f21d78 100644
    const command = getAntigravityTuiStatePosixCommand(scriptPath)
    try {
      let scriptWritten = false
+diff --git a/src/main/backend/core-runtime-activation.ts b/src/main/backend/core-runtime-activation.ts
+index 0d39a8a6..90b88a2f 100644
+--- a/src/main/backend/core-runtime-activation.ts
++++ b/src/main/backend/core-runtime-activation.ts
+@@ -108,6 +108,13 @@ export async function activateBackendRuntime(
+   const { startOrcadDesktopPushService } = await import('../orcad/host-runtime/orcad-desktop-push')
+ 
+   const runtimeUserDataPath = getAppEnvironment().getPath('userData')
++  const { resolveOrcadInstallRoot } = await import('../orcad/host-runtime/orcad-app-paths')
++  const { configureDyOntopWorkbenchHost } = await import('../dyontop/dyontop-workbench-host')
++  const dyontopWorkbench = configureDyOntopWorkbenchHost({
++    installRoot: resolveOrcadInstallRoot(),
++    userDataPath: runtimeUserDataPath
++  })
++  registerCleanup(() => dyontopWorkbench.disposeAll())
+   const { startEventLoopDelayProbe } = await import('../diagnostics/event-loop-delay-probe')
+   startEventLoopDelayProbe('orcad', runtimeUserDataPath)
+   await timed('cli-launcher', () => host.prepareCliLauncher()).catch((error: unknown) => {
 diff --git a/src/main/bitbucket/credential-store.ts b/src/main/bitbucket/credential-store.ts
 index 9f4daf6e..cf5aa859 100644
 --- a/src/main/bitbucket/credential-store.ts
@@ -1860,7 +1974,7 @@ index ba3f6a9a..7a72cbb0 100644
    return join(profileStateRoot(resolved), connector)
  }
 diff --git a/src/main/bots/sharing/bot-share-sources.ts b/src/main/bots/sharing/bot-share-sources.ts
-index 330cb7a1..06d1ed6e 100644
+index 330cb7a1..e3157890 100644
 --- a/src/main/bots/sharing/bot-share-sources.ts
 +++ b/src/main/bots/sharing/bot-share-sources.ts
 @@ -53,7 +53,7 @@ export type BotShareable = {
@@ -1868,7 +1982,7 @@ index 330cb7a1..06d1ed6e 100644
  }
  
 -/** `.orca/bot-tools.json`, as the tools file module names it. */
-+/** `.dyontop-studio/bot-tools.json`, as the tools file module names it. */
++/** `.dyontop/bot-tools.json`, as the tools file module names it. */
  const BOT_TOOLS_FILE_SEGMENTS = relative('home', botToolsPath('home')).split(sep)
  
  /** An HTTP tool's address without its sign-in part, query or fragment; the path stays. */
@@ -1980,14 +2094,19 @@ index 6d87471a..b995de05 100644
  
  /** Every config dir Orca took over, keyed by path; null when the record exists but cannot be read. */
 diff --git a/src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts b/src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts
-index 35f5fd0d..a2a30cbf 100644
+index 35f5fd0d..9b8bd88f 100644
 --- a/src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts
 +++ b/src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts
-@@ -70,6 +70,9 @@ export function startClaudeCodeThemeSync(host: {
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import { readFile } from 'node:fs/promises'
+ import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+ import { resolveTerminalPalette } from '../../../shared/terminal-themes/terminal-theme-selection'
+@@ -70,6 +71,9 @@ export function startClaudeCodeThemeSync(host: {
    onAppFocused: (listener: () => void) => unknown
    userDataPath: string
  }): void {
-+  if (process.env.DYONTOP_STUDIO === '1') {
++  if (!STUDIO_ISOLATION_POLICY.allowGlobalAgentWrites) {
 +    return
 +  }
    let lastSynced: string | null = null
@@ -2007,39 +2126,62 @@ index 73dd51c4..6c50623c 100644
  const MAX_GENERATION_ATTEMPTS = 2
  const EXTRACTION_STAGING_PREFIX = '.extract-'
 diff --git a/src/main/cli/cli-installer.ts b/src/main/cli/cli-installer.ts
-index 389cd7c3..714e9d8e 100644
+index 389cd7c3..035ad00a 100644
 --- a/src/main/cli/cli-installer.ts
 +++ b/src/main/cli/cli-installer.ts
-@@ -45,7 +45,9 @@ export class CliInstaller extends CliPathRegistration {
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../shared/product-brand/studio-isolation'
+ import { mkdir, unlink } from 'node:fs/promises'
+ import { dirname } from 'node:path'
+ import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
+@@ -45,7 +46,9 @@ export class CliInstaller extends CliPathRegistration {
          state: 'unsupported',
          currentTarget: null,
          unsupportedReason: 'platform_not_supported',
 -        detail: 'CLI registration is not implemented on this platform.'
-+        detail: process.env.DYONTOP_STUDIO === '1'
++        detail: !STUDIO_ISOLATION_POLICY.allowOrcaCliPathShim
 +          ? 'Dynamic Ontop Studio supplies its bundled tooling in the app’s own sessions.'
 +          : 'CLI registration is not implemented on this platform.'
        }
      }
  
-@@ -161,6 +163,9 @@ export class CliInstaller extends CliPathRegistration {
+@@ -161,6 +164,9 @@ export class CliInstaller extends CliPathRegistration {
    }
  
    async remove(): Promise<CliInstallStatus> {
-+    if (process.env.DYONTOP_STUDIO === '1') {
++    if (!STUDIO_ISOLATION_POLICY.allowOrcaCliPathShim) {
 +      return this.getStatus()
 +    }
      return this.runAppImageRegistrationOperation(() => this.removeUnlocked())
    }
  
+diff --git a/src/main/cli/installation/cli-command-inspection.ts b/src/main/cli/installation/cli-command-inspection.ts
+index 5920a642..8f2c277f 100644
+--- a/src/main/cli/installation/cli-command-inspection.ts
++++ b/src/main/cli/installation/cli-command-inspection.ts
+@@ -15,7 +15,7 @@ import { isPathInsideOrEqual, samePathEntry } from '../command-paths/cli-install
+ import { extractLegacyAppImageCliWrapperTarget } from '../appimage/legacy-appimage-cli-wrapper'
+ 
+ // Match after-install.sh's electron-builder name variants when reclaiming packaged launchers.
+-const PACKAGED_LINUX_LAUNCHER_DIRECTORIES = ['/opt/Orca', '/opt/orca-ide', '/opt/orca']
++const PACKAGED_LINUX_LAUNCHER_DIRECTORIES = ['/opt/dyontop-studio']
+ 
+ export class CliCommandInspection extends CliInstallLocation {
+   protected async inspectSymlink(
 diff --git a/src/main/cli/installation/cli-install-location.ts b/src/main/cli/installation/cli-install-location.ts
-index e64c5f01..427d69d1 100644
+index e64c5f01..ea61e90e 100644
 --- a/src/main/cli/installation/cli-install-location.ts
 +++ b/src/main/cli/installation/cli-install-location.ts
-@@ -127,6 +127,9 @@ export abstract class CliInstallLocation {
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import { existsSync } from 'node:fs'
+ import { homedir } from 'node:os'
+ import { basename, dirname, join } from 'node:path'
+@@ -127,6 +128,9 @@ export abstract class CliInstallLocation {
    }
  
    protected resolveInstallSpec(): InstallSpec | null {
-+    if (process.env.DYONTOP_STUDIO === '1') {
++    if (!STUDIO_ISOLATION_POLICY.allowOrcaCliPathShim) {
 +      return null
 +    }
      const commandPath = this.resolveCommandPath()
@@ -2130,14 +2272,19 @@ index 5a70fcf6..36d8110a 100644
    return null
  }
 diff --git a/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts b/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
-index be473d80..5da8458c 100644
+index be473d80..386b8351 100644
 --- a/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
 +++ b/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
-@@ -287,6 +287,9 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../../../shared/product-brand/studio-isolation'
+ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+ import { dirname, join } from 'node:path'
+ import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
+@@ -287,6 +288,9 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
      contents: string,
      options?: { expectedContents: string | null }
    ): boolean {
-+    if (process.env.DYONTOP_STUDIO === '1') {
++    if (!STUDIO_ISOLATION_POLICY.allowGlobalAgentWrites) {
 +      return false
 +    }
      const systemDefaultAuthPath = join(getSystemCodexHomePath(), 'auth.json')
@@ -2493,14 +2640,19 @@ index 5d5232ab..de2fbc2b 100644
 +  // Dynamic Ontop Studio never mirrors personal ~/.codex/AGENTS.md into its runtime home.
  }
 diff --git a/src/main/codex/configuration/settings/codex-config-mirror.ts b/src/main/codex/configuration/settings/codex-config-mirror.ts
-index b8b51c0c..213aec0d 100644
+index b8b51c0c..4ddcdc90 100644
 --- a/src/main/codex/configuration/settings/codex-config-mirror.ts
 +++ b/src/main/codex/configuration/settings/codex-config-mirror.ts
-@@ -37,6 +37,10 @@ export function syncSystemConfigIntoManagedCodexHome(
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../../../shared/product-brand/studio-isolation'
+ import { readMcpServerTomlOwnership } from '../toml/config-toml-mcp-servers'
+ import { join } from 'node:path'
+ import { observeAgentStateFile } from '../codex-path-observation'
+@@ -37,6 +38,10 @@ export function syncSystemConfigIntoManagedCodexHome(
      systemHomePath: getSystemCodexHomePath()
    }
  ): boolean {
-+  if (process.env.DYONTOP_STUDIO === '1') {
++  if (!STUDIO_ISOLATION_POLICY.allowGlobalAgentWrites) {
 +    ensureCodexDaemonSocketGuard(homes.runtimeHomePath)
 +    return true
 +  }
@@ -3301,6 +3453,135 @@ index 8bd5bef0..62a6eff3 100644
      'agent-hooks',
      DSH_MANAGED_HOOKS_FILE_NAME
    )
+diff --git a/src/main/dyontop/dyontop-workbench-host.ts b/src/main/dyontop/dyontop-workbench-host.ts
+new file mode 100644
+index 00000000..0c194755
+--- /dev/null
++++ b/src/main/dyontop/dyontop-workbench-host.ts
+@@ -0,0 +1,123 @@
++import { existsSync } from 'node:fs'
++import { createRequire } from 'node:module'
++import { join } from 'node:path'
++import { isRepoOnCatalogHost } from '../../shared/execution-host/execution-host'
++import type { RpcContext } from '../runtime/rpc/core'
++
++type StudioEngineInitResult = {
++  engine: string
++  engineAvailable: boolean
++  profile: string
++  dataHome: string
++  sample: string
++}
++
++type StudioEngineInitModule = {
++  initializeStudioEngine(options?: {
++    env?: NodeJS.ProcessEnv
++    resourcesPath?: string
++    appDataDir?: string
++    homeDir?: string
++    platform?: NodeJS.Platform
++  }): StudioEngineInitResult
++}
++
++type WorkbenchService = {
++  handle(
++    sessionKey: string | symbol,
++    operation: string,
++    input?: Record<string, unknown>,
++    context?: {
++      isDisposed?: () => boolean
++      resolveProject?: (projectId: string) => string | undefined
++    }
++  ): Promise<unknown>
++  disposeAll(): void
++}
++
++type WorkbenchServiceModule = {
++  createOntologyWorkbenchService(options: {
++    engine: string
++    profile: string
++    dataHome: string
++    sample: string
++  }): WorkbenchService
++}
++
++let activeService: WorkbenchService | null = null
++
++function resolveShellDir(installRoot: string): string | null {
++  const candidates = [
++    process.env.DYONTOP_SHELL_DIR?.trim(),
++    join(installRoot, 'desktop-shell'),
++    join(installRoot, '..', 'desktop-shell'),
++    process.resourcesPath ? join(process.resourcesPath, 'app.asar') : ''
++  ].filter((candidate): candidate is string => Boolean(candidate))
++  return (
++    candidates.find(
++      (dir) =>
++        existsSync(join(dir, 'studio-engine-init.cjs')) &&
++        existsSync(join(dir, 'workbench-service.cjs'))
++    ) ?? null
++  )
++}
++
++export function configureDyOntopWorkbenchHost(options: {
++  installRoot: string
++  userDataPath: string
++}): { disposeAll(): void } {
++  activeService?.disposeAll()
++  activeService = null
++
++  const shellDir = resolveShellDir(options.installRoot)
++  if (!shellDir) {
++    console.warn('[dyontop] desktop-shell modules not found; ontology RPC unavailable')
++    return { disposeAll: () => {} }
++  }
++  const nodeRequire = createRequire(__filename)
++  const { initializeStudioEngine } = nodeRequire(
++    join(shellDir, 'studio-engine-init.cjs')
++  ) as StudioEngineInitModule
++  const { createOntologyWorkbenchService } = nodeRequire(
++    join(shellDir, 'workbench-service.cjs')
++  ) as WorkbenchServiceModule
++
++  const { engine, profile, dataHome, sample } = initializeStudioEngine({
++    env: { ...process.env, DYONTOP_STUDIO_PROFILE: options.userDataPath },
++    resourcesPath: process.resourcesPath
++  })
++  const service = createOntologyWorkbenchService({ engine, profile, dataHome, sample })
++  activeService = service
++  return {
++    disposeAll: () => {
++      if (activeService === service) {
++        activeService = null
++      }
++      service.disposeAll()
++    }
++  }
++}
++
++function resolveCatalogProjectPath(ctx: RpcContext, projectId: string): string | undefined {
++  const store = ctx.runtime.requireStore()
++  const repo = store.getRepo(projectId)
++  if (repo) {
++    return isRepoOnCatalogHost(repo) ? repo.path : undefined
++  }
++  const group = store.getProjectGroup(projectId)
++  return group && isRepoOnCatalogHost(group) ? (group.parentPath ?? undefined) : undefined
++}
++
++export async function invokeDyOntopOntologyRpc(
++  params: { operation: string; input?: Record<string, unknown> },
++  ctx: RpcContext
++): Promise<unknown> {
++  if (!activeService) {
++    return { ok: false, message: 'Dynamic Ontop engine is not configured on this server.' }
++  }
++  const sessionKey = ctx.pairedDeviceId ?? ctx.clientId ?? 'local-owner'
++  return activeService.handle(sessionKey, params.operation, params.input ?? {}, {
++    isDisposed: () => ctx.signal?.aborted === true,
++    resolveProject: (projectId) => resolveCatalogProjectPath(ctx, projectId)
++  })
++}
 diff --git a/src/main/gemini/hook-service.ts b/src/main/gemini/hook-service.ts
 index 26876e03..d23e464e 100644
 --- a/src/main/gemini/hook-service.ts
@@ -4030,7 +4311,7 @@ index c6cc57a8..b44b0dd3 100644
 +  return () => {}
  }
 diff --git a/src/main/mcp-servers/mcp-host-list-folder.ts b/src/main/mcp-servers/mcp-host-list-folder.ts
-index a75af6e5..09b2bdff 100644
+index a75af6e5..30303598 100644
 --- a/src/main/mcp-servers/mcp-host-list-folder.ts
 +++ b/src/main/mcp-servers/mcp-host-list-folder.ts
 @@ -1,5 +1,5 @@
@@ -4038,18 +4319,20 @@ index a75af6e5..09b2bdff 100644
  import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
  
 -/** `<userData>/mcp-servers`; the host's MCP list is `.orca/bot-tools.json` inside, as in a bot's home. */
-+/** `<userData>/mcp-servers`; the host's MCP list is `.dyontop-studio/bot-tools.json` inside, as in a bot's home. */
++/** `<userData>/mcp-servers`; the host's MCP list is `.dyontop/bot-tools.json` inside, as in a bot's home. */
  export const mcpHostListFolder = (): string => join(getProfileUserDataPath(), 'mcp-servers')
 diff --git a/src/main/mcp-servers/mcp-host-list-launch.ts b/src/main/mcp-servers/mcp-host-list-launch.ts
-index 9a173d9c..e45f86a4 100644
+index 9a173d9c..a4bcdde9 100644
 --- a/src/main/mcp-servers/mcp-host-list-launch.ts
 +++ b/src/main/mcp-servers/mcp-host-list-launch.ts
-@@ -256,7 +256,7 @@ async function isLaunchBotToolsAbsent(launchDirectory: string): Promise<boolean>
+@@ -255,8 +255,8 @@ async function isLaunchBotToolsAbsent(launchDirectory: string): Promise<boolean>
+   )
  }
  
- /** True only when `<hostFolder>`'s parent is reachable, `<hostFolder>/.orca` was never created,
+-/** True only when `<hostFolder>`'s parent is reachable, `<hostFolder>/.orca` was never created,
 - *  and `<launchDirectory>` has no `.orca/bot-tools.json`. Fails closed on any other error or symlink. */
-+ *  and `<launchDirectory>` has no `.dyontop-studio/bot-tools.json`. Fails closed on any other error or symlink. */
++/** True only when `<hostFolder>`'s parent is reachable, `<hostFolder>/.dyontop` was never created,
++ *  and `<launchDirectory>` has no `.dyontop/bot-tools.json`. Fails closed on any other error or symlink. */
  export async function isHostMcpConfigDirAbsent(
    hostFolder: string,
    launchDirectory: string
@@ -4194,6 +4477,40 @@ index bfc70a45..b440890b 100644
  }
  
  export function getMuseManagedCommand(scriptPath: string): string {
+diff --git a/src/main/network/http-client.ts b/src/main/network/http-client.ts
+index fc3a8ed1..1d301fb0 100644
+--- a/src/main/network/http-client.ts
++++ b/src/main/network/http-client.ts
+@@ -4,6 +4,7 @@ import {
+   normalizeProxyUrl,
+   type NetworkProxySettings
+ } from '../../shared/network/network-proxy'
++import { isBlockedStudioCloudUrl } from '../../shared/product-brand/studio-isolation'
+ import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
+ 
+ /** Desktop uses Chromium proxy/TLS state without ambient session cookies (use fetchFromPartition for isolated cookie jars); headless hosts use Node/environment defaults.
+@@ -40,6 +41,9 @@ async function fetchThroughNodeProxy(
+   url: string,
+   init?: RequestInit
+ ): Promise<Response> {
++  if (isBlockedStudioCloudUrl(url)) {
++    throw new TypeError('Blocked upstream cloud endpoint in Dynamic Ontop Studio')
++  }
+   const normalized = normalizeProxyUrl(proxy.httpProxyUrl)
+   if (!normalized.ok || !normalized.value) {
+     throw new Error('Proxy settings are invalid')
+@@ -58,6 +62,11 @@ async function fetchThroughNodeProxy(
+ 
+ const nodeHttpClient: MainHttpClient = {
+   fetch: (url, init) => {
++    if (isBlockedStudioCloudUrl(url)) {
++      return Promise.reject(
++        new TypeError('Blocked upstream cloud endpoint in Dynamic Ontop Studio')
++      )
++    }
+     if (init?.beforeSend) {
+       const { beforeSend, ...requestInit } = init
+       return fetchWithNodeEnvProxy(url, requestInit, process.env, beforeSend)
 diff --git a/src/main/network/main-session-fetch.ts b/src/main/network/main-session-fetch.ts
 index 02a91f3d..2a9e373b 100644
 --- a/src/main/network/main-session-fetch.ts
@@ -4275,6 +4592,77 @@ index ad2c7043..0f637520 100644
  export const MACOS_MANAGED_PREFERENCES_DIR = '/Library/Managed Preferences'
  export const WINDOWS_MANAGED_POLICY_REG_KEY = 'HKLM\\SOFTWARE\\Policies\\StablyAI\\Orca'
  export const LINUX_MANAGED_POLICY_PATH = '/etc/orca/managed-policy.json'
+diff --git a/src/main/orcad/browser-providers/orcad-browser-provider.ts b/src/main/orcad/browser-providers/orcad-browser-provider.ts
+index 0b34c708..13af0575 100644
+--- a/src/main/orcad/browser-providers/orcad-browser-provider.ts
++++ b/src/main/orcad/browser-providers/orcad-browser-provider.ts
+@@ -92,29 +92,56 @@ export function installedElectronCandidates(
+   homePath: string,
+   environment: NodeJS.ProcessEnv
+ ): string[] {
++  const explicit = environment.DYONTOP_STUDIO_APP_EXECUTABLE?.trim()
++  const explicitList = explicit ? [explicit] : []
+   const joinPath = platform === 'win32' ? win32.join : posix.join
+   if (platform === 'darwin') {
+     return [
+-      '/Applications/Orca.app/Contents/MacOS/Orca',
+-      joinPath(homePath, 'Applications', 'Orca.app', 'Contents', 'MacOS', 'Orca')
++      ...explicitList,
++      '/Applications/Dynamic Ontop Studio.app/Contents/MacOS/Dynamic Ontop Studio',
++      joinPath(
++        homePath,
++        'Applications',
++        'Dynamic Ontop Studio.app',
++        'Contents',
++        'MacOS',
++        'Dynamic Ontop Studio'
++      )
+     ]
+   }
+   if (platform === 'win32') {
+     return [
++      ...explicitList,
+       ...(environment.LOCALAPPDATA
+-        ? [joinPath(environment.LOCALAPPDATA, 'Programs', 'Orca', 'Orca.exe')]
++        ? [
++            joinPath(
++              environment.LOCALAPPDATA,
++              'Programs',
++              'Dynamic Ontop Studio',
++              'runtime',
++              'Dynamic Ontop Studio.exe'
++            )
++          ]
+         : []),
+-      ...(environment.ProgramFiles ? [joinPath(environment.ProgramFiles, 'Orca', 'Orca.exe')] : [])
++      ...(environment.ProgramFiles
++        ? [
++            joinPath(
++              environment.ProgramFiles,
++              'Dynamic Ontop Studio',
++              'runtime',
++              'Dynamic Ontop Studio.exe'
++            )
++          ]
++        : [])
+     ]
+   }
+   const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]
+   return [
+-    joinPath(homePath, '.local', 'bin', 'orca-ide'),
+-    '/usr/local/bin/orca-ide',
+-    '/usr/bin/orca-ide',
+-    '/opt/Orca/orca-ide',
+-    // Last: hosts where an installer copy already works keep it.
+-    ...(servedAppImage && posix.isAbsolute(servedAppImage) ? [servedAppImage] : [])
++    ...explicitList,
++    '/opt/dyontop-studio/dyontop-studio',
++    ...(servedAppImage && posix.isAbsolute(servedAppImage) && !/\borca\b/i.test(servedAppImage)
++      ? [servedAppImage]
++      : [])
+   ]
+ }
+ 
 diff --git a/src/main/orcad/credentials/orcad-legacy-keyring-key.ts b/src/main/orcad/credentials/orcad-legacy-keyring-key.ts
 index 34bcc279..508501d1 100644
 --- a/src/main/orcad/credentials/orcad-legacy-keyring-key.ts
@@ -4414,6 +4802,65 @@ index 324c81e3..46a3190f 100644
  }
  
  function resolveAppDataPath(): string {
+diff --git a/src/main/orcad/host-runtime/orcad-entry.ts b/src/main/orcad/host-runtime/orcad-entry.ts
+index aa8446b2..17e87501 100644
+--- a/src/main/orcad/host-runtime/orcad-entry.ts
++++ b/src/main/orcad/host-runtime/orcad-entry.ts
+@@ -19,6 +19,7 @@ export async function startOrcad(options: OrcadOptions = {}): Promise<OrcadHandl
+   stampRuntimeSourceEnv(process.env, null)
+   const userDataPath = resolveUserDataPath()
+   // Override inherited data roots so CLI-shared Codex homes resolve on this host.
++  process.env.DYONTOP_STUDIO_PROFILE = userDataPath
+   process.env.ORCA_USER_DATA_PATH = userDataPath
+   return startBackendCore({
+     userDataPath,
+diff --git a/src/main/orcad/main.ts b/src/main/orcad/main.ts
+index 4c943ca3..41af3d06 100644
+--- a/src/main/orcad/main.ts
++++ b/src/main/orcad/main.ts
+@@ -1,3 +1,4 @@
++import './studio-orcad-firewall'
+ import {
+   claimHostMallocTunables,
+   dropInheritedOrcaIdentityEnv,
+diff --git a/src/main/orcad/runtime-launch/orcad-bundled-runtime.ts b/src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
+index f29ac18f..a3a5060b 100644
+--- a/src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
++++ b/src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
+@@ -109,7 +109,11 @@ export function handoffToBundledOrcad(): boolean {
+   const child = spawnProcess({
+     program: runtime,
+     args: [entry, ...process.argv.slice(2)],
+-    env: { ...process.env, [ORCAD_BUNDLED_LAUNCHER_ENV]: '1' },
++    env: {
++      ...process.env,
++      DYONTOP_STUDIO_INTERNAL_HANDOFF: '1',
++      [ORCAD_BUNDLED_LAUNCHER_ENV]: '1'
++    },
+     // Detach so Windows child jobs cannot kill the runtime before launcher-disconnect cleanup.
+     detached: true,
+     stdio: ['inherit', 'inherit', 'inherit', 'ipc']
+diff --git a/src/main/orcad/runtime-launch/orcad-startup-qualification.ts b/src/main/orcad/runtime-launch/orcad-startup-qualification.ts
+index 3c1a0735..f65f166b 100644
+--- a/src/main/orcad/runtime-launch/orcad-startup-qualification.ts
++++ b/src/main/orcad/runtime-launch/orcad-startup-qualification.ts
+@@ -4,6 +4,7 @@ import { readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+ import { release } from 'node:os'
+ import { basename, dirname, isAbsolute, join, relative } from 'node:path'
+ import process from 'node:process'
++import { resolveStudioProfileDir } from '../../../shared/product-brand/studio-isolation'
+ import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+ import { ORCAD_REMOTE_DIRNAME } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+ import { ORCAD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
+@@ -40,7 +41,7 @@ export async function isQualifiableOrcadSlot(
+   env: NodeJS.ProcessEnv = process.env,
+   resourcesPath: string | undefined = process.resourcesPath
+ ): Promise<boolean> {
+-  const userData = env.ORCA_USER_DATA
++  const userData = env.DYONTOP_STUDIO_PROFILE || resolveStudioProfileDir(env)
+   // The slot is seen with links resolved while the data root keeps its configured spelling.
+   const profileOwned = async (): Promise<boolean> =>
+     !!userData &&
 diff --git a/src/main/orcad/runtime-launch/testing/qualifiable-orcad-slot-fixture.ts b/src/main/orcad/runtime-launch/testing/qualifiable-orcad-slot-fixture.ts
 index 4bf41883..64d98e3e 100644
 --- a/src/main/orcad/runtime-launch/testing/qualifiable-orcad-slot-fixture.ts
@@ -4427,6 +4874,80 @@ index 4bf41883..64d98e3e 100644
    const digest = nodeRuntimeAsset(TARGET)!.executableSha256
    const write = async (filename: string, contents: string): Promise<void> => {
      await mkdir(dirname(join(slotDir, filename)), { recursive: true })
+diff --git a/src/main/orcad/serve-startup/orcad-cli-launcher.ts b/src/main/orcad/serve-startup/orcad-cli-launcher.ts
+index 1c65d6c4..2b39393c 100644
+--- a/src/main/orcad/serve-startup/orcad-cli-launcher.ts
++++ b/src/main/orcad/serve-startup/orcad-cli-launcher.ts
+@@ -10,6 +10,7 @@ import { nodeFileContentsEqual } from '../../../shared/file-content/node-file-co
+ import { buildUnixCliLauncher } from '../../cli/launchers/cli-dev-launcher'
+ import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+ import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import {
+   isBunCompiledExecutable,
+   resolveOrcadInstallRoot,
+@@ -28,6 +29,9 @@ export function getOrcadCliLauncherPath(): string | null {
+ 
+ export async function prepareOrcadCliLauncher(): Promise<void> {
+   launcherPath = null
++  if (!STUDIO_ISOLATION_POLICY.allowOrcaCliPathShim) {
++    return
++  }
+   const installRoot = resolveOrcadInstallRoot()
+   const entry = join(installRoot, ...ORCAD_CLI_ENTRY_FILENAME.split('/'))
+   const aotRuntime = isBunAotExecutable()
+diff --git a/src/main/orcad/serve-startup/orcad-command-arguments.ts b/src/main/orcad/serve-startup/orcad-command-arguments.ts
+index 5327309d..2374eaf6 100644
+--- a/src/main/orcad/serve-startup/orcad-command-arguments.ts
++++ b/src/main/orcad/serve-startup/orcad-command-arguments.ts
+@@ -39,7 +39,7 @@ Options:
+                            an earlier boot, nothing answering) and, with --yes, clear it.
+ 
+ Environment:
+-  ORCA_USER_DATA           Data directory for this instance's profile and state.
++  DYONTOP_STUDIO_PROFILE   Data directory for this instance's profile and state.
+   NODE_USE_SYSTEM_CA       Set to 0 to stop orcad from adding host OS
+                            certificates to its own HTTPS calls (does not
+                            remove the runtime's own trust).
+diff --git a/src/main/orcad/studio-orcad-firewall.ts b/src/main/orcad/studio-orcad-firewall.ts
+new file mode 100644
+index 00000000..81fcfe6d
+--- /dev/null
++++ b/src/main/orcad/studio-orcad-firewall.ts
+@@ -0,0 +1,33 @@
++import { scrubStudioIngressEnv } from '../../shared/product-brand/studio-isolation'
++
++const INTERNAL_ORCAD_HANDOFF_KEYS = [
++  'ORCA_VERSION',
++  'ORCA_SERVE_SUPERVISED',
++  'ORCA_SERVE_SUPERVISOR_IPC',
++  'ORCA_SERVE_CANDIDATE_TXN',
++  'ORCA_SERVE_APPIMAGE',
++  'ORCA_BUNDLED_LAUNCHER_CHANNEL',
++  'ORCA_OS_CA_POLICY_SET',
++  'ORCA_DAEMON_ENTRY_LOAD_CHECK'
++] as const
++
++const internalHandoff = process.env.DYONTOP_STUDIO_INTERNAL_HANDOFF === '1'
++const savedHandoff = new Map<string, string>()
++
++if (internalHandoff) {
++  for (const key of INTERNAL_ORCAD_HANDOFF_KEYS) {
++    const value = process.env[key]
++    if (typeof value === 'string' && value.length > 0) {
++      savedHandoff.set(key, value)
++    }
++  }
++}
++
++scrubStudioIngressEnv(process.env)
++
++for (const [key, value] of savedHandoff) {
++  process.env[key] = value
++}
++
++delete process.env.DYONTOP_STUDIO_INTERNAL_HANDOFF
++process.env.DYONTOP_STUDIO = '1'
 diff --git a/src/main/persistence/profile-state/access/profile-state-access-owner.ts b/src/main/persistence/profile-state/access/profile-state-access-owner.ts
 index 7ea3d2a9..df8fceba 100644
 --- a/src/main/persistence/profile-state/access/profile-state-access-owner.ts
@@ -4825,6 +5346,50 @@ index d091a693..ed6a196c 100644
        source: 'none' as const
      }
    }
+diff --git a/src/main/runtime/rpc/methods/dyontop/dyontop-ontology.ts b/src/main/runtime/rpc/methods/dyontop/dyontop-ontology.ts
+new file mode 100644
+index 00000000..6bf54ac0
+--- /dev/null
++++ b/src/main/runtime/rpc/methods/dyontop/dyontop-ontology.ts
+@@ -0,0 +1,18 @@
++import { z } from 'zod'
++import { defineMethod, notShared } from '../../core'
++import { invokeDyOntopOntologyRpc } from '../../../../dyontop/dyontop-workbench-host'
++
++const DyOntopOntologyParamsSchema = z.object({
++  operation: z.string().min(1).max(64),
++  input: z.record(z.string(), z.unknown()).optional()
++})
++
++export const DYONTOP_ONTOLOGY_METHODS = [
++  defineMethod({
++    name: 'dyontop.ontology',
++    permission: 'workspace',
++    share: notShared,
++    params: DyOntopOntologyParamsSchema,
++    handler: async (params, ctx) => invokeDyOntopOntologyRpc(params, ctx)
++  })
++] as const
+diff --git a/src/main/runtime/rpc/methods/eager-rpc-method-registry.ts b/src/main/runtime/rpc/methods/eager-rpc-method-registry.ts
+index fa6945d5..7f89f386 100644
+--- a/src/main/runtime/rpc/methods/eager-rpc-method-registry.ts
++++ b/src/main/runtime/rpc/methods/eager-rpc-method-registry.ts
+@@ -7,6 +7,7 @@ import {
+   WORKSPACE_LAYOUT_METHODS
+ } from './workspace-layout/workspace-layout'
+ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
++import { DYONTOP_ONTOLOGY_METHODS } from './dyontop/dyontop-ontology'
+ import { DEFAULT_LAZY_RPC_METHOD_GROUPS } from './lazy-rpc-method-groups'
+ 
+ export { DEFAULT_LAZY_RPC_METHOD_GROUPS }
+@@ -19,6 +20,7 @@ export const EAGER_SERVICE_RPC_METHODS = [
+   ...LAYOUT_APPLY_METHODS,
+   ...LAYOUT_VIEW_REPORT_METHODS,
+   ...CLIENT_EVENT_METHODS,
++  ...DYONTOP_ONTOLOGY_METHODS,
+   // Switch point: a window-fed build publishes no sidebar input.
+   ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? SIDEBAR_INPUT_METHODS : [])
+ ] as const
 diff --git a/src/main/runtime/rpc/methods/mcp-servers.ts b/src/main/runtime/rpc/methods/mcp-servers.ts
 index 3437c6f6..e7fe5e6d 100644
 --- a/src/main/runtime/rpc/methods/mcp-servers.ts
@@ -5277,16 +5842,21 @@ index c3a233e6..43b33192 100644
          const { app } = await import('electron')
          const { isWindowsBridgeOneHopEnabled, readPreBridgeUpdateOrigin } =
 diff --git a/src/main/startup/open-routing/orca-protocol-registration.ts b/src/main/startup/open-routing/orca-protocol-registration.ts
-index 5adace83..86ee89f2 100644
+index 5adace83..e57b3e1c 100644
 --- a/src/main/startup/open-routing/orca-protocol-registration.ts
 +++ b/src/main/startup/open-routing/orca-protocol-registration.ts
-@@ -9,7 +9,12 @@ export function registerOrcaProtocolClient(
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import type { App } from 'electron'
+ 
+ /**
+@@ -9,7 +10,12 @@ export function registerOrcaProtocolClient(
    app: Pick<App, 'isPackaged' | 'isDefaultProtocolClient' | 'setAsDefaultProtocolClient'>,
    options: { platform: NodeJS.Platform; desktopLaunch: boolean }
  ): boolean {
 -  if (options.platform !== 'win32' || !app.isPackaged || !options.desktopLaunch) {
 +  if (
-+    process.env.DYONTOP_STUDIO === '1' ||
++    !STUDIO_ISOLATION_POLICY.allowProtocolRegistration ||
 +    options.platform !== 'win32' ||
 +    !app.isPackaged ||
 +    !options.desktopLaunch
@@ -5370,28 +5940,38 @@ index 125b2413..db638a98 100644
    }
  
 diff --git a/src/main/startup/serve-launch/serve-cli-registration.ts b/src/main/startup/serve-launch/serve-cli-registration.ts
-index 26df396d..f55c26f6 100644
+index 26df396d..f8795560 100644
 --- a/src/main/startup/serve-launch/serve-cli-registration.ts
 +++ b/src/main/startup/serve-launch/serve-cli-registration.ts
-@@ -7,7 +7,7 @@ import { installLinuxBareOrcaDispatcher } from '../../cli/launchers/linux-bare-o
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import { app } from 'electron'
+ import { openAppImageRuntimeIdentity } from '../../updater/linux-package/appimage-runtime-identity'
+ import { prepareAppImageCopyForServe } from '../../cli/appimage/appimage-serve-preparation'
+@@ -7,7 +8,7 @@ import { installLinuxBareOrcaDispatcher } from '../../cli/launchers/linux-bare-o
  /** Headless serve has no renderer to run the normal cli:install flow, so it registers here. */
  export async function registerCliForHeadlessServe(): Promise<void> {
    // Windows registry PATH installation cannot fix this server's existing child environments.
 -  if (process.platform !== 'darwin' && process.platform !== 'linux') {
-+  if (process.env.DYONTOP_STUDIO === '1' || (process.platform !== 'darwin' && process.platform !== 'linux')) {
++  if (!STUDIO_ISOLATION_POLICY.allowOrcaCliPathShim || (process.platform !== 'darwin' && process.platform !== 'linux')) {
      return
    }
    const runtimeIdentity = process.platform === 'linux' ? openAppImageRuntimeIdentity() : null
 diff --git a/src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts b/src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts
-index 64b47b2e..0206e760 100644
+index 64b47b2e..c020643a 100644
 --- a/src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts
 +++ b/src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts
-@@ -48,7 +48,7 @@ export async function removeAgentHooksForUninstall(
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import { app } from 'electron'
+ import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+ import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+@@ -48,7 +49,7 @@ export async function removeAgentHooksForUninstall(
   * only; no window or shell.
   */
  export function runAgentHooksUninstallPreflight(argv: readonly string[] = process.argv): boolean {
 -  if (!argv.includes(AGENT_HOOKS_UNINSTALL_FLAG)) {
-+  if (process.env.DYONTOP_STUDIO === '1' || !argv.includes(AGENT_HOOKS_UNINSTALL_FLAG)) {
++  if (!STUDIO_ISOLATION_POLICY.allowGlobalAgentWrites || !argv.includes(AGENT_HOOKS_UNINSTALL_FLAG)) {
      return false
    }
    // Armed first: nothing below may leave the uninstaller waiting on an error box.
@@ -5557,10 +6137,10 @@ index 4233d1f5..0c703b21 100644
      // Left-click restores on Windows; on Linux, activation depends on the desktop environment.
      nativeTray.on(
 diff --git a/src/main/uninstall/orca-install-identity.ts b/src/main/uninstall/orca-install-identity.ts
-index 2988c54d..68fffc91 100644
+index 2988c54d..62bfb0d2 100644
 --- a/src/main/uninstall/orca-install-identity.ts
 +++ b/src/main/uninstall/orca-install-identity.ts
-@@ -24,7 +24,7 @@ export type OrcaInstallIdentityInput = {
+@@ -24,12 +24,12 @@ export type OrcaInstallIdentityInput = {
  }
  
  // Every channel (stable, RC, dev builds) ships this bundle id; see config/electron-builder.config.cjs.
@@ -5569,6 +6149,13 @@ index 2988c54d..68fffc91 100644
  // Cask tokens from Casks/orca.rb and Casks/orca@rc.rb.
  const ORCA_CASKS = ['orca', 'orca@rc']
  const CASKROOMS = ['/opt/homebrew/Caskroom', '/usr/local/Caskroom']
+-const LINUX_PACKAGE_NAME = 'orca-ide'
+-const LINUX_PACKAGE_EXECUTABLE = '/opt/Orca/orca-ide'
++const LINUX_PACKAGE_NAME = 'dyontop-studio'
++const LINUX_PACKAGE_EXECUTABLE = '/opt/dyontop-studio/dyontop-studio'
+ 
+ function pathExists(path: string): Promise<boolean> {
+   return access(path).then(
 diff --git a/src/main/uninstall/orca-uninstall-cleanup.ts b/src/main/uninstall/orca-uninstall-cleanup.ts
 index 2f9f68de..98e0a0ee 100644
 --- a/src/main/uninstall/orca-uninstall-cleanup.ts
@@ -5595,41 +6182,56 @@ index 2f9f68de..98e0a0ee 100644
        await rmdir(orcaDir)
      }
 diff --git a/src/main/updater/lifecycle/updater-menu-checks.ts b/src/main/updater/lifecycle/updater-menu-checks.ts
-index 8f77546e..0a67636a 100644
+index 8f77546e..656ddbca 100644
 --- a/src/main/updater/lifecycle/updater-menu-checks.ts
 +++ b/src/main/updater/lifecycle/updater-menu-checks.ts
-@@ -24,7 +24,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import { app } from 'electron'
+ import { isMacInstallRequested } from '../mac-install/updater-mac-install'
+ import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
+@@ -24,7 +25,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
      ) {
        return
      }
 -    if (!app.isPackaged) {
-+    if (process.env.DYONTOP_STUDIO === '1' || !app.isPackaged) {
++    if (!STUDIO_ISOLATION_POLICY.allowAutoUpdate || !app.isPackaged) {
        this.sendStatus({ state: 'not-available', userInitiated: true })
        return
      }
 diff --git a/src/main/updater/lifecycle/updater-scheduling.ts b/src/main/updater/lifecycle/updater-scheduling.ts
-index 9c43e336..b792668e 100644
+index 9c43e336..b0ee2ab6 100644
 --- a/src/main/updater/lifecycle/updater-scheduling.ts
 +++ b/src/main/updater/lifecycle/updater-scheduling.ts
-@@ -82,7 +82,7 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import { app } from 'electron'
+ import { isMacInstallRequested } from '../mac-install/updater-mac-install'
+ import { withUpdaterSpan } from '../../observability/instrumentation'
+@@ -82,7 +83,7 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
      ) {
        return false
      }
 -    if (!app.isPackaged) {
-+    if (process.env.DYONTOP_STUDIO === '1' || !app.isPackaged) {
++    if (!STUDIO_ISOLATION_POLICY.allowAutoUpdate || !app.isPackaged) {
        this.sendStatus({ state: 'not-available' })
        return false
      }
 diff --git a/src/main/updater/lifecycle/updater-setup.ts b/src/main/updater/lifecycle/updater-setup.ts
-index c89093b3..82f05968 100644
+index c89093b3..698f3433 100644
 --- a/src/main/updater/lifecycle/updater-setup.ts
 +++ b/src/main/updater/lifecycle/updater-setup.ts
-@@ -196,7 +196,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../../shared/product-brand/studio-isolation'
+ import { app } from 'electron'
+ import type { BrowserWindow } from 'electron'
+ import type { ReleaseBuild, ReleaseChannel } from '../../../shared/updater/release-channel'
+@@ -196,7 +197,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
        })
      }
  
 -    if (!app.isPackaged) {
-+    if (process.env.DYONTOP_STUDIO === '1' || !app.isPackaged) {
++    if (!STUDIO_ISOLATION_POLICY.allowAutoUpdate || !app.isPackaged) {
        return
      }
  
@@ -6361,14 +6963,16 @@ index 06ae691e..9f32d75f 100644
  
  function encodeApiKeyEnvelope(kind: ZcodePlanApiKeyEnvelope['kind'], payload: Buffer): string {
 diff --git a/src/preload/index.ts b/src/preload/index.ts
-index debd8772..75994c98 100644
+index debd8772..3011fe39 100644
 --- a/src/preload/index.ts
 +++ b/src/preload/index.ts
-@@ -232,6 +232,10 @@ const api = {
+@@ -232,6 +232,12 @@ const api = {
  if (process.contextIsolated) {
    try {
      contextBridge.exposeInMainWorld('api', api)
 +    contextBridge.exposeInMainWorld('dyontop', {
++      mode: 'desktop',
++      nativeDialogs: true,
 +      ontology: (operation: string, input?: Record<string, unknown>) =>
 +        ipcRenderer.invoke('dyontop:ontology', operation, input)
 +    })
@@ -6682,19 +7286,24 @@ index c7fc1d11..ecdfddbc 100644
  }
  
 diff --git a/src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx b/src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx
-index eeb1f0ff..528ffaac 100644
+index eeb1f0ff..e704282f 100644
 --- a/src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx
 +++ b/src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx
-@@ -11,7 +11,7 @@ import { RepoMark } from '@/components/repo/RepoMark'
+@@ -11,7 +11,12 @@ import { RepoMark } from '@/components/repo/RepoMark'
  import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
  
  import '@/store/project-groups/project-group-owner-routing'
 -import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-+import { getRepoExecutionHostId, isRepoOnCatalogHost } from '../../../../../../shared/execution-host/execution-host'
++import {
++  getRepoExecutionHostId,
++  isRepoOnCatalogHost,
++  toRuntimeExecutionHostId
++} from '../../../../../../shared/execution-host/execution-host'
++import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
  import {
    getHeaderDragRepo,
    isSingleHostProjectHeader,
-@@ -24,6 +24,7 @@ import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/pres
+@@ -24,6 +29,7 @@ import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/pres
  import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
  import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
  import { resolveProjectGroupHeaderColor } from './project-header-color'
@@ -6702,18 +7311,26 @@ index eeb1f0ff..528ffaac 100644
  import { ProjectHeaderActions } from './ProjectHeaderActions'
  import {
    getProjectGroupHeaderPaddingLeft,
-@@ -155,6 +156,10 @@ export function renderWorktreeSectionHeaderRow(
+@@ -155,6 +161,18 @@ export function renderWorktreeSectionHeaderRow(
      badgeColor: row.repo?.badgeColor
    })
    const folderBackedProjectGroup = folderBackedProjectGroupOf(row, isProjectGroupHeader)
 +  const ontologyProject = isRepoHeader ? row.repo : folderBackedProjectGroup
-+  const ontologyProjectId = window.dyontop && ontologyProject && isRepoOnCatalogHost(ontologyProject)
-+    ? ontologyProject.id
-+    : undefined
++  const activeWebEnv =
++    typeof window !== 'undefined' &&
++    (window as unknown as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ === true
++      ? getActiveWebEnvironmentOrNull()
++      : null
++  const isLocalOrActiveWebHost =
++    ontologyProject !== undefined &&
++    (isRepoOnCatalogHost(ontologyProject) ||
++      (activeWebEnv !== null &&
++        ontologyProject.executionHostId === toRuntimeExecutionHostId(activeWebEnv.id)))
++  const ontologyProjectId = window.dyontop && isLocalOrActiveWebHost ? ontologyProject.id : undefined
    const projectGroupPathStatus = folderBackedProjectGroupPathStatus(ctx, folderBackedProjectGroup)
    const collapseKey = row.collapseKey ?? row.key
    const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
-@@ -364,8 +369,11 @@ export function renderWorktreeSectionHeaderRow(
+@@ -364,8 +382,11 @@ export function renderWorktreeSectionHeaderRow(
                </div>
              </div>
  
@@ -7011,16 +7628,254 @@ index bf2559ad..04a3e5a9 100644
        )
      case 'windows_build_unsupported':
        return t(
+diff --git a/src/renderer/src/web/main.tsx b/src/renderer/src/web/main.tsx
+index 0c908fa4..99f0358d 100644
+--- a/src/renderer/src/web/main.tsx
++++ b/src/renderer/src/web/main.tsx
+@@ -53,7 +53,7 @@ function WebRoot(): React.JSX.Element {
+     if (startupDecision.kind === 'auto-save-runtime-offer') {
+       saveStoredWebRuntimeEnvironment(
+         createStoredWebRuntimeEnvironment({
+-          name: 'Orca Server',
++          name: 'Dynamic Ontop Studio',
+           offer: startupDecision.offer,
+           previousEnvironment: readStoredWebRuntimeEnvironment()
+         })
+@@ -95,7 +95,7 @@ function WebRootBoundary(): React.JSX.Element {
+     <RecoverableRenderErrorBoundary
+       boundaryId="web.root"
+       surface="web-root"
+-      title={t('app.recoverableError.webTitle', 'Orca web hit a renderer error.')}
++      title={t('app.recoverableError.webTitle', 'Dynamic Ontop Studio web hit a renderer error.')}
+       description={t(
+         'app.recoverableError.webDescription',
+         'Retry the web client or reconnect to the paired runtime.'
+diff --git a/src/renderer/src/web/pairing/WebConnect.tsx b/src/renderer/src/web/pairing/WebConnect.tsx
+index ca477047..cd0f9663 100644
+--- a/src/renderer/src/web/pairing/WebConnect.tsx
++++ b/src/renderer/src/web/pairing/WebConnect.tsx
+@@ -33,7 +33,7 @@ export default function WebConnect({
+   const t = useTranslate()
+   const existingEnvironment = readStoredWebRuntimeEnvironment()
+   const [name, setName] = useState(
+-    (!confirmReplacingSavedServer && existingEnvironment?.name) || 'Orca Server'
++    (!confirmReplacingSavedServer && existingEnvironment?.name) || 'Dynamic Ontop Studio'
+   )
+   const [pairingCode, setPairingCode] = useState(initialPairingInput ?? '')
+   const [error, setError] = useState<string | null>(null)
+@@ -49,7 +49,7 @@ export default function WebConnect({
+       setError(
+         t(
+           'auto.web.WebConnect.invalidPairingInput',
+-          'Enter a valid Orca pairing URL or pairing code.'
++          'Enter a valid Dynamic Ontop Studio pairing URL or pairing code.'
+         )
+       )
+       return
+@@ -58,7 +58,7 @@ export default function WebConnect({
+       setError(
+         t(
+           'auto.web.WebConnect.mobileScopeRejected',
+-          'This QR code grants limited (mobile) access. To use the full web app, open the browser access link from Settings → Runtime Environments → Share this Orca server → New Link.'
++          'This QR code grants limited (mobile) access. To use the full web app, open the browser access link from Settings → Runtime Environments → Share this server → New Link.'
+         )
+       )
+       return
+@@ -67,7 +67,7 @@ export default function WebConnect({
+       setError(
+         t(
+           'auto.web.WebConnect.mixedContentWebSocket',
+-          'This HTTPS page cannot connect to a plain ws:// Orca server. Open the web client over HTTP or pair with a wss:// endpoint.'
++          'This HTTPS page cannot connect to a plain ws:// Dynamic Ontop Studio server. Open the web client over HTTP or pair with a wss:// endpoint.'
+         )
+       )
+       return
+@@ -90,7 +90,7 @@ export default function WebConnect({
+         setError(
+           t(
+             'auto.web.WebConnect.mobileScopeRejected',
+-            'This QR code grants limited (mobile) access. To use the full web app, open the browser access link from Settings → Runtime Environments → Share this Orca server → New Link.'
++            'This QR code grants limited (mobile) access. To use the full web app, open the browser access link from Settings → Runtime Environments → Share this server → New Link.'
+           )
+         )
+         return
+@@ -140,12 +140,12 @@ export default function WebConnect({
+           </div>
+           <div className="min-w-0">
+             <h1 className="text-base font-semibold leading-6">
+-              {t('auto.web.WebConnect.e3bcd082ac', 'Connect to Orca')}
++              {t('auto.web.WebConnect.e3bcd082ac', 'Connect to Dynamic Ontop Studio')}
+             </h1>
+             <p className="mt-1 text-sm leading-5 text-muted-foreground">
+               {t(
+                 'auto.web.WebConnect.3affe7de3a',
+-                'Paste a pairing URL from an Orca server that this browser can reach.'
++                'Paste a pairing code from a Dynamic Ontop Studio server that this browser can reach.'
+               )}
+             </p>
+           </div>
+@@ -171,7 +171,7 @@ export default function WebConnect({
+             id="web-runtime-pairing-code"
+             value={pairingCode}
+             onChange={(event) => setPairingCode(event.target.value)}
+-            placeholder={t('auto.web.WebConnect.27393856e4', 'orca://pair?code=...')}
++            placeholder={t('auto.web.WebConnect.27393856e4', 'Pairing code...')}
+             autoComplete="off"
+             spellCheck={false}
+           />
+diff --git a/src/renderer/src/web/pairing/web-pairing.ts b/src/renderer/src/web/pairing/web-pairing.ts
+index 622c02bd..7f574522 100644
+--- a/src/renderer/src/web/pairing/web-pairing.ts
++++ b/src/renderer/src/web/pairing/web-pairing.ts
+@@ -203,12 +203,52 @@ function base64UrlToBytes(value: string): Uint8Array {
+   return bytes
+ }
+ 
++const REWRITABLE_LOCAL_HOSTS = new Set([
++  '0.0.0.0',
++  '::',
++  '[::]',
++  '127.0.0.1',
++  '::1',
++  '[::1]',
++  'localhost'
++])
++
++export function rewriteSamePortLocalEndpoint(
++  endpoint: string,
++  loc: Pick<Location, 'protocol' | 'hostname' | 'port'> | undefined = typeof window !== 'undefined'
++    ? window.location
++    : undefined
++): string {
++  const wsEndpoint = endpoint.startsWith('http://')
++    ? `ws://${endpoint.slice('http://'.length)}`
++    : endpoint.startsWith('https://')
++      ? `wss://${endpoint.slice('https://'.length)}`
++      : endpoint
++  if (!loc || (loc.protocol !== 'http:' && loc.protocol !== 'https:') || !loc.hostname) {
++    return wsEndpoint
++  }
++  let url: URL
++  try {
++    url = new URL(wsEndpoint)
++  } catch {
++    return wsEndpoint
++  }
++  if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
++    return wsEndpoint
++  }
++  const pagePort = loc.port || (loc.protocol === 'https:' ? '443' : '80')
++  const offerPort = url.port || (url.protocol === 'wss:' ? '443' : '80')
++  if (REWRITABLE_LOCAL_HOSTS.has(url.hostname.toLowerCase()) && pagePort === offerPort) {
++    url.hostname =
++      loc.hostname.includes(':') && !loc.hostname.startsWith('[')
++        ? `[${loc.hostname}]`
++        : loc.hostname
++    const formatted = url.toString()
++    return url.pathname === '/' && !url.search && !url.hash ? formatted.replace(/\/$/, '') : formatted
++  }
++  return wsEndpoint
++}
++
+ function normalizeWebSocketEndpoint(endpoint: string): string {
+-  if (endpoint.startsWith('http://')) {
+-    return `ws://${endpoint.slice('http://'.length)}`
+-  }
+-  if (endpoint.startsWith('https://')) {
+-    return `wss://${endpoint.slice('https://'.length)}`
+-  }
+-  return endpoint
++  return rewriteSamePortLocalEndpoint(endpoint)
+ }
+diff --git a/src/renderer/src/web/pairing/web-runtime-environment.ts b/src/renderer/src/web/pairing/web-runtime-environment.ts
+index 8dd6fec4..04c0b053 100644
+--- a/src/renderer/src/web/pairing/web-runtime-environment.ts
++++ b/src/renderer/src/web/pairing/web-runtime-environment.ts
+@@ -8,7 +8,7 @@ import {
+   type RuntimeHostDescriptor
+ } from '../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
+ import { classifyRuntimeHostRePair } from '../../../../shared/remote-runtime/host-status/runtime-host-pairing-identity'
+-import type { WebPairingOffer } from './web-pairing'
++import { rewriteSamePortLocalEndpoint, type WebPairingOffer } from './web-pairing'
+ import { readWebDeviceKeySupport } from '../runtime/security/web-device-key-support'
+ import { MIGRATED_DEVICE_TOKEN_PREFIX } from '../runtime/security/web-runtime-credential-source'
+ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+@@ -152,7 +152,7 @@ export function createStoredWebRuntimeEnvironment(args: {
+   const compatibleEnvironmentIds = sameHost?.compatibleEnvironmentIds ?? []
+   return {
+     id,
+-    name: args.name.trim() || 'Orca Server',
++    name: args.name.trim() || 'Dynamic Ontop Studio',
+     createdAt: sameHost?.createdAt ?? now,
+     updatedAt: now,
+     // Why bump: request fences compare revisions, and the device token they captured is gone.
+@@ -209,7 +209,7 @@ export function getPreferredWebRuntimeConnection(
+     throw new Error('No runtime endpoint is stored for this web client.')
+   }
+   return pairedRuntimeConnectionFromOffer({
+-    endpoint: endpoint.endpoint,
++    endpoint: rewriteSamePortLocalEndpoint(endpoint.endpoint),
+     deviceToken: endpoint.deviceToken,
+     publicKeyB64: endpoint.publicKeyB64,
+     pairedDeviceId: environment.pairedDeviceId
+diff --git a/src/renderer/src/web/web-preload-api.ts b/src/renderer/src/web/web-preload-api.ts
+index d0264213..5fcb9c1b 100644
+--- a/src/renderer/src/web/web-preload-api.ts
++++ b/src/renderer/src/web/web-preload-api.ts
+@@ -67,9 +67,22 @@ import { readStoredWebRuntimeEnvironment } from './pairing/web-runtime-environme
+ 
+ export function installWebPreloadApi(): void {
+   webRuntimeState.activeEnvironment = readStoredWebRuntimeEnvironment()
+-  const webWindow = window as unknown as { __ORCA_WEB_CLIENT__?: boolean }
++  const webWindow = window as unknown as {
++    __ORCA_WEB_CLIENT__?: boolean
++    dyontop?: {
++      mode: 'web'
++      nativeDialogs: false
++      ontology: (operation: string, input?: Record<string, unknown>) => Promise<unknown>
++    }
++  }
+   webWindow.__ORCA_WEB_CLIENT__ = true
+   window.api = withFallback(createWebPreloadApi(), []) as PreloadApi
++  webWindow.dyontop = {
++    mode: 'web',
++    nativeDialogs: false,
++    ontology: (operation: string, input?: Record<string, unknown>) =>
++      callRuntimeResult('dyontop.ontology', { operation, input }, 120_000)
++  }
+ }
+ 
+ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins' | 'speech'> & {
+diff --git a/src/renderer/web-index.html b/src/renderer/web-index.html
+index 397d12f2..7e6f19bf 100644
+--- a/src/renderer/web-index.html
++++ b/src/renderer/web-index.html
+@@ -3,8 +3,8 @@
+   <head>
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+-    <link rel="icon" type="image/webp" href="./src/assets/app-icons/orca-blue-preview.webp" />
+-    <title>Orca Web</title>
++    <link rel="icon" type="image/png" href="../../resources/dyontop-studio.png" />
++    <title>Dynamic Ontop Studio</title>
+   </head>
+   <body>
+     <div id="root"></div>
 diff --git a/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts b/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts
-index 3d3a75bb..db97ad03 100644
+index 3d3a75bb..faf49cca 100644
 --- a/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts
 +++ b/src/shared/agent-hook-listener/configuration/agent-status-hooks-setting.ts
-@@ -11,7 +11,7 @@ export type AgentStatusHooksSettings =
+@@ -1,3 +1,4 @@
++import { STUDIO_ISOLATION_POLICY } from '../../product-brand/studio-isolation'
+ import type { GlobalSettings } from '../../settings/global-settings-types'
+ import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+ import { isTuiAgentEnabled } from '../../agent-launch/catalog/tui-agent-selection'
+@@ -11,7 +12,7 @@ export type AgentStatusHooksSettings =
  export function isAgentStatusHooksEnabled(
    settings: Partial<Pick<GlobalSettings, 'agentStatusHooksEnabled'>> | null | undefined
  ): boolean {
 -  return settings?.agentStatusHooksEnabled !== false
-+  return process.env.DYONTOP_STUDIO !== '1' && settings?.agentStatusHooksEnabled !== false
++  return STUDIO_ISOLATION_POLICY.allowGlobalAgentWrites && settings?.agentStatusHooksEnabled !== false
  }
  
  // Why: turning an agent off removes its hooks, so any install that reads only the global switch writes them back.
@@ -7494,16 +8349,16 @@ index 833b8eaf..1b793cc9 100644
    readableStateSchemaVersions: [1],
    daemonProtocolVersion: 75,
 diff --git a/src/shared/remote-runtime/pairing/pairing.ts b/src/shared/remote-runtime/pairing/pairing.ts
-index 5d3a545e..99b13247 100644
+index 5d3a545e..93741fbf 100644
 --- a/src/shared/remote-runtime/pairing/pairing.ts
 +++ b/src/shared/remote-runtime/pairing/pairing.ts
-@@ -34,19 +34,11 @@ export function encodePairingOffer(offer: PairingOffer): string {
+@@ -34,19 +34,15 @@ export function encodePairingOffer(offer: PairingOffer): string {
    if (base64url.length > PAIRING_CODE_MAX_CHARACTERS) {
      throw new Error('Pairing offer exceeds safe size')
    }
 -  // Android camera intents and Expo Router retain custom-scheme query parameters more reliably than fragments.
 -  return `orca://pair?code=${base64url}`
-+  throw new Error('Remote pairing deep links are disabled in Dynamic Ontop Studio.')
++  return base64url
  }
  
 -export function decodePairingOffer(url: string): PairingOffer {
@@ -7513,10 +8368,13 @@ index 5d3a545e..99b13247 100644
 -  const code = extractPairingCodeFromUrl(url)
 -  if (!code) {
 -    throw new Error('Invalid pairing URL: must start with orca://pair and include a pairing code')
--  }
++export function decodePairingOffer(input: string): PairingOffer {
++  const trimmed = input.trim()
++  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
++    throw new Error('Remote pairing deep links are disabled in Dynamic Ontop Studio.')
+   }
 -  return decodePairingBase64(code)
-+export function decodePairingOffer(_url: string): PairingOffer {
-+  throw new Error('Remote pairing deep links are disabled in Dynamic Ontop Studio.')
++  return decodePairingBase64(trimmed)
  }
  
  function extractPairingCodeFromUrl(url: string): string | null {

@@ -61,10 +61,10 @@ try {
     }
     await cp(sourceDir, join(staging, 'out', target), {
       recursive: true,
-      filter: path => !path.endsWith('.map') && basename(path) !== '.vite'
+      filter: path => !path.endsWith('.map') && basename(path) !== '.vite' && !isForbiddenResource(path)
     });
   }
-  for (const script of ['bootstrap.cjs', 'workbench-ipc.cjs', 'runtime.cjs']) {
+  for (const script of ['bootstrap.cjs', 'studio-engine-init.cjs', 'workbench-service.cjs', 'workbench-ipc.cjs', 'runtime.cjs']) {
     await cp(new URL(script, import.meta.url), join(staging, script));
   }
   await writeFile(manifest, JSON.stringify({

@@ -27,6 +27,7 @@ FORBIDDEN_LITERAL_PATTERNS = (
     ("tmp-orca-daemon", re.compile(r"/tmp/\.orca-daemon-")),
     ("linux-orca-cli-shim", re.compile(r"linux-orca-cli-shim")),
     ("orca-headless-secret-store", re.compile(r"orca-headless-secret-store")),
+    ("opt-orca-dir", re.compile(r"""/opt/Orca(?:/|['"`])""")),
 )
 
 
@@ -100,7 +101,7 @@ def verify_isolated_package_and_bundles(package, native_app, out_dir):
         raise RuntimeError(f"[guardrail-1] FAIL: missing or empty compiled CLI entry: {cli_entry}")
     scanned_files = 0
     code_suffixes = {".js", ".mjs", ".cjs", ".html", ".css"}
-    for subdir in ("main", "preload", "renderer", "cli", "shared"):
+    for subdir in ("main", "preload", "renderer", "cli", "shared", "orcad", "web"):
         target_dir = out_dir / subdir
         if not target_dir.is_dir():
             continue
@@ -127,7 +128,7 @@ def verify_isolated_package_and_bundles(package, native_app, out_dir):
         raise RuntimeError(f"[guardrail-1] FAIL ({len(violations)} violation(s)):\n  - {details}{suffix}")
     print(
         f"[guardrail-1] PASS: checked {file_count} staged package entries, app.asar header, "
-        f"and {scanned_files} compiled bundle files across out/{{main,preload,renderer,cli,shared}}."
+        f"and {scanned_files} compiled bundle files across out/{{main,preload,renderer,cli,shared,orcad,web}}."
     )
 
 

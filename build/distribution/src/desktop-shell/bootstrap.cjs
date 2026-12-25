@@ -1,16 +1,5 @@
 const { app } = require('electron');
-const {
-  copyFileSync,
-  constants,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  writeFileSync
-} = require('node:fs');
-const { basename, delimiter, dirname, isAbsolute, join } = require('node:path');
+const { delimiter, dirname, join } = require('node:path');
 
 // Capture Studio-owned overrides before the ingress firewall scrubs foreign Orca/Stably state.
 const studioProfileOverride = process.env.DYONTOP_STUDIO_PROFILE?.trim() || '';
@@ -54,29 +43,24 @@ if (studioAppExecutable) {
   process.env.DYONTOP_STUDIO_APP_EXECUTABLE = studioAppExecutable;
 }
 
+const { initializeStudioEngine } = require('./studio-engine-init.cjs');
 const { registerOntologyWorkbench } = require('./workbench-ipc.cjs');
 const { desktopName } = require('./package.json');
 
-const engine = join(process.resourcesPath, 'dyontop-engine');
-const roaming = process.platform === 'win32' ? process.env.APPDATA : undefined;
-const profile = studioProfileOverride
-  ? studioProfileOverride
-  : join(roaming && isAbsolute(roaming) ? roaming : app.getPath('appData'), 'Dy-Ontop Studio');
-const xdgData = process.env.XDG_DATA_HOME;
-const dataHome = studioDataOverride
-  ? studioDataOverride
-  : process.platform === 'linux'
-    ? join(xdgData && isAbsolute(xdgData) ? xdgData : join(app.getPath('home'), '.local', 'share'), 'dyontop-studio')
-    : profile;
-const example = join(dataHome, 'Maintenance example');
-const mcpRoot = join(profile, 'mcp-servers');
-const legacyRegistry = join(mcpRoot, '.orca');
-const registry = join(mcpRoot, '.dyontop');
+const { engine, profile, dataHome, sample } = initializeStudioEngine({
+  env: {
+    ...process.env,
+    ...(studioProfileOverride ? { DYONTOP_STUDIO_PROFILE: studioProfileOverride } : {}),
+    ...(studioDataOverride ? { DYONTOP_STUDIO_DATA: studioDataOverride } : {})
+  },
+  resourcesPath: process.resourcesPath,
+  appDataDir: app.getPath('appData'),
+  homeDir: app.getPath('home')
+});
 
 process.env.DYONTOP_STUDIO = '1';
 process.env.DYONTOP_STUDIO_PROFILE = profile;
 process.env.DYONTOP_STUDIO_DATA = dataHome;
-mkdirSync(profile, { recursive: true, mode: 0o700 });
 app.setName('Dynamic Ontop Studio');
 app.setPath('userData', profile);
 app.setPath('sessionData', profile);
@@ -94,88 +78,5 @@ if (process.platform === 'win32') {
   });
 }
 
-function createOnce(create) {
-  try {
-    create();
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-  }
-}
-
-// One-time migration strictly inside Studio's own profile directory (never touches host ~/.orca).
-try {
-  const legacyStat = lstatSync(legacyRegistry);
-  if (!legacyStat.isSymbolicLink() && legacyStat.isDirectory()) {
-    let targetExists = false;
-    try {
-      lstatSync(registry);
-      targetExists = true;
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-    }
-    if (!targetExists) {
-      renameSync(legacyRegistry, registry);
-    }
-  }
-} catch (error) {
-  if (error.code !== 'ENOENT') {
-    console.warn('Could not migrate Studio MCP registry directory:', error.code ?? error.name);
-  }
-}
-
-mkdirSync(example, { recursive: true, mode: 0o700 });
-for (const file of readdirSync(join(engine, 'starter'))) {
-  createOnce(() => copyFileSync(join(engine, 'starter', file), join(example, file), constants.COPYFILE_EXCL));
-}
-
-mkdirSync(registry, { recursive: true, mode: 0o700 });
-const java = join(engine, 'runtime', 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
-const bundledServer = {
-  name: 'dyontop',
-  command: java,
-  args: [
-    `-Ddyontop.home=${engine}`,
-    `-Ddyontop.data=${join(profile, 'engine-data')}`,
-    '-jar', join(engine, 'workspace-cli.jar'),
-    'agent', 'mcp', '--project', '.', '--import-dir', '.'
-  ]
-};
-const registryFile = join(registry, 'bot-tools.json');
-createOnce(() => writeFileSync(registryFile, JSON.stringify({ servers: [bundledServer] }, null, 2), {
-  flag: 'wx',
-  mode: 0o600
-}));
-
-// Refresh Studio-managed registrations when an upgrade moves the bundled runtime.
-let saved;
-try {
-  saved = JSON.parse(readFileSync(registryFile, 'utf8'));
-} catch (error) {
-  console.warn('Could not read the Studio MCP registry:', error.code ?? error.name);
-}
-const projectScope = JSON.stringify(bundledServer.args.slice(4));
-const legacySampleScope = JSON.stringify([
-  'agent', 'mcp', '--workspace', join(example, 'Maintenance.zip'), '--import-dir', example
-]);
-const previousServer = Array.isArray(saved?.servers) && saved.servers.find(server =>
-  server?.name === 'dyontop' && Array.isArray(server.args) && server.args.length === 10 &&
-  typeof server.args[0] === 'string' && server.args[0].startsWith('-Ddyontop.home=') &&
-  server.args[1] === bundledServer.args[1] &&
-  server.args[2] === '-jar' &&
-  server.args[3] === join(server.args[0].slice('-Ddyontop.home='.length), 'workspace-cli.jar') &&
-  server.command === join(dirname(server.args[3]), 'runtime', 'bin', basename(java)) &&
-  [projectScope, legacySampleScope].includes(JSON.stringify(server.args.slice(4)))
-);
-if (previousServer && (previousServer.command !== java || JSON.stringify(previousServer.args.slice(4)) !== projectScope)) {
-  Object.assign(previousServer, bundledServer);
-  const temporary = `${registryFile}.${process.pid}.tmp`;
-  try {
-    writeFileSync(temporary, JSON.stringify(saved, null, 2), { flag: 'wx', mode: 0o600 });
-    renameSync(temporary, registryFile);
-  } finally {
-    rmSync(temporary, { force: true });
-  }
-}
-
-registerOntologyWorkbench({ engine, profile, dataHome, sample: example });
+registerOntologyWorkbench({ engine, profile, dataHome, sample });
 require('./out/main/index.js');
