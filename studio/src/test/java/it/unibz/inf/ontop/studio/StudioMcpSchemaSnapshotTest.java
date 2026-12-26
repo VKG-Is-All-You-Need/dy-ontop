@@ -37,14 +37,19 @@ public class StudioMcpSchemaSnapshotTest {
         }
         assertFalse("workspace_apply must never be exposed via MCP", names.contains("workspace_apply"));
         int total = names.size();
-        assertTrue(total >= 3);
-        assertEquals("workspace_sources_list", names.get(total - 3));
-        assertEquals("workspace_source_catalog", names.get(total - 2));
-        assertEquals("workspace_source_sample", names.get(total - 1));
-        for (int i = total - 3; i < total; i++) {
-            assertTrue("New source MCP tools must be read-only",
+        assertTrue(total >= 6);
+        assertEquals("workspace_sources_list", names.get(total - 6));
+        assertEquals("workspace_source_catalog", names.get(total - 5));
+        assertEquals("workspace_source_sample", names.get(total - 4));
+        assertEquals("workspace_pipeline_list", names.get(total - 3));
+        assertEquals("workspace_pipeline_inspect", names.get(total - 2));
+        assertEquals("workspace_pipeline_propose", names.get(total - 1));
+        for (int i = total - 6; i < total - 1; i++) {
+            assertTrue("New read-only source/pipeline MCP tools must set readOnlyHint=true: " + names.get(i),
                     parsed.path("result").path("tools").get(i).path("annotations").path("readOnlyHint").asBoolean());
         }
+        assertFalse("workspace_pipeline_propose stages a draft and must set readOnlyHint=false",
+                parsed.path("result").path("tools").get(total - 1).path("annotations").path("readOnlyHint").asBoolean());
 
         String standardDigest = sha256Hex(first);
         String botTools = captureToolsList(project, data, true);
@@ -53,6 +58,9 @@ public class StudioMcpSchemaSnapshotTest {
         assertTrue(botTools.contains("workspace_sources_list"));
         assertTrue(botTools.contains("workspace_source_catalog"));
         assertTrue(botTools.contains("workspace_source_sample"));
+        assertTrue(botTools.contains("workspace_pipeline_list"));
+        assertTrue(botTools.contains("workspace_pipeline_inspect"));
+        assertFalse("workspace_pipeline_propose must NOT be exposed to bot tools", botTools.contains("workspace_pipeline_propose"));
 
         // Lock digests once verified during this run (printed on mismatch for explicit review).
         String expectedStandard = System.getProperty("dyontop.test.printMcpDigest") != null ? standardDigest : EXPECTED_STANDARD_DIGEST;
@@ -67,8 +75,8 @@ public class StudioMcpSchemaSnapshotTest {
         }
     }
 
-    private static final String EXPECTED_STANDARD_DIGEST = "b6aba6aa84d3e8a2488e01dfa94fcf77ead59b2b95c01094407c77b741ccd7f7";
-    private static final String EXPECTED_BOT_DIGEST = "5d269ef8f949548671c006b07566575fa98dbece51dfe0277ae13c29e77b076f";
+    private static final String EXPECTED_STANDARD_DIGEST = "c9674ec14ea70717bf65d716e14078f7a94114da3cfa8a1efb56e45b2ef3f521";
+    private static final String EXPECTED_BOT_DIGEST = "00830fe08d2c8ef6a8d605720f97b8c50d56d0306b5fbbf2a0d2daeea3b72a93";
 
     private static String captureToolsList(Path project, Path data, boolean bot) throws Exception {
         String input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}\n"

@@ -27,7 +27,7 @@ final class StudioProjectOntology {
     private static final Set<String> ROLES = Set.of("ontology", "mapping", "lenses", "jdbc", "facts", "definitions",
             "writes", "workflows", "server", "identities", "query", "business");
     private static final Map<String, String> DEPLOYMENT_FILES = Map.of(
-            "ontology.file", "ontology", "obda.file", "mapping", "actions.file", "definitions",
+            "ontology.file", "ontology", "obda.file", "mapping", "lenses.file", "lenses", "actions.file", "definitions",
             "action-mappings.file", "writes", "workflows.file", "workflows", "identities.file", "identities");
     private final Path root;
     private final ObjectNode configuration;

@@ -494,25 +494,26 @@ index a63ef5d..9e5fe2d 100644
  }
  
 diff --git a/package.json b/package.json
-index 6c82b9a..e46299e 100644
+index 6c82b9a..cbc1538 100644
 --- a/package.json
 +++ b/package.json
-@@ -242,8 +242,10 @@
+@@ -242,8 +242,11 @@
    },
    "dependencies": {
      "@anthropic-ai/claude-agent-sdk": "0.3.346",
 +    "@dagrejs/dagre": "1.1.8",
      "@orca/process-host": "workspace:*",
      "@parcel/watcher": "^2.6.0",
++    "@tanstack/react-table": "8.21.3",
 +    "@xyflow/react": "12.10.0",
      "i18next": "^26.7.2",
      "jsonc-parser": "^3.3.1",
      "node-pty": "^1.1.0",
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 53c15c4..12d3b7e 100644
+index 53c15c4..d5cc465 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
-@@ -242,12 +242,18 @@ importers:
+@@ -242,12 +242,21 @@ importers:
        '@anthropic-ai/claude-agent-sdk':
          specifier: 0.3.346
          version: 0.3.346(@anthropic-ai/sdk@0.122.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@7.2.0)(zod@4.6.7))(zod@4.6.7)
@@ -525,13 +526,16 @@ index 53c15c4..12d3b7e 100644
        '@parcel/watcher':
          specifier: ^2.6.0
          version: 2.6.0
++      '@tanstack/react-table':
++        specifier: 8.21.3
++        version: 8.21.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
 +      '@xyflow/react':
 +        specifier: 12.10.0
 +        version: 12.10.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
        i18next:
          specifier: ^26.7.2
          version: 26.7.2(typescript@7.0.2)
-@@ -1023,6 +1029,13 @@ packages:
+@@ -1023,6 +1032,13 @@ packages:
    '@croct/json@2.1.0':
      resolution: {integrity: sha512-UrWfjNQVlBxN+OVcFwHmkjARMW55MBN04E9KfGac8ac8z1QnFVuiOOFtMWXCk3UwsyRqhsNaFoYLZC+xxqsVjQ==}
  
@@ -545,7 +549,39 @@ index 53c15c4..12d3b7e 100644
    '@dnd-kit/accessibility@3.1.1':
      resolution: {integrity: sha512-2P+YgaXF+gRsIihwwY1gCsQSYnu9Zyj2py8kY5fFvUM1qm2WA2u639R6YNVfU4GWr+ZM5mqEsfHZZLoRONbemw==}
      peerDependencies:
-@@ -4306,6 +4319,24 @@ packages:
+@@ -3784,6 +3800,20 @@ packages:
+       '@types/vite':
+         optional: true
+ 
++  '@tanstack/react-table@8.21.3':
++    resolution: {integrity: sha512-5nNMTSETP4ykGegmVkhjcS8tTLW6Vl4axfEGQN3v0zdHYbK4UfoqfPChclTrJ4EoK9QynqAu9oUf8VEmrpZ5Ww==}
++    engines: {node: '>=12'}
++    peerDependencies:
++      '@types/react': '*'
++      '@types/react-dom': '*'
++      react: '>=16.8'
++      react-dom: '>=16.8'
++    peerDependenciesMeta:
++      '@types/react':
++        optional: true
++      '@types/react-dom':
++        optional: true
++
+   '@tanstack/react-virtual@3.14.34':
+     resolution: {integrity: sha512-RxK8QJ84ZEiJvsH0Mcxkd2QvTDKkUpVxzlYj3cLm9pzjnkdKx79467YytZcNzA7hns6mjMuSHKsoMweQ0SNusA==}
+     peerDependencies:
+@@ -3797,6 +3827,10 @@ packages:
+       '@types/react-dom':
+         optional: true
+ 
++  '@tanstack/table-core@8.21.3':
++    resolution: {integrity: sha512-ldZXEhOBb8Is7xLs01fR3YEc3DERiz5silj8tnGkFZytt1abEvl/GhUmCE0PMLaMPTa3Jk4HbKmRlHmu+gCftg==}
++    engines: {node: '>=12'}
++
+   '@tanstack/virtual-core@3.20.0':
+     resolution: {integrity: sha512-rCoZM0eKlBOwhpZu9Ai/RRyGV4E8z4IrPRYB4wikodOAm70Ty322FEILocX/ZFC8x4AwUBbD7nC4DSDO0gZ93A==}
+ 
+@@ -4306,6 +4340,24 @@ packages:
    '@types/chrome@0.0.287':
      resolution: {integrity: sha512-wWhBNPNXZHwycHKNYnexUcpSbrihVZu++0rdp6GEk5ZgAglenLx+RwdEouh6FrHS0XQiOxSd62yaujM1OoQlZQ==}
  
@@ -570,7 +606,7 @@ index 53c15c4..12d3b7e 100644
    '@types/debug@4.1.13':
      resolution: {integrity: sha512-KSVgmQmzMwPlmtljOomayoR89W4FynCAi3E8PPs7vmDVPe84hT+vGPKkJfThkmXs0x0jAaa9U8uW8bbfyS2fWw==}
  
-@@ -4677,6 +4708,22 @@ packages:
+@@ -4677,6 +4729,22 @@ packages:
    '@xterm/xterm@6.1.0-beta.340':
      resolution: {integrity: sha512-lZcQAUI/CRT5MktEUmmEOo+MIDSEJjuHB2FxNNyJocr9jX114w2r5NL+xgTmCUmXE3YvzC79OnXOvBkLfVs8Gw==}
  
@@ -593,7 +629,7 @@ index 53c15c4..12d3b7e 100644
    abbrev@4.0.0:
      resolution: {integrity: sha512-a1wflyaL0tHtJSmLSOVybYhy22vRih4eduhhrkcjgrWGnRfrZtovJ2FRjxuTtkkj47O/baf0R86QU5OuYpz8fA==}
      engines: {node: ^20.17.0 || >=22.9.0}
-@@ -4970,6 +5017,9 @@ packages:
+@@ -4970,6 +5038,9 @@ packages:
    class-variance-authority@0.7.1:
      resolution: {integrity: sha512-Ka+9Trutv7G8M6WT6SeiRWz792K5qEqIGEGzXKhAE6xOWAY6pPH8U+9IY3oCMv6kqTmLsv7Xh/2w2RigkePMsg==}
  
@@ -603,7 +639,7 @@ index 53c15c4..12d3b7e 100644
    cli-cursor@5.0.0:
      resolution: {integrity: sha512-aCj4O5wKyszjMmDT4tZj93kxyydN/K5zPWSCe6/0AV/AA1pqe5ZBIw0a2ZfPQV7lL5/yb5HsUreJ6UFAF1tEQw==}
      engines: {node: '>=18'}
-@@ -5117,6 +5167,48 @@ packages:
+@@ -5117,6 +5188,48 @@ packages:
    csstype@3.2.3:
      resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
  
@@ -652,7 +688,7 @@ index 53c15c4..12d3b7e 100644
    debug@4.4.3:
      resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
      engines: {node: '>=6.0'}
-@@ -7994,6 +8086,24 @@ packages:
+@@ -7994,6 +8107,24 @@ packages:
    zod@4.6.7:
      resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
  
@@ -677,7 +713,7 @@ index 53c15c4..12d3b7e 100644
    zustand@5.1.0:
      resolution: {integrity: sha512-ciJZlP48M1PTQbVQq81CGVFxHTLpZNrFjKqwjtCU34AWuXTZT/jrF3p9+fI84Cf1eSCMLapxqBy/SNTfwOBuqA==}
      engines: {node: '>=12.20.0'}
-@@ -8245,6 +8355,12 @@ snapshots:
+@@ -8245,6 +8376,12 @@ snapshots:
  
    '@croct/json@2.1.0': {}
  
@@ -690,7 +726,32 @@ index 53c15c4..12d3b7e 100644
    '@dnd-kit/accessibility@3.1.1(@types/react@19.3.3)(react@19.3.1)':
      dependencies:
        react: 19.3.1
-@@ -10760,6 +10876,27 @@ snapshots:
+@@ -10437,6 +10574,15 @@ snapshots:
+       tailwindcss: 4.3.5
+       vite: 8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+ 
++  '@tanstack/react-table@8.21.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)':
++    dependencies:
++      '@tanstack/table-core': 8.21.3
++      react: 19.3.1
++      react-dom: 19.3.1(@types/react@19.3.3)(react@19.3.1)
++    optionalDependencies:
++      '@types/react': 19.3.3
++      '@types/react-dom': 19.3.0(@types/react@19.3.3)
++
+   '@tanstack/react-virtual@3.14.34(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)':
+     dependencies:
+       '@tanstack/virtual-core': 3.20.0
+@@ -10446,6 +10592,8 @@ snapshots:
+       '@types/react': 19.3.3
+       '@types/react-dom': 19.3.0(@types/react@19.3.3)
+ 
++  '@tanstack/table-core@8.21.3': {}
++
+   '@tanstack/virtual-core@3.20.0': {}
+ 
+   '@testing-library/dom@10.4.1':
+@@ -10760,6 +10908,27 @@ snapshots:
        '@types/filesystem': 0.0.36
        '@types/har-format': 1.2.16
  
@@ -718,7 +779,7 @@ index 53c15c4..12d3b7e 100644
    '@types/debug@4.1.13':
      dependencies:
        '@types/ms': 2.1.0
-@@ -11007,6 +11144,32 @@ snapshots:
+@@ -11007,6 +11176,32 @@ snapshots:
  
    '@xterm/xterm@6.1.0-beta.340(patch_hash=2d25a6c3e3757e98ed04bc15582ebc3b2775b27963b56026484e91637704014e)': {}
  
@@ -751,7 +812,7 @@ index 53c15c4..12d3b7e 100644
    abbrev@4.0.0: {}
  
    abbrev@5.0.0: {}
-@@ -11345,6 +11508,8 @@ snapshots:
+@@ -11345,6 +11540,8 @@ snapshots:
      dependencies:
        clsx: 2.1.1
  
@@ -760,7 +821,7 @@ index 53c15c4..12d3b7e 100644
    cli-cursor@5.0.0:
      dependencies:
        restore-cursor: 5.1.0
-@@ -11462,6 +11627,46 @@ snapshots:
+@@ -11462,6 +11659,46 @@ snapshots:
  
    csstype@3.2.3: {}
  
@@ -807,7 +868,7 @@ index 53c15c4..12d3b7e 100644
    debug@4.4.3(supports-color@7.2.0):
      dependencies:
        ms: 2.1.3
-@@ -14962,6 +15167,13 @@ snapshots:
+@@ -14962,6 +15199,13 @@ snapshots:
  
    zod@4.6.7: {}
  

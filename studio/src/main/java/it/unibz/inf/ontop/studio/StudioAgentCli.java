@@ -77,6 +77,13 @@ public final class StudioAgentCli {
             var registry = it.unibz.inf.ontop.studio.source.DataSourceRegistry.createDefault(StudioMain.dataDirectory());
             return print(output, registry.handleCommand(Path.of(required(input, "project")), JSON.readTree(request)));
         }
+        if (command.equals("project-pipeline")) {
+            var input = options(args, Set.of("project"));
+            byte[] request = System.in.readNBytes(512 * 1024 + 1);
+            if (request.length > 512 * 1024) throw new IOException("The pipeline request is too large");
+            return print(output, it.unibz.inf.ontop.studio.datawindow.PipelineCommandHandler.handleCommand(
+                    Path.of(required(input, "project")), JSON.readTree(request), StudioMain.dataDirectory()));
+        }
         var tool = StudioWorkspaceTools.Tool.command(command);
         var allowed = new HashSet<>(CONTEXT);
         allowed.addAll(tool.arguments);

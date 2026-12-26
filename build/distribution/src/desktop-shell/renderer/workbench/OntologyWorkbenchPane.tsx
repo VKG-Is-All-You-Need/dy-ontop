@@ -22,8 +22,19 @@ import {
   type WorkbenchContextCapsule
 } from '../context-bus/workbench-context-bus'
 import { DataSourcesPanel } from '../sources/DataSourcesPanel'
+import { PipelineBuilderPane } from '../pipeline/PipelineBuilderPane'
+import {
+  type PipelinePreviewPayload,
+  type PipelineSpec,
+  type PipelineSummary
+} from '../pipeline/pipeline-types'
+import {
+  SemanticDataWindow,
+  type DataWindowBuffer
+} from '../datawindow/SemanticDataWindow'
+import type { DataWindowRow } from '../pipeline/pipeline-types'
 import OntologyWorkspace, { type Request, type Result } from '../OntologyWorkspace'
-import { ImportPanel, RuntimePanel } from '../OntologyTools'
+import { RuntimePanel } from '../OntologyTools'
 
 const MODULE_TABS: readonly {
   id: OntologyWorkbenchModule
@@ -80,10 +91,219 @@ export function OntologyWorkbenchPane({
   const [projectInfo, setProjectInfo] = useState<Result>()
   const [statusMessage, setStatusMessage] = useState('')
   const [agentBusy, setAgentBusy] = useState(false)
+  const [pipelines, setPipelines] = useState<PipelineSummary[]>([])
+  const [activePipelineId, setActivePipelineId] = useState('starter-dual-track')
+  const [pipelineSpec, setPipelineSpec] = useState<PipelineSpec | null>(null)
+  const [pipelineRevision, setPipelineRevision] = useState('')
+  const [pipelineSynthesized, setPipelineSynthesized] = useState(false)
+  const [pipelineHasDraft, setPipelineHasDraft] = useState(false)
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const [pipelinePreview, setPipelinePreview] = useState<PipelinePreviewPayload | null>(null)
+  const [pipelineBusy, setPipelineBusy] = useState(false)
+  const [dwBuffer, setDwBuffer] = useState<DataWindowBuffer>('errorReview')
 
   const request = useCallback<Request>(
     (operation, input) => requestForProject(projectId, operation, input),
     [projectId]
+  )
+
+  const loadPipelineModule = useCallback(
+    async (targetId?: string) => {
+      if (typeof window === 'undefined' || !window.dyontop) return
+      const listRes = (await request('pipeline-list')) as unknown as {
+        ok: boolean
+        pipelines?: PipelineSummary[]
+      }
+      const nextList = listRes.ok && listRes.pipelines ? listRes.pipelines : []
+      setPipelines(nextList)
+      const chosenId = targetId ?? (nextList[0]?.id || 'starter-dual-track')
+      setActivePipelineId(chosenId)
+      const loaded = (await request('pipeline-load', { pipelineId: chosenId })) as unknown as {
+        ok: boolean
+        pipeline?: PipelineSpec
+        revision?: string
+        synthesized?: boolean
+        hasDraft?: boolean
+      }
+      if (loaded.ok && loaded.pipeline) {
+        setPipelineSpec(loaded.pipeline)
+        setPipelineRevision(loaded.revision ?? '')
+        setPipelineSynthesized(Boolean(loaded.synthesized))
+        setPipelineHasDraft(Boolean(loaded.hasDraft))
+        const defaultNode =
+          loaded.pipeline.nodes.find((n) => n.kind === 'ontology-output' && n.track === 'sql-relation')?.id ??
+          loaded.pipeline.nodes[0]?.id ??
+          null
+        setSelectedNodeId((prev) =>
+          prev && loaded.pipeline?.nodes.some((n) => n.id === prev) ? prev : defaultNode
+        )
+      }
+    },
+    [request]
+  )
+
+  useEffect(() => {
+    if (isActive && activeModule === 'pipeline' && !pipelineSpec) {
+      void loadPipelineModule()
+    }
+  }, [activeModule, isActive, loadPipelineModule, pipelineSpec])
+
+  const handleSavePipeline = useCallback(
+    async (overrideSpec?: PipelineSpec) => {
+      const target = overrideSpec ?? pipelineSpec
+      if (!target) return
+      setPipelineBusy(true)
+      setStatusMessage('')
+      try {
+        const res = (await request('pipeline-save', {
+          pipeline: target,
+          revision: pipelineRevision
+        })) as unknown as {
+          ok: boolean
+          message?: string
+          pipeline?: PipelineSpec
+          revision?: string
+          synthesized?: boolean
+          hasDraft?: boolean
+        }
+        if (res.ok && res.pipeline) {
+          setPipelineSpec(res.pipeline)
+          setPipelineRevision(res.revision ?? '')
+          setPipelineSynthesized(Boolean(res.synthesized))
+          setPipelineHasDraft(Boolean(res.hasDraft))
+          setStatusMessage(
+            t('Pipeline definition saved to .dyontop/pipelines.', '管道定义已保存至 .dyontop/pipelines。')
+          )
+        } else {
+          setStatusMessage(res.message ?? t('Could not save pipeline.', '保存管道失败。'))
+        }
+      } finally {
+        setPipelineBusy(false)
+      }
+    },
+    [pipelineRevision, pipelineSpec, request, t]
+  )
+
+  const handleRunPipelinePreview = useCallback(
+    async (nodeIdOverride?: string) => {
+      if (!pipelineSpec) return
+      setPipelineBusy(true)
+      setStatusMessage('')
+      try {
+        const focusNode = nodeIdOverride ?? selectedNodeId ?? ''
+        const res = (await request('pipeline-preview', {
+          pipelineId: pipelineSpec.id,
+          pipeline: pipelineSpec,
+          nodeId: focusNode,
+          limit: 200
+        })) as unknown as PipelinePreviewPayload
+        if (res.ok) {
+          setPipelinePreview(res)
+          if ((res.counts?.errorReview ?? 0) === 0 && (res.counts?.primary ?? 0) > 0) {
+            setDwBuffer('primary')
+          }
+          setStatusMessage(
+            t(
+              `Preview ready: Primary ${res.counts?.primary ?? 0} · Error/Review ${res.counts?.errorReview ?? 0} · Filter ${res.counts?.filtered ?? 0} · Original ${res.counts?.originalShadow ?? 0}`,
+              `预览完成：Primary ${res.counts?.primary ?? 0} · 异常与待审 ${res.counts?.errorReview ?? 0} · 筛除 ${res.counts?.filtered ?? 0} · 原始影子 ${res.counts?.originalShadow ?? 0}`
+            )
+          )
+        } else {
+          setStatusMessage(res.message ?? t('Pipeline preview failed.', '管道预览失败。'))
+        }
+      } finally {
+        setPipelineBusy(false)
+      }
+    },
+    [pipelineSpec, request, selectedNodeId, t]
+  )
+
+  const handleMaterializePipeline = useCallback(async () => {
+    if (!pipelineSpec) return
+    setPipelineBusy(true)
+    setStatusMessage('')
+    try {
+      const res = (await request('pipeline-materialize', {
+        pipelineId: pipelineSpec.id,
+        pipeline: pipelineSpec,
+        updateProjectConfig: true
+      })) as unknown as {
+        ok: boolean
+        message?: string
+        lensesFile?: string
+        lensesBytes?: number
+        ontopValidated?: boolean
+      }
+      if (res.ok) {
+        const reloaded = await request('project-config')
+        if (reloaded.ok) setProjectInfo(reloaded)
+        setStatusMessage(
+          t(
+            `Compiled ${res.lensesFile ?? 'lenses.json'} (${res.lensesBytes ?? 0} bytes).`,
+            `已编译并写入 ${res.lensesFile ?? 'lenses.json'}（${res.lensesBytes ?? 0} 字节）。`
+          )
+        )
+      } else {
+        setStatusMessage(res.message ?? t('Could not compile and apply pipeline.', '编译应用失败。'))
+      }
+    } finally {
+      setPipelineBusy(false)
+    }
+  }, [pipelineSpec, request, t])
+
+  const handleSaveOverride = useCallback(
+    async (args: {
+      row: DataWindowRow
+      patches: Record<string, string>
+      decision: 'PATCH_AND_ACCEPT' | 'REJECT_ROW' | 'REVERT'
+    }) => {
+      if (!pipelineSpec || !pipelinePreview) return
+      setPipelineBusy(true)
+      setStatusMessage('')
+      try {
+        const expectedOriginalValues: Record<string, string | null> = {}
+        for (const col of Object.keys(args.patches)) {
+          expectedOriginalValues[col] = args.row.originalCells?.[col] ?? null
+        }
+        const ovRes = (await request('pipeline-override-save', {
+          pipelineId: pipelineSpec.id,
+          rowAnchorKey: args.row.rowAnchorKey,
+          nodeId: args.row.nodeId,
+          keyDisplay: args.row.keyDisplay,
+          keyValues: args.row.keyValues ?? {},
+          expectedOriginalValues,
+          cellPatches: args.patches,
+          decision: args.decision,
+          overridesRevision: pipelinePreview.overridesRevision ?? ''
+        })) as unknown as { ok: boolean; message?: string; overridesRevision?: string }
+        if (!ovRes.ok) {
+          setStatusMessage(ovRes.message ?? t('Could not save override.', '保存覆写失败。'))
+          return
+        }
+        const reRun = (await request('pipeline-preview', {
+          pipelineId: pipelineSpec.id,
+          pipeline: pipelineSpec,
+          nodeId: selectedNodeId ?? '',
+          limit: 200
+        })) as unknown as PipelinePreviewPayload
+        if (reRun.ok) {
+          setPipelinePreview(reRun)
+          setStatusMessage(
+            args.decision === 'PATCH_AND_ACCEPT'
+              ? t(
+                  `Override persisted and re-validated. Primary: ${reRun.counts?.primary ?? 0}, Error/Review: ${reRun.counts?.errorReview ?? 0}.`,
+                  `已持久化行级覆写并重验。Primary: ${reRun.counts?.primary ?? 0}，异常与待审: ${reRun.counts?.errorReview ?? 0}。`
+                )
+              : args.decision === 'REJECT_ROW'
+                ? t('Row marked as rejected in Filter buffer.', '已将该行标记为驳回并移入筛除区。')
+                : t('Override reverted.', '已撤销该行人工覆写。')
+          )
+        }
+      } finally {
+        setPipelineBusy(false)
+      }
+    },
+    [pipelinePreview, pipelineSpec, request, selectedNodeId, t]
   )
 
   useEffect(() => {
@@ -245,62 +465,60 @@ export function OntologyWorkbenchPane({
         ) : null}
 
         {activeModule === 'pipeline' ? (
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-            <div className="mx-auto max-w-3xl space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
-                <div className="space-y-1">
-                  <h3 className="text-sm font-semibold">
-                    {t('Ontop Lenses & Multi-Source Pipeline', 'Ontop Lenses 与多源接入管道')}
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    {projectInfo?.config?.files?.lenses
-                      ? t(
-                          `Configured virtual views: ${projectInfo.config.files.lenses}`,
-                          `当前已配置虚拟视图定义：${projectInfo.config.files.lenses}`
-                        )
-                      : t(
-                          'No lenses.json configured yet. Add a Lenses path in Project configuration to compose virtual SQL views.',
-                          '尚未配置 lenses.json。可在「动态本体查看与编辑 → 项目配置」中指定 Lenses 视图文件路径。'
-                        )}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    void sendCapsule(
-                      {
-                        projectId,
-                        projectName,
-                        module: 'pipeline',
-                        kind: 'project',
-                        label: projectName,
-                        summary: {
-                          lensesFile: projectInfo?.config?.files?.lenses ?? null,
-                          sourceCount: sourceCount ?? undefined
-                        }
-                      },
-                      t(
-                        'Scan available data sources in this workspace and propose a virtual ingestion pipeline combining Ontop Lenses and R2RML read mappings.',
-                        '请扫描当前项目可用的多源资料，规划融合 Ontop Lenses 与 R2RML 读映射的数据接入管道方案。'
-                      )
-                    )
-                  }
-                >
-                  <Send size={13} />
-                  {t('Ask Agent to Plan Pipeline', '让 Agent 扫描多源资料规划接入管道')}
-                </Button>
-              </div>
-              <ImportPanel
-                request={request}
-                chinese={chinese}
-                onImported={(res) => {
-                  setProjectInfo(res)
-                  setOntologyWorkbenchRoute(projectId, { module: 'ontology', innerTab: 'graph' })
-                }}
-              />
-            </div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-pipeline-module="">
+            <PipelineBuilderPane
+              projectId={projectId}
+              projectName={projectName}
+              request={request}
+              chinese={chinese}
+              pipeline={pipelineSpec}
+              pipelines={pipelines}
+              revision={pipelineRevision}
+              synthesized={pipelineSynthesized}
+              hasDraft={pipelineHasDraft}
+              selectedNodeId={selectedNodeId}
+              preview={pipelinePreview}
+              busy={pipelineBusy}
+              onSelectPipeline={(nextId) => {
+                if (nextId !== activePipelineId) {
+                  setPipelinePreview(null)
+                  void loadPipelineModule(nextId)
+                }
+              }}
+              onSelectNode={(nextNodeId) => {
+                setSelectedNodeId(nextNodeId)
+                if (nextNodeId && pipelinePreview) {
+                  void handleRunPipelinePreview(nextNodeId)
+                }
+              }}
+              onChangePipeline={(nextSpec) => setPipelineSpec(nextSpec)}
+              onSavePipeline={handleSavePipeline}
+              onRunPreview={handleRunPipelinePreview}
+              onMaterialize={handleMaterializePipeline}
+              onDraftAccepted={(loaded, nextRev) => {
+                setPipelineSpec(loaded)
+                setPipelineRevision(nextRev)
+                setPipelineSynthesized(false)
+                setPipelineHasDraft(false)
+                void handleRunPipelinePreview()
+              }}
+              onSendCapsule={sendCapsule}
+              onImported={(res) => {
+                setProjectInfo(res)
+                setOntologyWorkbenchRoute(projectId, { module: 'ontology', innerTab: 'graph' })
+              }}
+            />
+            <SemanticDataWindow
+              projectId={projectId}
+              projectName={projectName}
+              chinese={chinese}
+              preview={pipelinePreview}
+              activeBuffer={dwBuffer}
+              onSelectBuffer={setDwBuffer}
+              busy={pipelineBusy}
+              onSaveOverride={handleSaveOverride}
+              onSendCapsule={sendCapsule}
+            />
           </div>
         ) : null}
 

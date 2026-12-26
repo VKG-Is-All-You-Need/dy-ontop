@@ -38,7 +38,16 @@ export type WorkbenchContextCapsule = {
   projectId: string
   projectName?: string
   module: 'sources' | 'pipeline' | 'ontology' | 'actions'
-  kind: 'source' | 'profile' | 'object' | 'query' | 'action' | 'project'
+  kind:
+    | 'source'
+    | 'profile'
+    | 'object'
+    | 'query'
+    | 'action'
+    | 'project'
+    | 'pipeline'
+    | 'datawindow-diagnostic'
+    | 'rule-patch'
   sourceId?: string
   label?: string
   category?: string
@@ -222,10 +231,6 @@ async function resolveChatAgent(worktreeId: string) {
   if (picked) {
     return picked
   }
-  const codex = (detected ?? []).find((entry) => entry.agent === 'codex' && entry.available)
-  if (codex) {
-    return 'codex' as const
-  }
   return 'codex' as const
 }
 
@@ -374,9 +379,10 @@ export async function sendCapsuleToSideBySideAgent(args: {
 
   const latest = useAppStore.getState()
   const tabs = latest.unifiedTabsByWorktree[worktreeId] ?? []
+  const localChatTabId = outcome.surface.kind === 'local-chat' ? outcome.surface.tabId : undefined
   const createdTab =
-    (outcome.surface.kind === 'local-chat'
-      ? tabs.find((candidate) => candidate.id === outcome.surface.tabId)
+    (localChatTabId
+      ? tabs.find((candidate) => candidate.id === localChatTabId)
       : undefined) ??
     (settledSessionId
       ? tabs.find((candidate) => isStructuredTab(candidate) && candidate.entityId === settledSessionId)

@@ -5,14 +5,28 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.eclipse.rdf4j.model.IRI;
+import org.eclipse.rdf4j.model.Model;
 import org.eclipse.rdf4j.model.Statement;
+import org.eclipse.rdf4j.model.impl.LinkedHashModel;
+import org.eclipse.rdf4j.model.vocabulary.OWL;
 import org.eclipse.rdf4j.model.vocabulary.RDF;
+import org.eclipse.rdf4j.model.vocabulary.RDFS;
+import org.eclipse.rdf4j.rio.RDFFormat;
+import org.eclipse.rdf4j.rio.Rio;
+import org.eclipse.rdf4j.rio.helpers.BasicParserSettings;
+import org.eclipse.rdf4j.rio.helpers.StatementCollector;
+import org.semanticweb.owlapi.model.AxiomType;
+import org.semanticweb.owlapi.model.OWLLiteral;
+import org.semanticweb.owlapi.model.parameters.Imports;
 
 import java.io.IOException;
+import java.io.StringReader;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.AbstractMap;
@@ -22,6 +36,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Controlled bridge exposing package-private Studio helpers to the source registry package. */
 public final class StudioSourceSupport {
@@ -199,5 +215,286 @@ public final class StudioSourceSupport {
 
     public static Path defaultDataDirectory() {
         return StudioMain.dataDirectory();
+    }
+
+    public static int maxWorkspaceBytes() {
+        return StudioWorkspace.MAX_BYTES;
+    }
+
+    public static ObjectNode readProjectOntologyDraft(Path projectRoot) {
+        try {
+            StudioProjectOntology ontology = StudioProjectOntology.open(projectRoot);
+            if (!ontology.configured()) {
+                return StudioWorkspaceTools.emptyWorkspace();
+            }
+            return ontology.draft();
+        } catch (Exception ignored) {
+            return StudioWorkspaceTools.emptyWorkspace();
+        }
+    }
+
+    public static ObjectNode readProjectOntologyStatus(Path projectRoot) throws Exception {
+        return StudioProjectOntology.command(projectRoot, StudioRuntime.JSON.createObjectNode().put("operation", "read"));
+    }
+
+    public static ObjectNode saveProjectOntologyStatus(Path projectRoot, ObjectNode config, String expectedRevision) throws Exception {
+        ObjectNode req = StudioRuntime.JSON.createObjectNode()
+                .put("operation", "save")
+                .put("revision", expectedRevision == null ? "" : expectedRevision);
+        req.set("config", config);
+        return StudioProjectOntology.command(projectRoot, req);
+    }
+
+    public static ObjectNode readProjectOntologyVocabulary(Path projectRoot) {
+        ObjectNode out = StudioRuntime.JSON.createObjectNode();
+        ArrayNode classesArr = out.putArray("classes");
+        ArrayNode propsArr = out.putArray("properties");
+        try {
+            ObjectNode draft = readProjectOntologyDraft(projectRoot);
+            var ontologyOpt = StudioObjectReader.ontology(draft);
+            out.put("ontologyTtl", draft.path("documents").path("ontology").asText(""));
+            if (ontologyOpt.isEmpty()) {
+                return out;
+            }
+            var model = ontologyOpt.get();
+            model.classesInSignature(Imports.INCLUDED).filter(c -> !c.isBuiltIn()).sorted().forEach(type -> {
+                String iri = type.getIRI().toString();
+                String label = StudioObjectReader.label(ontologyOpt, iri);
+                classesArr.addObject().put("iri", iri).put("label", label);
+            });
+            model.objectPropertiesInSignature(Imports.INCLUDED).filter(p -> !p.isBuiltIn()).sorted().forEach(prop -> {
+                String iri = prop.getIRI().toString();
+                ObjectNode entry = propsArr.addObject()
+                        .put("iri", iri)
+                        .put("label", StudioObjectReader.label(ontologyOpt, iri))
+                        .put("kind", "object");
+                ArrayNode domains = entry.putArray("domain");
+                model.axioms(AxiomType.OBJECT_PROPERTY_DOMAIN, Imports.INCLUDED)
+                        .filter(ax -> ax.getProperty().equals(prop) && ax.getDomain().isNamed())
+                        .map(ax -> ax.getDomain().asOWLClass().getIRI().toString())
+                        .sorted().distinct().forEach(domains::add);
+                ArrayNode ranges = entry.putArray("range");
+                model.axioms(AxiomType.OBJECT_PROPERTY_RANGE, Imports.INCLUDED)
+                        .filter(ax -> ax.getProperty().equals(prop) && ax.getRange().isNamed())
+                        .map(ax -> ax.getRange().asOWLClass().getIRI().toString())
+                        .sorted().distinct().forEach(ranges::add);
+            });
+            model.dataPropertiesInSignature(Imports.INCLUDED).filter(p -> !p.isBuiltIn()).sorted().forEach(prop -> {
+                String iri = prop.getIRI().toString();
+                ObjectNode entry = propsArr.addObject()
+                        .put("iri", iri)
+                        .put("label", StudioObjectReader.label(ontologyOpt, iri))
+                        .put("kind", "data");
+                entry.putArray("domain");
+                entry.putArray("range");
+            });
+        } catch (Exception ignored) {
+            // Gracefully return empty vocabulary if ontology is still being edited.
+        }
+        return out;
+    }
+
+    public static Model readFactsNQuads(String nquads) throws IOException {
+        Model model = new LinkedHashModel();
+        if (nquads != null && !nquads.isBlank()) {
+            Rio.createParser(RDFFormat.NQUADS)
+                    .set(BasicParserSettings.PRESERVE_BNODE_IDS, true)
+                    .setRDFHandler(new StatementCollector(model))
+                    .parse(new StringReader(nquads), StudioSourceFacts.NS);
+        }
+        return model;
+    }
+
+    public static String writeFactsNQuads(Model model) {
+        StringWriter out = new StringWriter();
+        Rio.write(model, out, RDFFormat.NQUADS);
+        return out.toString();
+    }
+
+    public static String sourceNamespace() {
+        return StudioSourceFacts.NS;
+    }
+
+    public static IRI sourceEvidenceTextPredicate() {
+        return StudioSourceFacts.TEXT;
+    }
+
+    public static IRI sourceEvidenceLocationPredicate() {
+        return StudioSourceFacts.LOCATION;
+    }
+
+    public static IRI sourceFileNamePredicate() {
+        return StudioSourceFacts.FILE_NAME;
+    }
+
+    /**
+     * Stages the requested project-local documents on top of baseWorkspace (in memory only)
+     * and runs StudioKnowledgeReview.documents to return structured candidates plus section evidence.
+     */
+    public static ObjectNode extractDocumentReviewCandidates(ObjectNode baseWorkspace,
+                                                             Path projectRoot,
+                                                             List<String> docRelativePaths,
+                                                             Path dataDir) throws Exception {
+        ObjectNode base = baseWorkspace == null ? StudioWorkspaceTools.emptyWorkspace() : baseWorkspace.deepCopy();
+        ObjectNode staged = base.deepCopy();
+        List<StudioSourceFacts.Input> inputs = new ArrayList<>();
+        List<String> fileNames = new ArrayList<>();
+        for (String rel : docRelativePaths) {
+            Path file = projectLocalFile(projectRoot, rel);
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IllegalArgumentException("Document file not found: " + rel);
+            }
+            String name = file.getFileName().toString();
+            int dot = name.lastIndexOf('.');
+            String ext = dot >= 0 ? name.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
+            byte[] bytes = readProjectBytes(file, StudioDocumentText.MAX_FILE_BYTES);
+            if (StudioDocumentText.supports(ext)) {
+                inputs.add(StudioSourceFacts.Input.document(name, ext, bytes));
+                fileNames.add(name);
+            } else if ("md".equals(ext) || "txt".equals(ext)) {
+                inputs.add(new StudioSourceFacts.Input(name, ext, new String(bytes, StandardCharsets.UTF_8)));
+                fileNames.add(name);
+            } else if (Set.of("ttl", "nt", "nq", "trig", "jsonld").contains(ext)) {
+                inputs.add(new StudioSourceFacts.Input(name, ext, new String(bytes, StandardCharsets.UTF_8)));
+                fileNames.add(name);
+            }
+        }
+        if (!inputs.isEmpty()) {
+            StudioSourceFacts.append(staged, inputs);
+        }
+        StudioRun trace = new StudioRun(ev -> {});
+        StudioKnowledgeReview.Plan plan;
+        try (StudioRuntime runtime = new StudioRuntime(8090, staged, "", dataDir, dataDir);
+             StudioQuery query = runtime.openWorkspaceQuery()) {
+            StudioObjectReader reader = base.path("documents").path("mapping").asText("").isBlank()
+                    ? null : new StudioObjectReader(runtime, query);
+            plan = StudioKnowledgeReview.documents(null, staged, fileNames, reader, trace, null);
+        }
+        Map<String, StudioKnowledgeReview.Evidence> evidenceByHeader = new LinkedHashMap<>();
+        for (StudioKnowledgeReview.Evidence ev : plan.evidence) {
+            evidenceByHeader.put(ev.source + " · " + ev.location, ev);
+        }
+        ObjectNode out = StudioRuntime.JSON.createObjectNode()
+                .put("ok", true)
+                .put("reviewId", plan.revision)
+                .put("sourceSize", plan.sourceSize)
+                .put("limited", plan.limited);
+        ArrayNode evidenceArr = out.putArray("evidence");
+        for (StudioKnowledgeReview.Evidence ev : plan.evidence) {
+            evidenceArr.addObject()
+                    .put("sectionIri", ev.iri.stringValue())
+                    .put("sourceFile", ev.source)
+                    .put("anchorLocation", ev.location)
+                    .put("text", ev.text);
+        }
+        ArrayNode choicesArr = out.putArray("choices");
+        for (StudioKnowledgeReview.Choice choice : plan.choices) {
+            String header = choice.evidence;
+            String quote = "";
+            int nl = choice.evidence.indexOf('\n');
+            if (nl >= 0) {
+                header = choice.evidence.substring(0, nl);
+                quote = choice.evidence.substring(nl + 1).strip();
+            }
+            StudioKnowledgeReview.Evidence ev = evidenceByHeader.get(header);
+            String sourceFile = ev != null ? ev.source : header;
+            String anchorLocation = ev != null ? ev.location : "";
+            String sectionIri = ev != null ? ev.iri.stringValue() : "";
+            if (ev == null) {
+                int sep = header.indexOf(" · ");
+                if (sep >= 0) {
+                    sourceFile = header.substring(0, sep).strip();
+                    anchorLocation = header.substring(sep + 3).strip();
+                }
+            }
+            String subjectIri = "";
+            String predicateOrClass = "";
+            String objectValue = choice.item;
+            for (Statement st : choice.facts) {
+                if (st.getPredicate().equals(RDF.TYPE) && !st.getObject().equals(RDF.STATEMENT)) {
+                    subjectIri = st.getSubject().stringValue();
+                    predicateOrClass = st.getObject().stringValue();
+                    objectValue = choice.item;
+                    break;
+                }
+                if (!st.getPredicate().equals(RDF.TYPE)
+                        && !st.getPredicate().equals(RDF.SUBJECT)
+                        && !st.getPredicate().equals(RDF.PREDICATE)
+                        && !st.getPredicate().equals(RDF.OBJECT)
+                        && !st.getPredicate().equals(RDFS.LABEL)
+                        && !st.getPredicate().stringValue().equals("http://purl.org/dc/terms/source")) {
+                    subjectIri = st.getSubject().stringValue();
+                    predicateOrClass = st.getPredicate().stringValue();
+                    objectValue = st.getObject().stringValue();
+                    break;
+                }
+            }
+            ObjectNode row = choicesArr.addObject()
+                    .put("choiceId", choice.id)
+                    .put("item", choice.item)
+                    .put("alignment", choice.alignment)
+                    .put("sourceFile", sourceFile)
+                    .put("anchorLocation", anchorLocation)
+                    .put("sectionIri", sectionIri)
+                    .put("verbatimQuote", quote)
+                    .put("subjectIri", subjectIri)
+                    .put("predicateOrClass", predicateOrClass)
+                    .put("objectValue", objectValue)
+                    .put("factsNQuads", writeFactsNQuads(choice.facts));
+            ArrayNode req = row.putArray("requires");
+            choice.requires.stream().sorted().forEach(req::add);
+        }
+        return out;
+    }
+
+    public static ObjectNode runOntopOperation(ObjectNode draft, String mode, String sparql, Path dataDir) throws Exception {
+        ObjectNode payload = draft.deepCopy().put("mode", mode);
+        if (sparql != null && !sparql.isBlank()) {
+            payload.withObjectProperty("documents").put("query", sparql);
+        }
+        StudioRun trace = new StudioRun(ev -> {});
+        try (StudioDrivers drivers = new StudioDrivers(dataDir.resolve("drivers"));
+             StudioQuery query = new StudioQuery(drivers)) {
+            return query.run(payload, trace, null);
+        }
+    }
+
+    public static void atomicWriteUtf8(Path target, String content) throws IOException {
+        Files.createDirectories(target.getParent());
+        Path temp = Files.createTempFile(target.getParent(), ".dyontop-", ".tmp");
+        try {
+            Files.writeString(temp, content, StandardCharsets.UTF_8);
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    public static void ensureProjectDirectory(Path root, String relativeDir) throws IOException {
+        String[] parts = relativeDir.replace('\\', '/').split("/");
+        StringBuilder partial = new StringBuilder();
+        for (String part : parts) {
+            if (part.isEmpty()) continue;
+            if (partial.length() > 0) partial.append('/');
+            partial.append(part);
+            StudioAgentProject.ensureDirectory(root, partial.toString());
+        }
+    }
+
+    public static String escapeJsonForLog(String value) {
+        return value == null ? "" : value;
+    }
+
+    @SuppressWarnings("unused")
+    private static List<String> unusedLabels(OWLLiteral lit) {
+        return List.of(lit.getLiteral());
+    }
+
+    public static Set<String> owlBuiltInNamespaces() {
+        return Set.of(OWL.NAMESPACE, RDF.NAMESPACE, RDFS.NAMESPACE);
+    }
+
+    public static List<String> sortedKeys(Map<String, ?> map) {
+        return map.keySet().stream().sorted().collect(Collectors.toList());
     }
 }

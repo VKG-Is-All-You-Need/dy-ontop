@@ -66,7 +66,9 @@ export type Result = Partial<Scene> & {
 type Operation = 'project-config' | 'save-config' | 'read-config-file' | 'save-config-file' | 'list-project-files' | 'open' | 'graph' | 'object' | 'neighbors' | 'database-password' | 'connect' | 'suggest' | 'preflight' | 'apply' |
   'query' | 'plan' | 'runtime-status' | 'start-sparql' | 'stop-sparql' | 'start-actions' | 'stop-actions' |
   'preview-import' | 'import-workspace' |
-  'sources-list' | 'sources-save' | 'source-secret' | 'source-probe' | 'source-catalog' | 'source-sample'
+  'sources-list' | 'sources-save' | 'source-secret' | 'source-probe' | 'source-catalog' | 'source-sample' |
+  'pipeline-list' | 'pipeline-load' | 'pipeline-save' | 'pipeline-override-save' | 'pipeline-draft-read' |
+  'pipeline-draft-accept' | 'pipeline-compile' | 'pipeline-preview' | 'pipeline-materialize'
 
 export type Request = (operation: Operation, input?: Record<string, unknown>) => Promise<Result>
 

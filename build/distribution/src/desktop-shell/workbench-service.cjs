@@ -443,6 +443,34 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
     }
   }
 
+  async function invokeProjectPipeline(execState, input) {
+    const argv = [
+      `-Ddyontop.home=${engine}`, `-Ddyontop.data=${join(profile, 'engine-data')}`,
+      `-Dlogback.configurationFile=${join(engine, 'log', 'logback.xml')}`, '-jar', launcher,
+      'workspace', 'project-pipeline', '--project', execState.root
+    ];
+    const env = cleanStudioSubprocessEnv();
+    delete env.DYONTOP_ACTION_TOKEN;
+    delete env.DYONTOP_JDBC_PASSWORD;
+    delete env.DYONTOP_SOURCE_SECRET;
+    if (execState.jdbcPassword !== undefined) env.DYONTOP_JDBC_PASSWORD = execState.jdbcPassword;
+    try {
+      const processResult = runProcess(java, argv, {
+        cwd: execState.root, env, windowsHide: true, timeout: 60000, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8'
+      });
+      processResult.child.stdin.on('error', () => {});
+      processResult.child.stdin.end(JSON.stringify(input));
+      const { stdout } = await processResult;
+      return JSON.parse(stdout);
+    } catch (error) {
+      try {
+        return JSON.parse(error.stdout);
+      } catch {
+        return { ok: false, message: 'The Dynamic Ontop engine could not finish this pipeline operation.' };
+      }
+    }
+  }
+
   async function workspace(execState, command, options = [], service = null, signal, input) {
     const argv = [
       `-Ddyontop.home=${engine}`, `-Ddyontop.data=${join(profile, 'engine-data')}`,
@@ -551,6 +579,37 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
     }
     if (operation === 'sources-save') {
       return saveProjectSourcesFast(root, input, sessionProject);
+    }
+    if (operation === 'pipeline-list') {
+      return listPipelinesFast(root, sessionProject);
+    }
+    if (operation === 'pipeline-load') {
+      return loadPipelineFast(root, input, sessionProject);
+    }
+    if (operation === 'pipeline-save') {
+      return savePipelineFast(root, input, sessionProject);
+    }
+    if (operation === 'pipeline-override-save') {
+      return savePipelineOverrideFast(root, input);
+    }
+    if (operation === 'pipeline-draft-read') {
+      return readPipelineDraftFast(root, input, sessionProject);
+    }
+    if (operation === 'pipeline-draft-accept') {
+      return acceptPipelineDraftFast(root, input, sessionProject);
+    }
+    if (['pipeline-compile', 'pipeline-preview', 'pipeline-materialize'].includes(operation)) {
+      const opName = operation.slice('pipeline-'.length);
+      const payload = {
+        ...input,
+        operation: opName
+      };
+      delete payload.projectId;
+      const result = await invokeProjectPipeline(sessionProject, payload);
+      if (result.ok && operation === 'pipeline-materialize') {
+        resetProjectRuntime(projectState, { clearPasswords: false });
+      }
+      return result;
     }
     if (['source-probe', 'source-catalog', 'source-sample'].includes(operation)) {
       const sourceId = typeof input.sourceId === 'string' ? input.sourceId.trim() : '';
@@ -1152,6 +1211,468 @@ async function saveProjectSourcesFast(root, input, sessionProject) {
       await rm(tmp, { force: true }).catch(() => {});
     }
     return await listProjectSourcesFast(root, sessionProject);
+  } catch (error) {
+    return { ok: false, message: error.message };
+  }
+}
+
+const PIPELINES_DIR_REL = '.dyontop/pipelines';
+const STARTER_PIPELINE_ID = 'starter-dual-track';
+const SAFE_PIPELINE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+const PIPELINE_MAX_BYTES = 256 * 1024;
+const OVERRIDES_MAX_BYTES = 512 * 1024;
+
+function sha256Base64(bytes) {
+  return createHash('sha256').update(bytes).digest('base64');
+}
+
+function sha256Hex(text) {
+  return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function sortJsonCanonical(node) {
+  if (node === null || typeof node !== 'object') return node;
+  if (Array.isArray(node)) return node.map(sortJsonCanonical);
+  const out = {};
+  for (const key of Object.keys(node).sort()) {
+    out[key] = sortJsonCanonical(node[key]);
+  }
+  return out;
+}
+
+function computePipelineSemanticDigest(spec) {
+  const nodes = Array.isArray(spec.nodes)
+    ? [...spec.nodes].sort((a, b) => String(a.id).localeCompare(String(b.id))).map(n => ({
+        id: n.id, kind: n.kind, track: n.track, label: n.label, config: sortJsonCanonical(n.config || {})
+      }))
+    : [];
+  const edges = Array.isArray(spec.edges)
+    ? [...spec.edges].sort((a, b) => `${a.source}\0${a.target}\0${a.track}`.localeCompare(`${b.source}\0${b.target}\0${b.track}`))
+        .map(e => ({ source: e.source, target: e.target, track: e.track }))
+    : [];
+  return sha256Hex(JSON.stringify({ schemaVersion: 1, id: spec.id, nodes, edges }));
+}
+
+function assertSafePipelineId(id) {
+  if (typeof id !== 'string' || !SAFE_PIPELINE_ID_RE.test(id)) {
+    throw new Error('Provide a valid pipeline id (lowercase letters, digits, "-" or "_").');
+  }
+  return id;
+}
+
+async function ensureSafePipelinesDir(root) {
+  const dyDir = join(root, '.dyontop');
+  const pipeDir = join(dyDir, 'pipelines');
+  for (const dir of [dyDir, pipeDir]) {
+    try {
+      const info = await lstat(dir);
+      if (info.isSymbolicLink() || !info.isDirectory()) {
+        throw new Error('Pipeline directory must be a regular folder inside this project.');
+      }
+    } catch (error) {
+      if (error && error.code === 'ENOENT') {
+        await mkdir(dir, { mode: 0o700 });
+      } else {
+        throw error;
+      }
+    }
+  }
+  return pipeDir;
+}
+
+async function readSafeProjectJson(root, relPath, maxBytes) {
+  const full = join(root, relPath);
+  try {
+    const info = await lstat(full);
+    if (info.isSymbolicLink() || !info.isFile()) {
+      throw new Error(`${relPath} must be a regular file inside this project.`);
+    }
+    if (info.size > maxBytes) {
+      throw new Error(`${relPath} exceeds size limit.`);
+    }
+    const real = await realpath(full);
+    if (!isWithinRoot(root, real)) {
+      throw new Error('Pipeline file escapes project root.');
+    }
+    const bytes = await readFile(real);
+    return { exists: true, bytes, text: bytes.toString('utf8'), revision: sha256Base64(bytes), json: JSON.parse(bytes.toString('utf8')) };
+  } catch (error) {
+    if (error && error.code === 'ENOENT') {
+      return { exists: false, bytes: null, text: '', revision: '', json: null };
+    }
+    throw error;
+  }
+}
+
+async function synthesizeStarterPipelineFast(root, sessionProject) {
+  const listed = await listProjectSourcesFast(root, sessionProject);
+  const sources = listed.ok ? listed.sources : [];
+  let sqlSrc = sources.find(s => s.category === 'structured-file' && String(s.label || '').toLowerCase().includes('telemetry'));
+  if (!sqlSrc) sqlSrc = sources.find(s => s.category === 'structured-file');
+  if (!sqlSrc) sqlSrc = sources.find(s => s.category === 'vkg-jdbc');
+  let rdfSrc = sources.find(s => s.category === 'unstructured-doc');
+  if (!rdfSrc) rdfSrc = sources.find(s => s.category === 'kg-source');
+
+  const nodes = [];
+  const edges = [];
+  const layout = {};
+  const primaryClass = 'https://example.org/maintenance/Equipment';
+
+  if (sqlSrc) {
+    const isTelemetry = String(sqlSrc.label || '').toLowerCase().includes('telemetry');
+    nodes.push({
+      id: 'src_sql',
+      kind: 'source',
+      track: 'sql-relation',
+      label: sqlSrc.label,
+      config: { sourceId: sqlSrc.id, keyColumns: isTelemetry ? ['equipment_id', 'reading_ts'] : [] }
+    });
+    layout.src_sql = { x: 24, y: 28 };
+
+    nodes.push({
+      id: 'rule_clean',
+      kind: 'rule-transform',
+      track: 'sql-relation',
+      label: isTelemetry ? 'Filter Alert & Null Check' : 'Project & Clean',
+      config: {
+        operator: 'project-filter',
+        addedColumns: [],
+        hiddenColumns: [],
+        filterExpression: isTelemetry ? "status <> 'alert'" : '',
+        keyColumns: isTelemetry ? ['equipment_id', 'reading_ts'] : [],
+        nonNullColumns: isTelemetry ? ['equipment_id', 'temperature_c'] : []
+      }
+    });
+    layout.rule_clean = { x: 290, y: 28 };
+
+    nodes.push({
+      id: 'out_vkg',
+      kind: 'ontology-output',
+      track: 'sql-relation',
+      label: 'Ontop Lenses & SHACL',
+      config: {
+        track: 'vkg-lenses',
+        targetClassIri: primaryClass,
+        iriTemplate: isTelemetry
+          ? 'https://example.org/maintenance/telemetry/{equipment_id}/{reading_ts}'
+          : 'https://example.org/dy-ontop/entity/{id}',
+        keyColumns: isTelemetry ? ['equipment_id', 'reading_ts'] : [],
+        nonNullColumns: isTelemetry ? ['equipment_id', 'temperature_c'] : [],
+        propertyMappings: isTelemetry ? [
+          { column: 'equipment_id', propertyIri: 'http://www.w3.org/2000/01/rdf-schema#label' },
+          { column: 'temperature_c', propertyIri: 'https://example.org/maintenance/temperatureC', datatype: 'http://www.w3.org/2001/XMLSchema#double' },
+          { column: 'vibration_mm_s', propertyIri: 'https://example.org/maintenance/vibrationMmS', datatype: 'http://www.w3.org/2001/XMLSchema#double' },
+          { column: 'status', propertyIri: 'https://example.org/maintenance/status' }
+        ] : [],
+        shaclRules: isTelemetry ? [
+          {
+            column: 'temperature_c',
+            propertyIri: 'https://example.org/maintenance/temperatureC',
+            datatype: 'http://www.w3.org/2001/XMLSchema#double',
+            minCount: 1,
+            minInclusive: -50,
+            maxInclusive: 200
+          }
+        ] : []
+      }
+    });
+    layout.out_vkg = { x: 560, y: 28 };
+    edges.push({ id: 'e_sql_1', source: 'src_sql', target: 'rule_clean', track: 'sql-relation' });
+    edges.push({ id: 'e_sql_2', source: 'rule_clean', target: 'out_vkg', track: 'sql-relation' });
+  }
+
+  if (rdfSrc) {
+    nodes.push({
+      id: 'src_doc',
+      kind: 'source',
+      track: 'rdf-facts',
+      label: rdfSrc.label,
+      config: { sourceId: rdfSrc.id }
+    });
+    layout.src_doc = { x: 24, y: 150 };
+    nodes.push({
+      id: 'ext_doc',
+      kind: 'llm-extract',
+      track: 'rdf-facts',
+      label: 'Grounded Extract',
+      config: { mode: 'grounded-local' }
+    });
+    layout.ext_doc = { x: 240, y: 150 };
+    nodes.push({
+      id: 'rev_doc',
+      kind: 'human-review',
+      track: 'rdf-facts',
+      label: 'Evidence Review Gate',
+      config: { requireVerbatimQuote: true, autoPropertyShapes: true }
+    });
+    layout.rev_doc = { x: 456, y: 150 };
+    nodes.push({
+      id: 'out_prov',
+      kind: 'ontology-output',
+      track: 'rdf-facts',
+      label: 'facts.nq + PROV-O',
+      config: { track: 'prov-facts', targetClassIri: primaryClass, iriTemplate: '' }
+    });
+    layout.out_prov = { x: 672, y: 150 };
+    edges.push({ id: 'e_rdf_1', source: 'src_doc', target: 'ext_doc', track: 'rdf-facts' });
+    edges.push({ id: 'e_rdf_2', source: 'ext_doc', target: 'rev_doc', track: 'rdf-facts' });
+    edges.push({ id: 'e_rdf_3', source: 'rev_doc', target: 'out_prov', track: 'rdf-facts' });
+  }
+
+  if (nodes.length === 0) {
+    nodes.push({ id: 'src_empty', kind: 'source', track: 'sql-relation', label: 'Select Data Source', config: { sourceId: '' } });
+    layout.src_empty = { x: 24, y: 40 };
+    nodes.push({
+      id: 'out_vkg',
+      kind: 'ontology-output',
+      track: 'sql-relation',
+      label: 'Ontop Lenses & SHACL',
+      config: { track: 'vkg-lenses', targetClassIri: primaryClass, iriTemplate: 'https://example.org/dy-ontop/entity/{id}', propertyMappings: [] }
+    });
+    layout.out_vkg = { x: 320, y: 40 };
+    edges.push({ id: 'e_empty', source: 'src_empty', target: 'out_vkg', track: 'sql-relation' });
+  }
+
+  return {
+    schemaVersion: 1,
+    id: STARTER_PIPELINE_ID,
+    name: 'Dual-Track Starter Pipeline',
+    description: 'Zero-destruction starter DAG pairing Ontop Lenses (SQL pushdown) with grounded document provenance (PROV-O).',
+    nodes,
+    edges,
+    layout
+  };
+}
+
+async function listPipelinesFast(root, sessionProject) {
+  try {
+    const dir = join(root, PIPELINES_DIR_REL);
+    const items = [];
+    let names = [];
+    try {
+      const info = await lstat(dir);
+      if (info.isSymbolicLink() || !info.isDirectory()) {
+        return { ok: false, message: 'Pipeline directory must be a regular folder inside this project.' };
+      }
+      names = (await readdir(dir)).sort();
+    } catch (error) {
+      if (!error || error.code !== 'ENOENT') throw error;
+    }
+    for (const name of names) {
+      if (!name.endsWith('.pipeline.json')) continue;
+      const id = name.slice(0, -'.pipeline.json'.length);
+      if (!SAFE_PIPELINE_ID_RE.test(id)) continue;
+      const loaded = await readSafeProjectJson(root, `${PIPELINES_DIR_REL}/${name}`, PIPELINE_MAX_BYTES);
+      if (!loaded.exists || !loaded.json) continue;
+      const draft = await readSafeProjectJson(root, `${PIPELINES_DIR_REL}/${id}.pipeline.draft.json`, PIPELINE_MAX_BYTES);
+      items.push({
+        id: loaded.json.id || id,
+        name: loaded.json.name || id,
+        revision: loaded.revision,
+        semanticDigest: computePipelineSemanticDigest(loaded.json),
+        nodeCount: Array.isArray(loaded.json.nodes) ? loaded.json.nodes.length : 0,
+        edgeCount: Array.isArray(loaded.json.edges) ? loaded.json.edges.length : 0,
+        synthesized: false,
+        hasDraft: draft.exists
+      });
+    }
+    if (items.length === 0) {
+      const starter = await synthesizeStarterPipelineFast(root, sessionProject);
+      const draft = await readSafeProjectJson(root, `${PIPELINES_DIR_REL}/${starter.id}.pipeline.draft.json`, PIPELINE_MAX_BYTES);
+      items.push({
+        id: starter.id,
+        name: starter.name,
+        revision: '',
+        semanticDigest: computePipelineSemanticDigest(starter),
+        nodeCount: starter.nodes.length,
+        edgeCount: starter.edges.length,
+        synthesized: true,
+        hasDraft: draft.exists
+      });
+    }
+    return { ok: true, pipelines: items };
+  } catch (error) {
+    return { ok: false, message: error.message };
+  }
+}
+
+async function loadPipelineFast(root, input, sessionProject) {
+  try {
+    const id = assertSafePipelineId(input.pipelineId || STARTER_PIPELINE_ID);
+    const main = await readSafeProjectJson(root, `${PIPELINES_DIR_REL}/${id}.pipeline.json`, PIPELINE_MAX_BYTES);
+    const draft = await readSafeProjectJson(root, `${PIPELINES_DIR_REL}/${id}.pipeline.draft.json`, PIPELINE_MAX_BYTES);
+    const ovr = await readSafeProjectJson(root, `${PIPELINES_DIR_REL}/${id}.overrides.json`, OVERRIDES_MAX_BYTES);
+    if (!main.exists) {
+      if (id === STARTER_PIPELINE_ID) {
+        const starter = await synthesizeStarterPipelineFast(root, sessionProject);
+        return {
+          ok: true,
+          pipeline: starter,
+          revision: '',
+          synthesized: true,
+          hasDraft: draft.exists,
+          draftRevision: draft.revision,
+          overrideCount: Array.isArray(ovr.json?.overrides) ? ovr.json.overrides.length : 0,
+          overridesRevision: ovr.revision
+        };
+      }
+      return { ok: false, message: `Pipeline not found: ${id}` };
+    }
+    return {
+      ok: true,
+      pipeline: main.json,
+      revision: main.revision,
+      synthesized: false,
+      hasDraft: draft.exists,
+      draftRevision: draft.revision,
+      overrideCount: Array.isArray(ovr.json?.overrides) ? ovr.json.overrides.length : 0,
+      overridesRevision: ovr.revision
+    };
+  } catch (error) {
+    return { ok: false, message: error.message };
+  }
+}
+
+async function savePipelineFast(root, input, sessionProject) {
+  try {
+    const spec = input.pipeline;
+    if (!spec || typeof spec !== 'object' || spec.schemaVersion !== 1) {
+      throw new Error('Pipeline requires schemaVersion 1.');
+    }
+    rejectPlaintextSourceSecrets(spec);
+    const id = assertSafePipelineId(spec.id);
+    if (!Array.isArray(spec.nodes) || !Array.isArray(spec.edges)) {
+      throw new Error('Pipeline requires nodes and edges arrays.');
+    }
+    const relPath = `${PIPELINES_DIR_REL}/${id}.pipeline.json`;
+    const current = await readSafeProjectJson(root, relPath, PIPELINE_MAX_BYTES);
+    const expected = typeof input.revision === 'string' ? input.revision : '';
+    if (current.revision !== expected) {
+      throw new Error('Pipeline file changed on disk. Reload before saving.');
+    }
+    const serialized = Buffer.from(JSON.stringify(spec, null, 2) + '\n', 'utf8');
+    if (serialized.length > PIPELINE_MAX_BYTES) {
+      throw new Error('Pipeline definition exceeds 256 KiB.');
+    }
+    const dir = await ensureSafePipelinesDir(root);
+    const target = join(dir, `${id}.pipeline.json`);
+    const tmp = join(dir, `.${id}-${process.pid}-${Date.now()}.tmp`);
+    try {
+      await writeFile(tmp, serialized, { mode: 0o600, flag: 'wx' });
+      await rename(tmp, target);
+    } finally {
+      await rm(tmp, { force: true }).catch(() => {});
+    }
+    return await loadPipelineFast(root, { pipelineId: id }, sessionProject);
+  } catch (error) {
+    return { ok: false, message: error.message };
+  }
+}
+
+async function savePipelineOverrideFast(root, input) {
+  try {
+    const id = assertSafePipelineId(input.pipelineId || STARTER_PIPELINE_ID);
+    const rowAnchorKey = typeof input.rowAnchorKey === 'string' ? input.rowAnchorKey.trim() : '';
+    if (!rowAnchorKey) {
+      throw new Error('Override requires rowAnchorKey.');
+    }
+    const decision = typeof input.decision === 'string' ? input.decision.trim() : 'PATCH_AND_ACCEPT';
+    if (!['PATCH_AND_ACCEPT', 'REJECT_ROW', 'REVERT'].includes(decision)) {
+      throw new Error('Unsupported override decision.');
+    }
+    const relPath = `${PIPELINES_DIR_REL}/${id}.overrides.json`;
+    const current = await readSafeProjectJson(root, relPath, OVERRIDES_MAX_BYTES);
+    const expected = typeof input.overridesRevision === 'string' ? input.overridesRevision : '';
+    if (current.revision !== expected) {
+      throw new Error('Overrides file changed on disk. Reload preview before saving.');
+    }
+    const map = new Map();
+    if (Array.isArray(current.json?.overrides)) {
+      for (const entry of current.json.overrides) {
+        if (entry && typeof entry.rowAnchorKey === 'string') {
+          map.set(entry.rowAnchorKey, entry);
+        }
+      }
+    }
+    if (decision === 'REVERT') {
+      map.delete(rowAnchorKey);
+    } else {
+      const nextEntry = {
+        rowAnchorKey,
+        nodeId: typeof input.nodeId === 'string' ? input.nodeId : '',
+        keyDisplay: typeof input.keyDisplay === 'string' ? input.keyDisplay : rowAnchorKey,
+        keyValues: input.keyValues && typeof input.keyValues === 'object' ? input.keyValues : {},
+        expectedOriginalValues: input.expectedOriginalValues && typeof input.expectedOriginalValues === 'object'
+          ? input.expectedOriginalValues : {},
+        cellPatches: input.cellPatches && typeof input.cellPatches === 'object' ? input.cellPatches : {},
+        decision,
+        updatedAt: new Date().toISOString()
+      };
+      rejectPlaintextSourceSecrets(nextEntry);
+      map.set(rowAnchorKey, nextEntry);
+    }
+    const sorted = [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, val]) => val);
+    const serialized = Buffer.from(JSON.stringify({ schemaVersion: 1, pipelineId: id, overrides: sorted }, null, 2) + '\n', 'utf8');
+    if (serialized.length > OVERRIDES_MAX_BYTES) {
+      throw new Error('Overrides file exceeds 512 KiB.');
+    }
+    const dir = await ensureSafePipelinesDir(root);
+    const target = join(dir, `${id}.overrides.json`);
+    const tmp = join(dir, `.ovr-${id}-${process.pid}-${Date.now()}.tmp`);
+    try {
+      await writeFile(tmp, serialized, { mode: 0o600, flag: 'wx' });
+      await rename(tmp, target);
+    } finally {
+      await rm(tmp, { force: true }).catch(() => {});
+    }
+    return {
+      ok: true,
+      pipelineId: id,
+      overrideCount: sorted.length,
+      overridesRevision: sha256Base64(serialized)
+    };
+  } catch (error) {
+    return { ok: false, message: error.message };
+  }
+}
+
+async function readPipelineDraftFast(root, input, sessionProject) {
+  try {
+    const id = assertSafePipelineId(input.pipelineId || STARTER_PIPELINE_ID);
+    const main = await loadPipelineFast(root, { pipelineId: id }, sessionProject);
+    const draft = await readSafeProjectJson(root, `${PIPELINES_DIR_REL}/${id}.pipeline.draft.json`, PIPELINE_MAX_BYTES);
+    return {
+      ok: true,
+      pipelineId: id,
+      hasDraft: draft.exists,
+      originalContent: main.ok ? JSON.stringify(main.pipeline, null, 2) + '\n' : '',
+      draftContent: draft.exists ? draft.text : '',
+      currentRevision: main.ok ? main.revision : '',
+      draftRevision: draft.revision
+    };
+  } catch (error) {
+    return { ok: false, message: error.message };
+  }
+}
+
+async function acceptPipelineDraftFast(root, input, sessionProject) {
+  try {
+    const id = assertSafePipelineId(input.pipelineId || STARTER_PIPELINE_ID);
+    const draftRel = `${PIPELINES_DIR_REL}/${id}.pipeline.draft.json`;
+    const draft = await readSafeProjectJson(root, draftRel, PIPELINE_MAX_BYTES);
+    if (!draft.exists || !draft.json) {
+      throw new Error('No pending pipeline draft to accept.');
+    }
+    if (typeof input.draftRevision === 'string' && input.draftRevision && draft.revision !== input.draftRevision) {
+      throw new Error('Pipeline draft changed on disk. Reopen the diff before accepting.');
+    }
+    const saved = await savePipelineFast(root, {
+      pipeline: draft.json,
+      revision: typeof input.currentRevision === 'string' ? input.currentRevision : ''
+    }, sessionProject);
+    if (!saved.ok) return saved;
+    await rm(join(root, draftRel), { force: true }).catch(() => {});
+    return await loadPipelineFast(root, { pipelineId: id }, sessionProject);
   } catch (error) {
     return { ok: false, message: error.message };
   }

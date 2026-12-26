@@ -293,9 +293,13 @@ def main():
         resources = native_app / "resources"
         (resources / "app-update.yml").unlink(missing_ok=True)
         shutil.copy2(args.source / "LICENSE", native_app / "LICENSE.orca.txt")
-        for dependency in ("@dagrejs/dagre", "@xyflow/react"):
-            license_file = args.source / "node_modules" / dependency / "LICENSE"
-            shutil.copy2(license_file, native_app / f"LICENSE.{dependency.split('/')[0][1:]}.txt")
+        for dependency in ("@dagrejs/dagre", "@tanstack/react-table", "@xyflow/react"):
+            dep_dir = args.source / "node_modules" / dependency
+            license_file = next((dep_dir / name for name in ("LICENSE", "LICENSE.md") if (dep_dir / name).is_file()), None)
+            if license_file is None:
+                raise FileNotFoundError(f"Missing LICENSE or LICENSE.md in {dep_dir}")
+            slug = dependency.lstrip("@").replace("/", "-")
+            shutil.copy2(license_file, native_app / f"LICENSE.{slug}.txt")
         pack = ["node", str(HERE / "pack-app.mjs"), str(resources), str((args.source / "out").resolve()),
                 upstream["tag"].removeprefix("v")]
         if system == "Linux":

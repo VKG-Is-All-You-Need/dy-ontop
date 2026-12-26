@@ -69,6 +69,9 @@ public final class ActionServerMain {
         } else {
             builder.r2rmlMappingFile(mapping.toFile());
         }
+        if (!settings.getProperty("lenses.file", "").isBlank()) {
+            builder.lensesFile(resolve(directory, settings, "lenses.file").toFile());
+        }
         var configuration = builder.build();
         var ontology = configuration.loadInputOntology().orElseThrow();
         ActionRegistry registry;

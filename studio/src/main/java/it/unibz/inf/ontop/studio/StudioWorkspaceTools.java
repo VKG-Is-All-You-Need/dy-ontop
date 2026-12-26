@@ -71,7 +71,10 @@ final class StudioWorkspaceTools implements AutoCloseable {
         AUTOMATION_RUNS("Read authorized automation history", true, "limit"),
         SOURCES_LIST("List registered and auto-discovered project data sources across all four categories", true),
         SOURCE_CATALOG("Inspect schema, column statistics, RDF vocabulary or document anchors for a project data source", true, "source-id"),
-        SOURCE_SAMPLE("Preview bounded sample records, triples or anchored sections for a project data source", true, "source-id", "table", "limit");
+        SOURCE_SAMPLE("Preview bounded sample records, triples or anchored sections for a project data source", true, "source-id", "table", "limit"),
+        PIPELINE_LIST("List declarative dual-track pipelines and staged drafts in this project", true),
+        PIPELINE_INSPECT("Inspect bounded 4-buffer Semantic DataWindow rows and column quality for a pipeline node", true, "pipeline-id", "node-id", "buffer", "limit"),
+        PIPELINE_PROPOSE("Stage a proposed pipeline draft, run 200-row validation diff, and return before/after error counts", true, "pipeline-id", "proposal", "save-as");
 
         final String description;
         final boolean mcp;
@@ -86,10 +89,11 @@ final class StudioWorkspaceTools implements AutoCloseable {
         String command() { return name().toLowerCase(Locale.ROOT).replace('_', '-'); }
         String mcpName() { return "workspace_" + name().toLowerCase(Locale.ROOT); }
         boolean writesDraft() { return arguments.contains("save-as"); }
-        boolean needsImportScope() { return writesDraft() || this == IMPORT_PREVIEW; }
+        boolean needsImportScope() { return writesDraft() && this != PIPELINE_PROPOSE || this == IMPORT_PREVIEW; }
         boolean canStartUnbound() {
             return this == IMPORT_PREVIEW || this == IMPORT || this == GRAPH_SOURCE || this == DRIVERS || this == INSTALL_DRIVER
-                    || this == SOURCES_LIST || this == SOURCE_CATALOG || this == SOURCE_SAMPLE;
+                    || this == SOURCES_LIST || this == SOURCE_CATALOG || this == SOURCE_SAMPLE
+                    || this == PIPELINE_LIST || this == PIPELINE_INSPECT || this == PIPELINE_PROPOSE;
         }
         boolean availableInMcp(boolean importScope) { return mcp && (!needsImportScope() || importScope); }
         boolean readOnlyInMcp() { return !writesDraft() && this != AGENT_PLAN; }
@@ -120,9 +124,11 @@ final class StudioWorkspaceTools implements AutoCloseable {
                 case CONFIGURE: required.add("class"); break;
                 case AGENT_PLAN: required.add("agent").add("parameters"); break;
                 case SOURCE_CATALOG: case SOURCE_SAMPLE: required.add("source-id"); break;
+                case PIPELINE_INSPECT: required.add("pipeline-id"); break;
+                case PIPELINE_PROPOSE: required.add("pipeline-id").add("proposal").add("save-as"); break;
                 default: break;
             }
-            if (writesDraft()) required.add("save-as");
+            if (writesDraft() && this != PIPELINE_PROPOSE) required.add("save-as");
             return schema;
         }
     }
@@ -224,6 +230,26 @@ final class StudioWorkspaceTools implements AutoCloseable {
             var req = input.deepCopy();
             req.put("operation", tool == Tool.SOURCES_LIST ? "list" : tool == Tool.SOURCE_CATALOG ? "catalog" : "sample");
             return registry.handleCommand(root, req);
+        }
+        if (tool == Tool.PIPELINE_LIST || tool == Tool.PIPELINE_INSPECT || tool == Tool.PIPELINE_PROPOSE) {
+            Path root = projectDirectory != null ? projectDirectory : importDirectory;
+            if (root == null) throw new IllegalArgumentException("Start with --project or --import-dir to inspect pipelines.");
+            if (tool == Tool.PIPELINE_LIST) {
+                return it.unibz.inf.ontop.studio.datawindow.PipelineCommandHandler.list(root, JSON);
+            }
+            if (tool == Tool.PIPELINE_INSPECT) {
+                return it.unibz.inf.ontop.studio.datawindow.PipelineCommandHandler.inspect(
+                        root, required(input, "pipeline-id"),
+                        input.path("node-id").asText(""),
+                        input.path("buffer").asText("errorReview"),
+                        integer(input, "limit", 25, 1, 50),
+                        applicationDataDirectory);
+            }
+            return it.unibz.inf.ontop.studio.datawindow.PipelineCommandHandler.propose(
+                    root, required(input, "pipeline-id"),
+                    input.path("proposal"),
+                    required(input, "save-as"),
+                    applicationDataDirectory);
         }
         if (tool == Tool.BUILD_VKG) {
             var draft = buildDraft(input);

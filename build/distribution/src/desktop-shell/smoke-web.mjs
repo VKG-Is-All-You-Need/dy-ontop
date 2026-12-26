@@ -53,6 +53,7 @@ const nodeBin = resolve(argValue('--node-bin', process.execPath));
 const screenshotPath = argValue('--screenshot', '');
 const guideScreenshots = process.argv.includes('--guide-screenshots');
 const p1Screenshots = process.argv.includes('--p1-screenshots');
+const p2Screenshots = process.argv.includes('--p2-screenshots');
 const guideZhLightPath = argValue(
   '--guide-zh-light',
   '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-guide-chat-and-sidebar-zh.png'
@@ -68,6 +69,14 @@ const p1SplitZhLightPath = argValue(
 const p1DuckDbDarkPath = argValue(
   '--p1-duckdb-dark',
   '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p1-duckdb-profile-dark.png'
+);
+const p2ZhLightPath = argValue(
+  '--p2-zh-light',
+  '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p2-pipeline-datawindow-zh-light.png'
+);
+const p2DarkPath = argValue(
+  '--p2-dark',
+  '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p2-primary-lenses-dark.png'
 );
 
 function listStudioJavaPids() {
@@ -783,6 +792,91 @@ try {
     console.log(`[p1-shot] saved ${p1SplitZhLightPath}`);
   }
 
+  // Phase 2 E2E (zh-CN Light): dual-track @xyflow/react DAG + 4-buffer Semantic DataWindow + inline edit/re-pipe + @ContextCapsule diagnostic handoff.
+  await zhWb.locator('[data-workbench-module="pipeline"]').click();
+  await zhWb.locator('[data-pipeline-builder]').waitFor({ timeout: 15000 });
+  const dagNodeCount = await zhWb.locator('[data-pipeline-node]').count();
+  assert.ok(dagNodeCount >= 5, `Expected multi-node dual-track DAG (>=5 nodes), got ${dagNodeCount}`);
+  await zhWb.locator('[data-pipeline-run-preview]').click();
+  await zhWb.locator('[data-pipeline-ontop-badge="validated"]').waitFor({ timeout: 45000 });
+  await zhWb.locator('[data-dw-panel="errorReview"]').waitFor({ timeout: 15000 });
+  const initialPrimaryCount = Number((await zhWb.locator('[data-dw-count="primary"]').innerText()).trim());
+  const initialErrCount = Number((await zhWb.locator('[data-dw-count="errorReview"]').innerText()).trim());
+  const initialFilterCount = Number((await zhWb.locator('[data-dw-count="filtered"]').innerText()).trim());
+  assert.equal(initialPrimaryCount, 2, `Expected 2 initial Primary rows (P-17), got ${initialPrimaryCount}`);
+  assert.ok(initialErrCount >= 1, `Expected >=1 Error/Review row, got ${initialErrCount}`);
+  assert.equal(initialFilterCount, 1, `Expected 1 Filtered row (P-22 alert), got ${initialFilterCount}`);
+
+  // Clear previous chat draft so the datawindow-diagnostic capsule shot is crisp.
+  const clearBeforeP2 = page.locator('[data-native-chat-prompt-editor="true"]').first();
+  if (await waitVisible(clearBeforeP2, 2000)) {
+    await clearBeforeP2.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Backspace');
+  }
+  await zhWb.locator('[data-dw-agent-diagnose]').click();
+  await delay(600);
+  const diagDraft = await page.locator('[data-native-chat-prompt-editor="true"]').first().innerText().catch(() => '');
+  assert.ok(diagDraft.includes('@ContextCapsule[dyontop v1]') && diagDraft.includes('datawindow-diagnostic'),
+    `Expected datawindow-diagnostic @ContextCapsule in Agent draft, got: ${diagDraft.slice(0, 400)}`);
+  assert.equal(await zhWb.isVisible(), true, 'Workbench must stay visible beside Agent chat');
+  const p2ZhText = await page.locator('body').innerText();
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(p2ZhText), `Phase 2 zh-CN UI leaked Orca/ORCA copy: ${p2ZhText.slice(0, 400)}`);
+  if (p2Screenshots) {
+    await delay(400);
+    await page.screenshot({ path: p2ZhLightPath });
+    console.log(`[p2-shot] saved ${p2ZhLightPath}`);
+  }
+
+  // Verify Filter buffer shows excluded P-22 alert row.
+  await zhWb.locator('[data-dw-tab="filtered"]').click();
+  await zhWb.locator('[data-dw-panel="filtered"]').getByText(/P-22.*alert|alert.*P-22/).first().waitFor({ timeout: 5000 });
+
+  // Inline edit offending P-22 temperature_c -> 76.5 and re-validate into Primary!
+  await zhWb.locator('[data-dw-tab="errorReview"]').click();
+  const tempErrCard = zhWb.locator('[data-dw-error-row]').filter({ has: page.locator('[data-dw-inline-input="temperature_c"]') }).first();
+  await tempErrCard.waitFor({ timeout: 10000 });
+  await tempErrCard.locator('[data-dw-inline-input="temperature_c"]').fill('76.5');
+  await tempErrCard.locator('[data-dw-accept-row]').click();
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('[data-dw-count="primary"]');
+      return el && el.textContent && el.textContent.trim() === '3';
+    },
+    { timeout: 45000 }
+  );
+  assert.ok(existsSync(join(sampleProject, '.dyontop', 'pipelines', 'starter-dual-track.overrides.json')),
+    'Expected .dyontop/pipelines/starter-dual-track.overrides.json to persist on disk');
+
+  // Compile & Apply -> writes lenses.json and verifies live Ontop SPARQL query!
+  await zhWb.locator('[data-pipeline-materialize]').click();
+  const lensDiskFile = join(sampleProject, 'lenses.json');
+  const matDeadline = Date.now() + 45000;
+  while (!existsSync(lensDiskFile) && Date.now() < matDeadline) await delay(250);
+  assert.ok(existsSync(lensDiskFile), 'Expected lenses.json written by Compile & Apply');
+  const lensDiskText = await readFile(lensDiskFile, 'utf8');
+  const lensDiskJson = JSON.parse(lensDiskText);
+  assert.ok(
+    Array.isArray(lensDiskJson.relations) &&
+      lensDiskJson.relations.some(r => r.type === 'BasicLens' && r.uniqueConstraints?.added?.some(uc => uc.isPrimaryKey === false)),
+    `Unexpected lenses.json output: ${lensDiskText.slice(0, 400)}`
+  );
+  const matCheck = await page.evaluate(async pid => {
+    const materialize = await window.dyontop.ontology('pipeline-materialize', { projectId: pid, pipelineId: 'starter-dual-track' });
+    const maintQuery = await window.dyontop.ontology('query', {
+      projectId: pid,
+      query: 'SELECT ?item ?type WHERE { ?item a ?type } LIMIT 10'
+    });
+    return { materialize, maintQuery };
+  }, sampleAdded.repo.id);
+  console.log(`[p2-materialize] ok=${matCheck.materialize.ok} ontopValidated=${matCheck.materialize.ontopValidated} ontopTripleCount=${matCheck.materialize.ontopTripleCount} manifestLensesBound=${matCheck.materialize.manifestLensesBound} maintQueryOk=${matCheck.maintQuery.ok}`);
+  assert.equal(matCheck.materialize.ok, true, `pipeline-materialize failed: ${JSON.stringify(matCheck.materialize)}`);
+  assert.equal(matCheck.materialize.ontopValidated, true, `Expected ontopValidated=true: ${JSON.stringify(matCheck.materialize)}`);
+  assert.ok(matCheck.materialize.ontopTripleCount >= 12,
+    `Expected ontopTripleCount >= 12 from real Ontop SPARQL query over compiled lenses.json, got ${matCheck.materialize.ontopTripleCount}`);
+  assert.equal(matCheck.maintQuery.ok, true,
+    `Expected Maintenance example query to remain healthy after pipeline-materialize: ${JSON.stringify(matCheck.maintQuery).slice(0, 300)}`);
+
   await page.evaluate(async () => {
     await window.api.settings.set({ uiLanguage: 'zh', theme: 'dark', agentDefaultSurface: 'chat' });
   });
@@ -813,6 +907,28 @@ try {
     await delay(400);
     await page.screenshot({ path: guideDarkPath });
   }
+
+  // Phase 2 Dark mode persistence + Primary quality bars + Monaco DiffEditor verification.
+  await darkWb.locator('[data-workbench-module="pipeline"]').click();
+  await darkWb.locator('[data-pipeline-builder]').waitFor({ timeout: 15000 });
+  await darkWb.locator('[data-pipeline-run-preview]').click();
+  await darkWb.locator('[data-pipeline-ontop-badge="validated"]').waitFor({ timeout: 45000 });
+  await darkWb.locator('[data-dw-tab="primary"]').click();
+  await darkWb.locator('[data-dw-panel="primary"]').waitFor({ timeout: 10000 });
+  assert.equal((await darkWb.locator('[data-dw-count="primary"]').innerText()).trim(), '3',
+    'Expected human override to persist across reload and keep Primary count at 3');
+  await darkWb.locator('[data-dw-panel="primary"]').getByText('HumanModified', { exact: true }).first().waitFor({ timeout: 5000 });
+  await darkWb.locator('[data-dw-quality-bar="temperature_c"]').waitFor({ timeout: 5000 });
+  await darkWb.locator('[data-pipeline-open-diff]').click();
+  await page.locator('.monaco-diff-editor').first().waitFor({ timeout: 15000 });
+  const p2DarkText = await page.locator('body').innerText();
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(p2DarkText), `Phase 2 dark UI leaked Orca/ORCA copy: ${p2DarkText.slice(0, 400)}`);
+  if (p2Screenshots) {
+    await delay(500);
+    await page.screenshot({ path: p2DarkPath });
+    console.log(`[p2-shot] saved ${p2DarkPath}`);
+  }
+  await page.getByRole('button', { name: '关闭', exact: true }).first().click();
 
   // Security assertions: traversal + external import + unconfirmed apply + plaintext secret + symlink escape fail closed.
   const projectId = sampleAdded.repo.id;
