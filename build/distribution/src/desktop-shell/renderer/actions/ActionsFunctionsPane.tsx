@@ -425,8 +425,8 @@ export function ActionsFunctionsPane({
           }
         },
         t(
-          'Design a deterministic EvalEx DERIVED_PROPERTY or PRECONDITION_GUARD function for this workspace. Return a draft proposal for workspace_function_action_propose without publishing.',
-          '请为当前工作区设计可下推的 EvalEx 计算字段或前置条件守卫函数，并通过 workspace_function_action_propose 暂存草稿，不要执行发布或写入业务库。'
+          'First call workspace_function_action_inspect(view="functions") and workspace_function_action_inspect(view="actions"), then stage a deterministic EvalEx DERIVED_PROPERTY or PRECONDITION_GUARD via workspace_function_action_propose(upsertFunction or ops[], save-as: plain draft label) without publishing.',
+          '请先调用 workspace_function_action_inspect(view="functions") 与 workspace_function_action_inspect(view="actions")，再调用 workspace_function_action_propose（传入 upsertFunction 或 ops[] 及纯草稿标签 save-as）暂存可下推 EvalEx 函数草稿，不要发布或写入业务库。'
         )
       )
     } else if (mode === 'tests') {
@@ -444,8 +444,8 @@ export function ActionsFunctionsPane({
           }
         },
         t(
-          'Generate boundary test cases (HAPPY_PATH, NULL_ORIGINAL_MATCH, FUNCTION_GUARD_REJECT, CONCURRENT_MODIFICATION_CONFLICT, SHACL_VIOLATION) for the selected action contract.',
-          '请为当前选中的动作契约生成边界测试集（涵盖正常回滚、空原值匹配、函数守卫拦截、并发列级冲突与 SHACL 约束失败），仅提交草稿建议。'
+          'First call workspace_function_action_inspect(view="actions") and view="test_suites", then stage boundary test cases (HAPPY_PATH, NULL_ORIGINAL_MATCH, FUNCTION_GUARD_REJECT, CONCURRENT_MODIFICATION_CONFLICT, SHACL_VIOLATION) via workspace_function_action_propose(testSuite, save-as: plain draft label).',
+          '请先调用 workspace_function_action_inspect(view="actions") 与 view="test_suites"，再调用 workspace_function_action_propose（传入 testSuite 与纯草稿标签 save-as）暂存涵盖正常回滚、空原值匹配、函数守卫拦截、并发列级冲突与 SHACL 约束失败的边界测试集。'
         )
       )
     } else {
@@ -466,8 +466,8 @@ export function ActionsFunctionsPane({
           }
         },
         t(
-          'Diagnose preflight conflicts, IS NOT DISTINCT FROM optimistic-lock columns, and guard failures in the current draft without applying writes.',
-          '请诊断当前动作草稿中的预检冲突、IS NOT DISTINCT FROM 乐观锁列及守卫失败原因，给出可审阅的修改建议，不要执行写操作。'
+          'Call workspace_function_action_inspect(view="actions") and view="test_suites" to diagnose preflight conflicts, IS NOT DISTINCT FROM optimistic-lock columns, and guard failures without applying writes. Stage any fix via workspace_function_action_propose(save-as: plain draft label).',
+          '请调用 workspace_function_action_inspect(view="actions") 与 view="test_suites" 诊断预检冲突、IS NOT DISTINCT FROM 乐观锁列及守卫失败原因，勿执行写操作；如需修订草稿，调用 workspace_function_action_propose（纯草稿标签 save-as）。'
         )
       )
     }

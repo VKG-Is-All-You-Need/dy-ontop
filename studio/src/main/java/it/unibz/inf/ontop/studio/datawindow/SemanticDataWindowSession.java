@@ -8,6 +8,7 @@ import com.google.common.hash.Hashing;
 import it.unibz.inf.ontop.injection.OntopSQLOWLAPIConfiguration;
 import it.unibz.inf.ontop.rdf4j.repository.OntopRepository;
 import it.unibz.inf.ontop.studio.StudioSourceSupport;
+import it.unibz.inf.ontop.studio.StudioToolValidationException;
 import it.unibz.inf.ontop.studio.pipeline.OntopLensesCompilerVisitor;
 import it.unibz.inf.ontop.studio.pipeline.PipelineSpec;
 import it.unibz.inf.ontop.studio.pipeline.ProvenanceMaterializerVisitor;
@@ -146,16 +147,29 @@ public final class SemanticDataWindowSession {
             boolean ontopValidated = false;
             int ontopTripleCount = 0;
             String ontopError = "";
+            String sqlError = "";
             String sqlPlan = "";
+            List<String> availableColumns = new ArrayList<>();
+
+            // Pre-populate Track A nodeStats so every sql-relation node always has deterministic stats.
+            for (PipelineSpec.PipelineNode n : spec.nodes) {
+                if ("sql-relation".equals(n.track)) {
+                    ObjectNode stat = nodeStats.putObject(n.id);
+                    stat.put("track", "sql-relation");
+                    stat.put("primaryCount", 0).put("errorCount", 0).put("filteredCount", 0).put("originalCount", 0);
+                }
+            }
 
             if (hasSqlSources) {
                 Class.forName("org.duckdb.DuckDBDriver");
                 try (Connection conn = DriverManager.getConnection("jdbc:duckdb:" + dbFile)) {
                     configureDuckDb(conn);
-                    materializeBaseTables(conn, root, sqlSourceByNode, baseRelByNode);
+                    Set<String> materializedNodeIds = materializeBaseTables(
+                            conn, root, dataDir, sqlSourceByNode, baseRelByNode, warnArr, nodeStats);
 
-                    // Validate generated Ontop Lenses + OBDA against real DuckDB via OntopRepository.
-                    if (!compiled.obdaMapping.isBlank() && compiled.obdaMapping.contains("mappingId")) {
+                    // Validate generated Ontop Lenses + OBDA against real DuckDB via OntopRepository only when at least one base table materialized.
+                    if (!materializedNodeIds.isEmpty()
+                            && !compiled.obdaMapping.isBlank() && compiled.obdaMapping.contains("mappingId")) {
                         try {
                             String ontTtl = buildMinimalOntologyForCompiled(spec);
                             OntopVerification verification = verifyWithOntop(dbFile, ontTtl, compiled.obdaMapping, compiled.lensesText);
@@ -163,17 +177,9 @@ public final class SemanticDataWindowSession {
                             ontopTripleCount = verification.tripleCount;
                             ontopValidated = true;
                         } catch (Exception e) {
-                            ontopError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                            ontopError = StudioToolValidationException.sanitizeSqlMessage(
+                                    e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
                             warnArr.add("Ontop Lens verification notice: " + ontopError);
-                        }
-                    }
-
-                    // Populate Track A 4-buffer DataWindow rows when active node is SQL track or for node stats.
-                    for (PipelineSpec.PipelineNode n : spec.nodes) {
-                        if ("sql-relation".equals(n.track)) {
-                            ObjectNode stat = nodeStats.putObject(n.id);
-                            stat.put("track", "sql-relation");
-                            stat.put("primaryCount", 0).put("errorCount", 0).put("filteredCount", 0).put("originalCount", 0);
                         }
                     }
 
@@ -187,11 +193,15 @@ public final class SemanticDataWindowSession {
                         sqlFocus = findFirstSqlNode(spec, "source");
                     }
                     if (sqlFocus != null) {
-                        populateSqlBuffers(
-                                conn, spec, sqlFocus, baseRelByNode, overrides, limit,
+                        String bufSqlErr = populateSqlBuffers(
+                                conn, spec, sqlFocus, baseRelByNode, materializedNodeIds, overrides, limit,
                                 root, mapper, columnsArr, qualityArr,
                                 primaryArr, errorArr, filteredArr, originalArr, nodeStats,
-                                activeNode != null && "sql-relation".equals(activeNode.track));
+                                activeNode != null && "sql-relation".equals(activeNode.track),
+                                availableColumns, warnArr);
+                        if (!bufSqlErr.isEmpty()) {
+                            sqlError = bufSqlErr;
+                        }
                     }
                 }
             }
@@ -201,6 +211,15 @@ public final class SemanticDataWindowSession {
             result.put("sqlPlan", sqlPlan);
             if (!ontopError.isEmpty()) {
                 result.put("ontopError", ontopError);
+            }
+            if (!sqlError.isEmpty()) {
+                result.put("sqlError", sqlError);
+            }
+            if (!availableColumns.isEmpty()) {
+                ArrayNode availArr = result.putArray("availableColumns");
+                for (String c : availableColumns) {
+                    availArr.add(c);
+                }
             }
 
             // Populate Track B (rdf-facts) document extraction review candidates + PROV-O summary.
@@ -295,26 +314,30 @@ public final class SemanticDataWindowSession {
         }
     }
 
-    private static void populateSqlBuffers(Connection conn,
-                                           PipelineSpec spec,
-                                           PipelineSpec.PipelineNode focusNode,
-                                           Map<String, List<String>> baseRelByNode,
-                                           OverrideStore.LoadedOverrides overrides,
-                                           int limit,
-                                           Path projectRoot,
-                                           ObjectMapper mapper,
-                                           ArrayNode columnsArr,
-                                           ArrayNode qualityArr,
-                                           ArrayNode primaryArr,
-                                           ArrayNode errorArr,
-                                           ArrayNode filteredArr,
-                                           ArrayNode originalArr,
-                                           ObjectNode nodeStats,
-                                           boolean emitToMainBuffers) throws Exception {
+    private static String populateSqlBuffers(Connection conn,
+                                             PipelineSpec spec,
+                                             PipelineSpec.PipelineNode focusNode,
+                                             Map<String, List<String>> baseRelByNode,
+                                             Set<String> materializedNodeIds,
+                                             OverrideStore.LoadedOverrides overrides,
+                                             int limit,
+                                             Path projectRoot,
+                                             ObjectMapper mapper,
+                                             ArrayNode columnsArr,
+                                             ArrayNode qualityArr,
+                                             ArrayNode primaryArr,
+                                             ArrayNode errorArr,
+                                             ArrayNode filteredArr,
+                                             ArrayNode originalArr,
+                                             ObjectNode nodeStats,
+                                             boolean emitToMainBuffers,
+                                             List<String> availableColumnsOut,
+                                             ArrayNode warnArr) throws Exception {
         // Resolve the effective base table + ordered filter chain + output SHACL rules for focusNode.
         PipelineSpec.PipelineNode sourceNode = findUpstreamSource(spec, focusNode);
-        if (sourceNode == null || !baseRelByNode.containsKey(sourceNode.id)) {
-            return;
+        if (sourceNode == null || !baseRelByNode.containsKey(sourceNode.id)
+                || !materializedNodeIds.contains(sourceNode.id)) {
+            return "";
         }
         String tableName = OntopLensesCompilerVisitor.stripQuotes(baseRelByNode.get(sourceNode.id).get(0));
         String quotedTable = OntopLensesCompilerVisitor.quoted(tableName);
@@ -364,7 +387,14 @@ public final class SemanticDataWindowSession {
                 columns.add(col);
                 colTypes.put(col, type == null ? "VARCHAR" : type);
             }
+        } catch (SQLException e) {
+            String msg = StudioToolValidationException.sanitizeSqlMessage(e.getMessage());
+            warnArr.add("SQL table inspection notice on node '" + focusNode.id + "': " + msg);
+            nodeStats.withObjectProperty(focusNode.id).put("skipped", true).put("warning", msg);
+            return msg;
         }
+        availableColumnsOut.clear();
+        availableColumnsOut.addAll(columns);
         List<String> effectiveKeys = new ArrayList<>();
         for (String k : keyCols) {
             if (columns.contains(k)) effectiveKeys.add(k);
@@ -429,6 +459,12 @@ public final class SemanticDataWindowSession {
                     rawRows.add(new RowState(anchorKey, keyDisplay, baseHash, keyMap, cells, passFlag == 1));
                 }
             }
+        } catch (SQLException e) {
+            String msg = StudioToolValidationException.sanitizeSqlMessage(e.getMessage());
+            warnArr.add("SQL preview error on node '" + focusNode.id + "': " + msg
+                    + (columns.isEmpty() ? "" : " (available columns: " + String.join(", ", columns) + ")"));
+            nodeStats.withObjectProperty(focusNode.id).put("skipped", true).put("warning", msg);
+            return msg;
         }
 
         // Apply 3-state override resolution for non-filtered rows (and explicit REJECT_ROW routing).
@@ -591,6 +627,7 @@ public final class SemanticDataWindowSession {
                 .put("errorCount", errorCount)
                 .put("filteredCount", filteredCount)
                 .put("originalCount", rawRows.size());
+        return "";
     }
 
     private static void runShaclValidation(Path projectRoot,
@@ -847,34 +884,139 @@ public final class SemanticDataWindowSession {
         return ttl.toString();
     }
 
-    private static void materializeBaseTables(Connection conn,
-                                              Path projectRoot,
-                                              Map<String, SourceDescriptor> sqlSourceByNode,
-                                              Map<String, List<String>> baseRelByNode) throws Exception {
+    private static Set<String> materializeBaseTables(Connection duckConn,
+                                                     Path projectRoot,
+                                                     Path dataDir,
+                                                     Map<String, SourceDescriptor> sqlSourceByNode,
+                                                     Map<String, List<String>> baseRelByNode,
+                                                     ArrayNode warnArr,
+                                                     ObjectNode nodeStats) {
+        Set<String> materialized = new LinkedHashSet<>();
         for (Map.Entry<String, SourceDescriptor> entry : sqlSourceByNode.entrySet()) {
             String nodeId = entry.getKey();
             SourceDescriptor sd = entry.getValue();
             String tableName = OntopLensesCompilerVisitor.stripQuotes(baseRelByNode.get(nodeId).get(0));
             if (sd.kind() == SourceKind.DUCKDB_STRUCTURED) {
-                String rel = sd.config().path("path").asText("");
-                Path file = StudioSourceSupport.projectLocalFile(projectRoot, rel).toRealPath();
-                String escaped = "'" + file.toString().replace("'", "''") + "'";
-                String format = sd.config().path("format").asText("").toLowerCase(Locale.ROOT);
-                String reader;
-                if ("parquet".equals(format) || rel.toLowerCase(Locale.ROOT).endsWith(".parquet")) {
-                    reader = "read_parquet(" + escaped + ")";
-                } else if ("json".equals(format) || "jsonl".equals(format) || rel.toLowerCase(Locale.ROOT).endsWith(".json")
-                        || rel.toLowerCase(Locale.ROOT).endsWith(".jsonl")) {
-                    reader = "read_json_auto(" + escaped + ")";
-                } else {
-                    reader = "read_csv_auto(" + escaped + ")";
+                try {
+                    String rel = sd.config().path("path").asText("");
+                    Path file = StudioSourceSupport.projectLocalFile(projectRoot, rel).toRealPath();
+                    String escaped = "'" + file.toString().replace("'", "''") + "'";
+                    String format = sd.config().path("format").asText("").toLowerCase(Locale.ROOT);
+                    String reader;
+                    if ("parquet".equals(format) || rel.toLowerCase(Locale.ROOT).endsWith(".parquet")) {
+                        reader = "read_parquet(" + escaped + ")";
+                    } else if ("json".equals(format) || "jsonl".equals(format) || rel.toLowerCase(Locale.ROOT).endsWith(".json")
+                            || rel.toLowerCase(Locale.ROOT).endsWith(".jsonl")) {
+                        reader = "read_json_auto(" + escaped + ")";
+                    } else {
+                        reader = "read_csv_auto(" + escaped + ")";
+                    }
+                    try (Statement st = duckConn.createStatement()) {
+                        st.execute("CREATE OR REPLACE TABLE " + OntopLensesCompilerVisitor.quoted(tableName)
+                                + " AS SELECT * FROM " + reader);
+                    }
+                    materialized.add(nodeId);
+                } catch (Exception e) {
+                    String msg = StudioToolValidationException.sanitizeSqlMessage(
+                            e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                    warnArr.add("Structured source '" + nodeId + "' skipped during preview: " + msg);
+                    nodeStats.withObjectProperty(nodeId).put("skipped", true).put("warning", msg);
                 }
-                try (Statement st = conn.createStatement()) {
-                    st.execute("CREATE OR REPLACE TABLE " + OntopLensesCompilerVisitor.quoted(tableName)
-                            + " AS SELECT * FROM " + reader);
+            } else if (sd.kind() == SourceKind.VKG_RELATIONAL) {
+                String explicitTable = tableName;
+                boolean isDefaultFallback = explicitTable.equals(PipelineSpec.sqlSafeIdentifierPart("src_" + nodeId));
+                if (isDefaultFallback || explicitTable.isBlank()) {
+                    String msg = "VKG source '" + sd.id() + "' has no explicit table configured on node '" + nodeId + "'; skipping SQL preview.";
+                    warnArr.add(msg);
+                    nodeStats.withObjectProperty(nodeId).put("skipped", true).put("warning", msg);
+                    continue;
+                }
+                if ("auth-required".equalsIgnoreCase(sd.status())) {
+                    String secretEnv = System.getenv("DYONTOP_JDBC_PASSWORD");
+                    if (secretEnv == null || secretEnv.isEmpty()) {
+                        String msg = "VKG source '" + sd.id() + "' requires session credentials; skipping SQL preview.";
+                        warnArr.add(msg);
+                        nodeStats.withObjectProperty(nodeId).put("skipped", true).put("warning", msg);
+                        continue;
+                    }
+                }
+                try {
+                    String url = sd.config().path("jdbcUrl").asText("").strip();
+                    if (url.startsWith("jdbc:duckdb:")) {
+                        String rest = url.substring("jdbc:duckdb:".length()).strip();
+                        if (!rest.isEmpty() && !rest.equals(":memory:") && !Path.of(rest).isAbsolute()) {
+                            url = "jdbc:duckdb:" + StudioSourceSupport.projectLocalFile(projectRoot, rest).toRealPath();
+                        }
+                    }
+                    Properties jdbcProps = new Properties();
+                    jdbcProps.setProperty("jdbc.url", url);
+                    String drv = sd.config().path("driver").asText("").strip();
+                    if (!drv.isBlank()) {
+                        jdbcProps.setProperty("jdbc.driver", drv.equals("duckdb") ? "org.duckdb.DuckDBDriver" : drv);
+                    }
+                    String user = sd.config().path("username").asText("").strip();
+                    if (!user.isBlank()) jdbcProps.setProperty("jdbc.user", user);
+                    String pwd = System.getenv("DYONTOP_JDBC_PASSWORD");
+                    if (pwd != null && !pwd.isEmpty()) jdbcProps.setProperty("jdbc.password", pwd);
+
+                    try (Connection srcConn = StudioSourceSupport.openJdbcConnection(dataDir, jdbcProps)) {
+                        try { srcConn.setReadOnly(true); } catch (Exception ignored) {}
+                        String srcQuote = srcConn.getMetaData().getIdentifierQuoteString();
+                        String quotedSrcTable = quoteDotted(explicitTable, srcQuote);
+                        try (Statement srcSt = srcConn.createStatement()) {
+                            srcSt.setQueryTimeout(10);
+                            try (ResultSet rs = srcSt.executeQuery("SELECT * FROM " + quotedSrcTable + " LIMIT " + HARD_MAX_LIMIT)) {
+                                ResultSetMetaData md = rs.getMetaData();
+                                int colCount = md.getColumnCount();
+                                StringBuilder ddl = new StringBuilder("CREATE OR REPLACE TABLE ")
+                                        .append(OntopLensesCompilerVisitor.quoted(tableName)).append(" (");
+                                StringBuilder ins = new StringBuilder("INSERT INTO ")
+                                        .append(OntopLensesCompilerVisitor.quoted(tableName)).append(" VALUES (");
+                                for (int i = 1; i <= colCount; i++) {
+                                    if (i > 1) { ddl.append(", "); ins.append(", "); }
+                                    ddl.append(OntopLensesCompilerVisitor.quoted(md.getColumnLabel(i))).append(" VARCHAR");
+                                    ins.append("?");
+                                }
+                                ddl.append(")");
+                                ins.append(")");
+                                try (Statement dstSt = duckConn.createStatement()) {
+                                    dstSt.execute(ddl.toString());
+                                }
+                                try (var ps = duckConn.prepareStatement(ins.toString())) {
+                                    while (rs.next()) {
+                                        for (int i = 1; i <= colCount; i++) {
+                                            Object v = rs.getObject(i);
+                                            if (v == null) ps.setNull(i, java.sql.Types.VARCHAR);
+                                            else ps.setString(i, v.toString());
+                                        }
+                                        ps.addBatch();
+                                    }
+                                    ps.executeBatch();
+                                }
+                                materialized.add(nodeId);
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    String msg = StudioToolValidationException.sanitizeSqlMessage(
+                            e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                    warnArr.add("VKG source '" + sd.id() + "' skipped during preview: " + msg);
+                    nodeStats.withObjectProperty(nodeId).put("skipped", true).put("warning", msg);
                 }
             }
         }
+        return materialized;
+    }
+
+    private static String quoteDotted(String table, String quote) {
+        String q = (quote == null || quote.isBlank()) ? "\"" : quote;
+        String[] parts = table.split("\\.");
+        List<String> quoted = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            String stripped = OntopLensesCompilerVisitor.stripQuotes(part.trim());
+            quoted.add(q + stripped.replace(q, q + q) + q);
+        }
+        return String.join(".", quoted);
     }
 
     private static void configureDuckDb(Connection conn) {

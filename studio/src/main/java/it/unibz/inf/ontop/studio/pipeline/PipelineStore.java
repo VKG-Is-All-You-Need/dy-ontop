@@ -145,18 +145,29 @@ public final class PipelineStore {
         if (!PipelineSpec.isValidPipelineId(pipelineId)) {
             throw new IllegalArgumentException("Invalid pipeline id: " + pipelineId);
         }
-        if (saveAsName != null && !saveAsName.isBlank()) {
-            String expected = pipelineId + DRAFT_SUFFIX;
-            if (!saveAsName.equals(expected) && !saveAsName.endsWith(DRAFT_SUFFIX)) {
-                throw new IllegalArgumentException("Draft save-as filename must end with " + DRAFT_SUFFIX);
+        String effectiveName;
+        if (saveAsName == null || saveAsName.isBlank()) {
+            effectiveName = pipelineId + DRAFT_SUFFIX;
+        } else {
+            String trimmed = saveAsName.trim();
+            if (trimmed.contains("/") || trimmed.contains("\\") || trimmed.contains("..") || trimmed.startsWith(".")) {
+                throw new IllegalArgumentException("Supply a plain draft filename or bare slug inside .dyontop/pipelines/ (no slashes, '..', or leading dot).");
             }
-            if (saveAsName.contains("/") || saveAsName.contains("\\") || saveAsName.startsWith(".")) {
-                throw new IllegalArgumentException("Supply a plain draft filename inside .dyontop/pipelines/.");
+            if (trimmed.endsWith(DRAFT_SUFFIX)) {
+                String stem = trimmed.substring(0, trimmed.length() - DRAFT_SUFFIX.length());
+                if (stem.isEmpty() || !stem.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")) {
+                    throw new IllegalArgumentException("Draft filename stem must match [A-Za-z0-9][A-Za-z0-9._-]{0,63} before " + DRAFT_SUFFIX + ".");
+                }
+                effectiveName = trimmed;
+            } else if (trimmed.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,62}")) {
+                effectiveName = trimmed + DRAFT_SUFFIX;
+            } else {
+                throw new IllegalArgumentException(
+                        "Draft save-as must be a bare slug (e.g. 'draft', 'clean-v1') or end with " + DRAFT_SUFFIX + ".");
             }
         }
         StudioSourceSupport.ensureProjectDirectory(root, PIPELINES_DIR);
-        Path target = StudioSourceSupport.projectLocalFile(root, PIPELINES_DIR + "/" +
-                (saveAsName == null || saveAsName.isBlank() ? pipelineId + DRAFT_SUFFIX : saveAsName));
+        Path target = StudioSourceSupport.projectLocalFile(root, PIPELINES_DIR + "/" + effectiveName);
         String json = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(proposal.toJson(mapper)) + "\n";
         if (json.getBytes(StandardCharsets.UTF_8).length > PipelineSpec.MAX_BYTES) {
             throw new IOException("Pipeline draft exceeds 256 KiB.");
@@ -206,7 +217,8 @@ public final class PipelineStore {
         List<PipelineSpec.PipelineEdge> edges = new ArrayList<>();
         Map<String, PipelineSpec.NodePosition> layout = new LinkedHashMap<>();
 
-        SourceDescriptor sqlSrc = structured != null ? structured : jdbc;
+        SourceDescriptor sqlSrc = structured != null ? structured
+                : (SourceManifestStore.isRunnableJdbcSource(projectRoot, jdbc) ? jdbc : null);
         if (sqlSrc != null) {
             boolean isTelemetry = sqlSrc.label().toLowerCase().contains("telemetry");
             ObjectNode srcCfg = mapper.createObjectNode().put("sourceId", sqlSrc.id());

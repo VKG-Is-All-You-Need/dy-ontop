@@ -5,8 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import it.unibz.inf.ontop.studio.StudioSourceSupport;
+import it.unibz.inf.ontop.studio.StudioToolValidationException;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 
 /** Shared command dispatcher for `dyontop workspace project-actions`, workbench RPC, and Phase 4 MCP tools. */
 public final class FunctionActionCommandHandler {
@@ -40,11 +43,21 @@ public final class FunctionActionCommandHandler {
         }
     }
 
+    private static final List<String> ALLOWED_VIEWS = List.of("summary", "functions", "actions", "test_suites", "draft_diff");
+
     public static ObjectNode mcpInspect(Path projectRoot, String view, String focusId, Path dataDir) throws Exception {
         Path root = StudioSourceSupport.projectRoot(projectRoot);
         Path effectiveData = dataDir == null ? StudioSourceSupport.defaultDataDirectory() : dataDir;
         ObjectMapper mapper = StudioSourceSupport.json();
-        String mode = (view == null || view.isBlank()) ? "summary" : view.strip().toLowerCase();
+        String rawView = (view == null || view.isBlank()) ? "summary" : view.strip();
+        String mode = rawView.toLowerCase(Locale.ROOT);
+        if (!ALLOWED_VIEWS.contains(mode)) {
+            throw StudioToolValidationException.invalidEnum(
+                    "view",
+                    rawView,
+                    "Unsupported function/action inspect view '" + rawView + "'. Choose one of: " + String.join(", ", ALLOWED_VIEWS) + ".",
+                    ALLOWED_VIEWS);
+        }
 
         if ("draft_diff".equals(mode)) {
             return FunctionActionDraftService.readDiff(root);
@@ -90,13 +103,11 @@ public final class FunctionActionCommandHandler {
     public static ObjectNode mcpPropose(Path projectRoot, JsonNode proposal, String saveAs, Path dataDir) throws Exception {
         Path root = StudioSourceSupport.projectRoot(projectRoot);
         Path effectiveData = dataDir == null ? StudioSourceSupport.defaultDataDirectory() : dataDir;
-        if (proposal == null || !proposal.isObject()) {
-            throw new IllegalArgumentException("Supply a proposal JSON object.");
+        ObjectNode proposalObj = StudioToolValidationException.coerceJsonObject(proposal, "proposal", 1024 * 1024);
+        if (saveAs == null || saveAs.isBlank() || saveAs.contains("/") || saveAs.contains("\\") || saveAs.contains("..") || saveAs.startsWith(".")) {
+            throw new IllegalArgumentException("Supply a plain draft label for save-as (no slashes, '..', or leading dot).");
         }
-        if (saveAs == null || saveAs.isBlank() || saveAs.contains("/") || saveAs.contains("\\") || saveAs.startsWith(".")) {
-            throw new IllegalArgumentException("Supply a plain draft label for save-as.");
-        }
-        ObjectNode scene = FunctionActionDraftService.applyOps(root, proposal, effectiveData);
+        ObjectNode scene = FunctionActionDraftService.applyOps(root, proposalObj, effectiveData);
         ObjectNode suiteReport = scene.path("testSuites").size() > 0
                 ? FunctionActionDraftService.runAllSuites(root, StudioSourceSupport.json().createObjectNode())
                 : StudioSourceSupport.json().createObjectNode().put("ok", true).put("suiteCount", 0).put("allPassed", true);

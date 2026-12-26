@@ -181,8 +181,8 @@ export function SemanticDataWindow({
         }
       },
       t(
-        'Diagnose this Semantic DataWindow violation and propose an upstream cleaning rule patch (filterExpression, CASE imputation, or SHACL adjustment) via workspace_pipeline_propose. Do not apply writes automatically.',
-        '请诊断该 Semantic DataWindow 异常样本，并给出可审阅的上游清洗规则补丁（如 filterExpression、CASE 补齐或 SHACL 约束修订）。请调用 workspace_pipeline_propose 输出草稿供人工对比，勿自动覆盖保存。'
+        'First call workspace_pipeline_inspect to read the full spec and active buffer rows, then propose an upstream cleaning patch (filterExpression, CASE imputation, or SHACL adjustment) via workspace_pipeline_propose using upsertNodes and save-as set to a bare slug (e.g. draft) or *.pipeline.draft.json. Do not overwrite saved files.',
+        '请先调用 workspace_pipeline_inspect 读取完整 spec 与当前缓冲区样本，再调用 workspace_pipeline_propose（使用 upsertNodes 提交上游 filterExpression、CASE 补齐或 SHACL 修订补丁，save-as 传纯草稿名如 draft 或 *.pipeline.draft.json）输出可对比草稿，不要覆盖已保存文件。'
       )
     )
   }

@@ -110,34 +110,7 @@ final class StudioWorkspaceTools implements AutoCloseable {
         }
 
         ObjectNode schema() {
-            var schema = JSON.createObjectNode().put("type", "object").put("additionalProperties", false);
-            var properties = schema.putObject("properties");
-            for (String key : arguments) {
-                if (FILE_ARGUMENTS.contains(key)) continue;
-                properties.putObject(key).put("type", NUMERIC_ARGUMENTS.contains(key) ? "integer"
-                        : objectArgument(key) ? "object" : "string");
-            }
-            var required = schema.putArray("required");
-            switch (this) {
-                case OBJECT: case NEIGHBORS: case SUGGEST: required.add("iri"); break;
-                case QUERY: case PLAN: required.add("query"); break;
-                case TABLE: required.add("table"); break;
-                case PREFLIGHT: required.add("action").add("parameters"); break;
-                case RECEIPT: required.add("id"); break;
-                case BUILD_VKG: required.add("tables"); break;
-                case DRAFT_ACTION: required.add("table").add("proposal"); break;
-                case EDIT_MODEL: required.add("kind").add("name"); break;
-                case CONFIGURE: required.add("class"); break;
-                case AGENT_PLAN: required.add("agent").add("parameters"); break;
-                case SOURCE_CATALOG: case SOURCE_SAMPLE: required.add("source-id"); break;
-                case PIPELINE_INSPECT: required.add("pipeline-id"); break;
-                case PIPELINE_PROPOSE: required.add("pipeline-id").add("proposal").add("save-as"); break;
-                case ONTOLOGY_PROPOSE: required.add("proposal").add("save-as"); break;
-                case FUNCTION_ACTION_PROPOSE: required.add("proposal").add("save-as"); break;
-                default: break;
-            }
-            if (writesDraft() && this != PIPELINE_PROPOSE && this != ONTOLOGY_PROPOSE && this != FUNCTION_ACTION_PROPOSE) required.add("save-as");
-            return schema;
+            return StudioMcpSchemas.forWorkspaceTool(this);
         }
     }
 
@@ -314,6 +287,9 @@ final class StudioWorkspaceTools implements AutoCloseable {
                 var tableList = JSON.createObjectNode().put("ok", true).put("hasNext", tables.size() > offset + max);
                 var items = tableList.putArray("tables");
                 for (int i = offset; i < Math.min(tables.size(), offset + max); i++) items.add(tables.path(i));
+                if (tables.size() == 0) {
+                    tableList.put("hint", "No relational tables in the active JDBC connection; call workspace_sources_list to inspect project files, documents, and RDF sources.");
+                }
                 return tableList;
             case TABLE:
                 Properties connection = jdbc(workspace);
@@ -374,7 +350,24 @@ final class StudioWorkspaceTools implements AutoCloseable {
     }
 
     private ObjectNode remote(Tool tool, ObjectNode input) throws Exception {
-        if (actions == null) throw new IllegalArgumentException("Pass the trusted Action service address with --endpoint.");
+        if (actions == null) {
+            String msg = "No live Action service endpoint (--endpoint) is connected to this session. "
+                    + "For offline Ontology Functions, Action contracts, concurrency matrices, and DuckDB test suites, "
+                    + "call workspace_function_action_inspect or workspace_function_action_propose. "
+                    + "For workspace schema and offline validation, call workspace_ontology_inspect, workspace_info, or workspace_validate. "
+                    + "To run live catalog, preflight, or history queries, start or connect the Action service in Studio (or relaunch MCP with --endpoint).";
+            var payload = JSON.createObjectNode()
+                    .put("ok", false)
+                    .put("code", "ENDPOINT_REQUIRED")
+                    .put("message", msg);
+            payload.putArray("offlineAlternatives")
+                    .add("workspace_function_action_inspect")
+                    .add("workspace_function_action_propose")
+                    .add("workspace_ontology_inspect")
+                    .add("workspace_info")
+                    .add("workspace_validate");
+            throw new StudioToolValidationException(payload);
+        }
         switch (tool) {
             case CATALOG: return actions.run(JSON.createObjectNode().put("catalog", true), trace);
             case SUGGEST: return actions.run(JSON.createObjectNode().put("suggestTarget", required(input, "iri")), trace);
@@ -460,7 +453,16 @@ final class StudioWorkspaceTools implements AutoCloseable {
     }
 
     private ObjectNode editModel(ObjectNode input) throws Exception {
-        var kind = StudioModelDraft.Kind.valueOf(required(input, "kind").toUpperCase(Locale.ROOT));
+        String rawKind = required(input, "kind").strip();
+        String upper = rawKind.toUpperCase(Locale.ROOT);
+        if (!List.of("OBJECT", "LINK", "FIELD").contains(upper)) {
+            throw StudioToolValidationException.invalidEnum(
+                    "kind",
+                    rawKind,
+                    "Unsupported model entity kind '" + rawKind + "'. Choose OBJECT, LINK, or FIELD.",
+                    List.of("OBJECT", "LINK", "FIELD"));
+        }
+        var kind = StudioModelDraft.Kind.valueOf(upper);
         var changed = StudioModelDraft.edit(workspace, kind, input.path("iri").asText(), required(input, "name"),
                 input.path("description").asText(), input.path("from").asText(), input.path("to").asText(), Locale.getDefault());
         var draft = workspace.deepCopy();
@@ -545,10 +547,10 @@ final class StudioWorkspaceTools implements AutoCloseable {
 
     private static ObjectNode proposal(ObjectNode input, String fileArgument) throws IOException {
         if (!input.has("proposal")) return jsonFile(input, fileArgument);
-        if (input.has(fileArgument) || !(input.get("proposal") instanceof ObjectNode)) {
+        if (input.has(fileArgument)) {
             throw new IllegalArgumentException("Supply one structured proposal.");
         }
-        return (ObjectNode) input.get("proposal");
+        return StudioToolValidationException.coerceJsonObject(input.get("proposal"), "proposal", MAX_INPUT);
     }
 
     static ObjectNode connectionDraft(ObjectNode input, String password) throws Exception {
@@ -586,14 +588,24 @@ final class StudioWorkspaceTools implements AutoCloseable {
     private JsonNode table(Properties jdbc, String name) throws Exception { return table(availableTables(jdbc), name); }
 
     private static JsonNode table(Map<String, JsonNode> choices, String name) {
+        if (choices.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "The active workspace JDBC connection exposes no relational tables (for example a local-facts archive). "
+                            + "Call workspace_sources_list to inspect project CSV, Parquet, JSON, DuckDB, document, and RDF sources.");
+        }
         var table = choices.get(name);
-        if (table == null) throw new IllegalArgumentException("Choose a table from the workspace's JDBC metadata.");
+        if (table == null) {
+            throw new IllegalArgumentException("Choose a table from the workspace's JDBC metadata (call workspace_tables to list available tables).");
+        }
         return table;
     }
 
     private static Properties jdbc(ObjectNode draft) throws IOException {
         var properties = StudioWorkspace.read(draft).properties("jdbc");
-        if (properties.getProperty("jdbc.url", "").isBlank()) throw new IllegalArgumentException("The workspace needs a JDBC URL.");
+        if (properties.getProperty("jdbc.url", "").isBlank()) {
+            throw new IllegalArgumentException(
+                    "The active workspace has no relational JDBC URL configured. Call workspace_sources_list to inspect project files, documents, and RDF sources.");
+        }
         return properties;
     }
 
@@ -626,8 +638,10 @@ final class StudioWorkspaceTools implements AutoCloseable {
     private static JsonNode parameters(ObjectNode input) throws IOException {
         if (input.has("parameters") && input.has("inputs")) throw new IllegalArgumentException("Supply one parameter object.");
         var value = input.has("inputs") ? jsonFile(input, "inputs") : input.path("parameters");
-        if (!value.isObject()) throw new IllegalArgumentException("Supply JSON Action parameters with --inputs.");
-        return value;
+        if (value.isMissingNode() || value.isNull()) {
+            throw new IllegalArgumentException("Supply a JSON object for 'parameters'.");
+        }
+        return StudioToolValidationException.coerceJsonObject(value, "parameters", MAX_INPUT);
     }
 
     private static ObjectNode jsonFile(ObjectNode input, String key) throws IOException {

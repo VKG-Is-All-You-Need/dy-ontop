@@ -174,6 +174,48 @@ public final class SourceManifestStore {
         return null;
     }
 
+    /** Returns false for bare in-memory DuckDB placeholders with no backing file, initScript, or mappings. */
+    public static boolean isRunnableJdbcSource(Path projectRoot, SourceDescriptor jdbc) {
+        if (jdbc == null) {
+            return false;
+        }
+        String url = jdbc.config().path("jdbcUrl").asText("").strip();
+        if (url.isBlank()) {
+            return false;
+        }
+        if (url.startsWith("jdbc:duckdb:")) {
+            String rest = url.substring("jdbc:duckdb:".length()).strip();
+            boolean inMemory = rest.isEmpty() || rest.equals(":memory:") || rest.startsWith(":memory:?");
+            try {
+                ObjectNode draft = StudioSourceSupport.readProjectOntologyDraft(projectRoot);
+                JsonNode docs = draft.path("documents");
+                String jdbcText = docs.path("jdbc").asText("");
+                java.util.Properties props = StudioSourceSupport.parseJdbcProperties(jdbcText);
+                boolean hasInitScript = !props.getProperty("jdbc.initScript", "").isBlank();
+                String mapping = docs.path("mapping").asText("");
+                boolean hasMappings = mapping.contains("mappingId")
+                        || mapping.contains("rr:logicalTable")
+                        || mapping.contains("rr:TriplesMap");
+                if (inMemory) {
+                    return hasInitScript || hasMappings;
+                }
+                String filePart = rest.contains("?") ? rest.substring(0, rest.indexOf('?')) : rest;
+                if (filePart.isBlank()) {
+                    return hasInitScript || hasMappings;
+                }
+                Path candidate = Path.of(filePart);
+                if (candidate.isAbsolute()) {
+                    return Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS) || hasInitScript;
+                }
+                Path local = StudioSourceSupport.projectLocalFile(projectRoot, filePart);
+                return Files.isRegularFile(local, LinkOption.NOFOLLOW_LINKS) || hasInitScript;
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static ObjectNode save(Path projectRoot, JsonNode request, DataSourceRegistry registry,
                                   ObjectMapper mapper) throws Exception {
         LoadedManifest current = load(projectRoot, mapper);

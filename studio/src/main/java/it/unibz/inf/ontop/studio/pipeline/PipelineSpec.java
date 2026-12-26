@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import it.unibz.inf.ontop.studio.StudioToolValidationException;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -33,11 +35,14 @@ public final class PipelineSpec {
     private static final Pattern SECRET_IN_URL = Pattern.compile(
             "[?&;](?:password|pwd|sslpassword|token)=|//[^/?#;]*@", Pattern.CASE_INSENSITIVE);
 
-    public static final Set<String> NODE_KINDS = Set.of(
+    public static final List<String> NODE_KIND_LIST = List.of(
             "source", "rule-transform", "llm-extract", "human-review", "ontology-output");
-    public static final Set<String> RULE_OPERATORS = Set.of(
+    public static final List<String> RULE_OPERATOR_LIST = List.of(
             "project-filter", "join", "flatten", "union", "sql");
-    public static final Set<String> TRACKS = Set.of("sql-relation", "rdf-facts");
+    public static final List<String> TRACK_LIST = List.of("sql-relation", "rdf-facts");
+    public static final Set<String> NODE_KINDS = Set.copyOf(NODE_KIND_LIST);
+    public static final Set<String> RULE_OPERATORS = Set.copyOf(RULE_OPERATOR_LIST);
+    public static final Set<String> TRACKS = Set.copyOf(TRACK_LIST);
 
     public static final class NodePosition {
         public final double x;
@@ -296,57 +301,152 @@ public final class PipelineSpec {
     }
 
     public static PipelineSpec fromJson(JsonNode root, ObjectMapper mapper) {
+        ArrayNode errors = mapper.createArrayNode();
         if (root == null || !root.isObject()) {
-            throw new IllegalArgumentException("Pipeline definition must be a JSON object.");
+            errors.add(StudioToolValidationException.errorItem("", root == null ? "null" : root.getNodeType().name(),
+                    "Pipeline definition must be a JSON object.", null));
+            throw StudioToolValidationException.validationErrors(
+                    "Pipeline definition must be a JSON object.", errors, allowedValuesNode(mapper), EXPECTED_SHAPE);
         }
-        rejectSecrets(root);
+        collectSecretErrors(root, "", errors);
         if (!root.path("schemaVersion").isIntegralNumber() || root.path("schemaVersion").asInt() != SCHEMA_VERSION) {
-            throw new IllegalArgumentException("Pipeline requires schemaVersion 1.");
+            errors.add(StudioToolValidationException.errorItem("schemaVersion",
+                    root.has("schemaVersion") ? root.path("schemaVersion").asText() : "",
+                    "Pipeline requires schemaVersion 1.", List.of("1")));
         }
         String id = root.path("id").asText("").trim();
+        if (id.isEmpty() || !SAFE_ID.matcher(id).matches()) {
+            errors.add(StudioToolValidationException.errorItem("id", id,
+                    "Invalid pipeline id (use lowercase letters, digits, '-' or '_'): " + id, null));
+        }
         String name = root.path("name").asText("").trim();
+        if (name.isEmpty() || name.length() > 160) {
+            errors.add(StudioToolValidationException.errorItem("name", name,
+                    "Provide a pipeline name up to 160 characters.", null));
+        }
         String description = root.path("description").asText("");
         if (!root.path("nodes").isArray()) {
-            throw new IllegalArgumentException("Pipeline requires a nodes array.");
+            errors.add(StudioToolValidationException.errorItem("nodes",
+                    root.has("nodes") ? root.path("nodes").getNodeType().name() : "",
+                    "Pipeline requires a nodes array.", null));
         }
         if (!root.path("edges").isArray()) {
-            throw new IllegalArgumentException("Pipeline requires an edges array.");
+            errors.add(StudioToolValidationException.errorItem("edges",
+                    root.has("edges") ? root.path("edges").getNodeType().name() : "",
+                    "Pipeline requires an edges array.", null));
         }
         List<PipelineNode> nodes = new ArrayList<>();
-        for (JsonNode item : root.path("nodes")) {
-            if (!item.isObject()) {
-                throw new IllegalArgumentException("Each pipeline node must be an object.");
+        Set<String> seenNodeIds = new HashSet<>();
+        if (root.path("nodes").isArray()) {
+            if (root.path("nodes").size() > MAX_NODES) {
+                errors.add(StudioToolValidationException.errorItem("nodes", String.valueOf(root.path("nodes").size()),
+                        "Pipeline exceeds maximum of " + MAX_NODES + " nodes.", null));
             }
-            String kind = item.path("kind").asText("").trim();
-            String track = item.path("track").asText("").trim();
-            if (track.isEmpty()) {
-                track = ("llm-extract".equals(kind) || "human-review".equals(kind)) ? "rdf-facts" : "sql-relation";
-            }
-            ObjectNode config = item.path("config").isObject()
-                    ? (ObjectNode) item.path("config").deepCopy()
-                    : mapper.createObjectNode();
-            if ("rule-transform".equals(kind)) {
-                String op = config.path("operator").asText("project-filter");
-                if (!RULE_OPERATORS.contains(op)) {
-                    throw new IllegalArgumentException("Unsupported rule-transform operator: " + op);
+            for (int i = 0; i < root.path("nodes").size(); i++) {
+                JsonNode item = root.path("nodes").get(i);
+                String nPath = "nodes[" + i + "]";
+                if (!item.isObject()) {
+                    errors.add(StudioToolValidationException.errorItem(nPath, item.getNodeType().name(),
+                            "Each pipeline node must be an object.", null));
+                    continue;
+                }
+                List<String> keys = fieldNames(item);
+                String nodeId = item.path("id").asText("").trim();
+                String kind = item.path("kind").asText("").trim();
+                String track = item.path("track").asText("").trim();
+                if (track.isEmpty()) {
+                    track = ("llm-extract".equals(kind) || "human-review".equals(kind)) ? "rdf-facts" : "sql-relation";
+                }
+                String label = item.path("label").asText("").trim();
+                int before = errors.size();
+                if (nodeId.isEmpty() || !SAFE_NODE_ID.matcher(nodeId).matches()) {
+                    errors.add(StudioToolValidationException.errorItem(nPath + ".id", nodeId,
+                            "Invalid pipeline node id '" + nodeId + "' (received keys " + keys + ").", null));
+                } else if (!seenNodeIds.add(nodeId)) {
+                    errors.add(StudioToolValidationException.errorItem(nPath + ".id", nodeId,
+                            "Duplicate pipeline node id: " + nodeId, null));
+                }
+                if (kind.isEmpty() || !NODE_KINDS.contains(kind)) {
+                    String hint = "filter".equalsIgnoreCase(kind)
+                            ? " Use kind='rule-transform' with config.operator='project-filter' and config.filterExpression."
+                            : "";
+                    String keyInfo = kind.isEmpty() ? " (received keys " + keys + ")" : "";
+                    errors.add(StudioToolValidationException.errorItem(nPath + ".kind", kind,
+                            "Unsupported pipeline node kind: '" + kind + "'" + keyInfo + "." + hint,
+                            NODE_KIND_LIST));
+                }
+                if (!TRACKS.contains(track)) {
+                    errors.add(StudioToolValidationException.errorItem(nPath + ".track", track,
+                            "Unsupported pipeline track: '" + track + "' for node '" + nodeId + "'.",
+                            TRACK_LIST));
+                }
+                if (label.isEmpty() || label.length() > 160) {
+                    errors.add(StudioToolValidationException.errorItem(nPath + ".label", label,
+                            "Provide a pipeline node label up to 160 characters for node '" + nodeId + "' (received keys " + keys + ").",
+                            null));
+                }
+                ObjectNode config = item.path("config").isObject()
+                        ? (ObjectNode) item.path("config").deepCopy()
+                        : mapper.createObjectNode();
+                if ("rule-transform".equals(kind)) {
+                    String op = config.path("operator").asText("project-filter");
+                    if (!RULE_OPERATORS.contains(op)) {
+                        errors.add(StudioToolValidationException.errorItem(nPath + ".config.operator", op,
+                                "Unsupported rule-transform operator: '" + op + "' for node '" + nodeId + "'.",
+                                RULE_OPERATOR_LIST));
+                    }
+                }
+                if (errors.size() == before) {
+                    nodes.add(new PipelineNode(nodeId, kind, track, label, config));
                 }
             }
-            nodes.add(new PipelineNode(
-                    item.path("id").asText("").trim(),
-                    kind,
-                    track,
-                    item.path("label").asText("").trim(),
-                    config));
         }
         List<PipelineEdge> edges = new ArrayList<>();
-        for (JsonNode item : root.path("edges")) {
-            if (!item.isObject()) {
-                throw new IllegalArgumentException("Each pipeline edge must be an object.");
+        if (root.path("edges").isArray()) {
+            if (root.path("edges").size() > MAX_EDGES) {
+                errors.add(StudioToolValidationException.errorItem("edges", String.valueOf(root.path("edges").size()),
+                        "Pipeline exceeds maximum of " + MAX_EDGES + " edges.", null));
             }
-            String sourceId = item.path("source").asText("").trim();
-            String targetId = item.path("target").asText("").trim();
-            String track = item.path("track").asText("sql-relation").trim();
-            edges.add(new PipelineEdge(item.path("id").asText(""), sourceId, targetId, track));
+            for (int i = 0; i < root.path("edges").size(); i++) {
+                JsonNode item = root.path("edges").get(i);
+                String ePath = "edges[" + i + "]";
+                if (!item.isObject()) {
+                    errors.add(StudioToolValidationException.errorItem(ePath, item.getNodeType().name(),
+                            "Each pipeline edge must be an object.", null));
+                    continue;
+                }
+                String sourceId = item.path("source").asText("").trim();
+                String targetId = item.path("target").asText("").trim();
+                String track = item.path("track").asText("sql-relation").trim();
+                int before = errors.size();
+                if (sourceId.isEmpty() || !SAFE_NODE_ID.matcher(sourceId).matches()) {
+                    errors.add(StudioToolValidationException.errorItem(ePath + ".source", sourceId,
+                            "Invalid pipeline edge source endpoint (received keys " + fieldNames(item) + ").", null));
+                }
+                if (targetId.isEmpty() || !SAFE_NODE_ID.matcher(targetId).matches()) {
+                    errors.add(StudioToolValidationException.errorItem(ePath + ".target", targetId,
+                            "Invalid pipeline edge target endpoint (received keys " + fieldNames(item) + ").", null));
+                }
+                if (!sourceId.isEmpty() && sourceId.equals(targetId)) {
+                    errors.add(StudioToolValidationException.errorItem(ePath, sourceId + "->" + targetId,
+                            "Self-loop edges are not allowed in pipelines.", null));
+                }
+                if (!TRACKS.contains(track)) {
+                    errors.add(StudioToolValidationException.errorItem(ePath + ".track", track,
+                            "Unsupported pipeline edge track: '" + track + "'.", TRACK_LIST));
+                }
+                if (!sourceId.isEmpty() && !seenNodeIds.contains(sourceId)) {
+                    errors.add(StudioToolValidationException.errorItem(ePath + ".source", sourceId,
+                            "Pipeline edge references unknown source node: " + sourceId, null));
+                }
+                if (!targetId.isEmpty() && !seenNodeIds.contains(targetId)) {
+                    errors.add(StudioToolValidationException.errorItem(ePath + ".target", targetId,
+                            "Pipeline edge references unknown target node: " + targetId, null));
+                }
+                if (errors.size() == before) {
+                    edges.add(new PipelineEdge(item.path("id").asText(""), sourceId, targetId, track));
+                }
+            }
         }
         Map<String, NodePosition> layout = new LinkedHashMap<>();
         JsonNode layoutNode = root.path("layout");
@@ -360,7 +460,85 @@ public final class PipelineSpec {
                 }
             }
         }
-        return new PipelineSpec(id, name, description, nodes, edges, layout);
+        if (errors.size() > 0) {
+            throw StudioToolValidationException.validationErrors(
+                    summarizeErrors("Invalid pipeline specification", errors),
+                    errors,
+                    allowedValuesNode(mapper),
+                    EXPECTED_SHAPE);
+        }
+        try {
+            return new PipelineSpec(id, name, description, nodes, edges, layout);
+        } catch (IllegalArgumentException cycleOrOther) {
+            errors.add(StudioToolValidationException.errorItem("edges", "", cycleOrOther.getMessage(), null));
+            throw StudioToolValidationException.validationErrors(
+                    cycleOrOther.getMessage(), errors, allowedValuesNode(mapper), EXPECTED_SHAPE);
+        }
+    }
+
+    public static final String EXPECTED_SHAPE =
+            "Full DAG: {schemaVersion:1, id, name, nodes:[{id, kind, track?, label, config?}], edges:[{id?, source, target, track?}], layout?} "
+                    + "OR incremental patch: {upsertNodes:[{id, kind?, track?, label?, config?}], removeNodeIds?:[], upsertEdges?:[], removeEdgeIds?:[], layout?}.";
+
+    public static ObjectNode allowedValuesNode(ObjectMapper mapper) {
+        ObjectNode av = mapper.createObjectNode();
+        av.set("nodeKinds", StudioToolValidationException.toArrayNode(NODE_KIND_LIST));
+        av.set("tracks", StudioToolValidationException.toArrayNode(TRACK_LIST));
+        av.set("ruleOperators", StudioToolValidationException.toArrayNode(RULE_OPERATOR_LIST));
+        return av;
+    }
+
+    private static List<String> fieldNames(JsonNode obj) {
+        List<String> keys = new ArrayList<>();
+        if (obj != null && obj.isObject()) {
+            obj.fieldNames().forEachRemaining(keys::add);
+        }
+        return keys;
+    }
+
+    private static String summarizeErrors(String prefix, ArrayNode errors) {
+        if (errors.size() == 1) {
+            return prefix + ": " + errors.get(0).path("message").asText();
+        }
+        StringBuilder sb = new StringBuilder(prefix).append(" (").append(errors.size()).append(" errors): ");
+        for (int i = 0; i < Math.min(errors.size(), 5); i++) {
+            if (i > 0) sb.append(" | ");
+            sb.append(errors.get(i).path("path").asText()).append(": ").append(errors.get(i).path("message").asText());
+        }
+        if (errors.size() > 5) {
+            sb.append(" | ... (+").append(errors.size() - 5).append(" more)");
+        }
+        return sb.toString();
+    }
+
+    private static void collectSecretErrors(JsonNode node, String path, ArrayNode errors) {
+        if (node == null || node.isNull()) return;
+        if (node.isArray()) {
+            for (int i = 0; i < node.size(); i++) {
+                collectSecretErrors(node.get(i), path + "[" + i + "]", errors);
+            }
+            return;
+        }
+        if (node.isObject()) {
+            Iterator<Map.Entry<String, JsonNode>> it = node.fields();
+            while (it.hasNext()) {
+                Map.Entry<String, JsonNode> entry = it.next();
+                String key = entry.getKey();
+                String childPath = path.isEmpty() ? key : path + "." + key;
+                if (FORBIDDEN_SECRET_KEY.matcher(key).find()) {
+                    errors.add(StudioToolValidationException.errorItem(childPath, "[redacted]",
+                            "Plaintext credentials are prohibited in pipeline specs (key '" + key + "').", null));
+                    continue;
+                }
+                JsonNode val = entry.getValue();
+                if (val.isTextual() && SECRET_IN_URL.matcher(val.asText()).find()) {
+                    errors.add(StudioToolValidationException.errorItem(childPath, "[redacted]",
+                            "Credentials are prohibited inside URLs in pipeline specs.", null));
+                    continue;
+                }
+                collectSecretErrors(val, childPath, errors);
+            }
+        }
     }
 
     public static void rejectSecrets(JsonNode node) {

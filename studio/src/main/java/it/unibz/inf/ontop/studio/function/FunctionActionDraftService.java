@@ -12,7 +12,12 @@ import it.unibz.inf.ontop.action.function.FunctionKind;
 import it.unibz.inf.ontop.action.function.FunctionPushdownTranspiler;
 import it.unibz.inf.ontop.action.function.OntologyFunctionSpec;
 import it.unibz.inf.ontop.studio.StudioSourceSupport;
+import it.unibz.inf.ontop.studio.StudioToolValidationException;
+import it.unibz.inf.ontop.studio.modeler.OntologyTurtleCodec;
 import org.eclipse.rdf4j.model.Literal;
+import org.eclipse.rdf4j.model.Model;
+import org.eclipse.rdf4j.model.Resource;
+import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.Value;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
 import org.eclipse.rdf4j.model.vocabulary.XSD;
@@ -358,8 +363,159 @@ public final class FunctionActionDraftService {
         return out;
     }
 
+    private static final List<String> ALLOWED_PROPOSAL_KEYS = List.of(
+            "functionsText", "upsertFunction", "removeFunctionId",
+            "actionsTtl", "writesYaml", "shapesText", "ontologyText", "mappingText",
+            "testSuite", "ops");
+    private static final Set<String> ALLOWED_APPLY_KEYS = Set.of(
+            "operation", "functionsText", "upsertFunction", "removeFunctionId",
+            "actionsTtl", "writesYaml", "shapesText", "ontologyText", "mappingText",
+            "testSuite", "ops");
+    private static final List<String> ALLOWED_OPS = List.of(
+            "UPSERT_FUNCTION", "REMOVE_FUNCTION", "SET_CONCURRENCY_MODE");
+    private static final List<String> ALLOWED_CONCURRENCY_MODES = List.of(
+            "KEY_AND_ROW_VERSION", "KEY_AND_MODIFIED_ORIGINALS", "KEY_ONLY");
+    private static final String EXPECTED_PROPOSAL_SHAPE =
+            "{functionsText?, upsertFunction?, removeFunctionId?, actionsTtl?, writesYaml?, shapesText?, ontologyText?, mappingText?, testSuite?, ops?: [{op, ...}]}";
+
     public static ObjectNode applyOps(Path projectRoot, JsonNode request, Path dataDir) throws Exception {
         Path root = StudioSourceSupport.projectRoot(projectRoot);
+        ObjectMapper jsonMapper = StudioSourceSupport.json();
+        ArrayNode validationErrors = jsonMapper.createArrayNode();
+        if (request == null || !request.isObject()) {
+            validationErrors.add(StudioToolValidationException.errorItem("", request == null ? "null" : request.getNodeType().name(),
+                    "Function/action proposal must be a JSON object.", null));
+            throw StudioToolValidationException.validationErrors(
+                    "Function/action proposal must be a JSON object.", validationErrors,
+                    functionActionAllowedValues(jsonMapper), EXPECTED_PROPOSAL_SHAPE);
+        }
+        int mutationCount = 0;
+        var fieldIt = request.fieldNames();
+        while (fieldIt.hasNext()) {
+            String key = fieldIt.next();
+            if (!ALLOWED_APPLY_KEYS.contains(key)) {
+                validationErrors.add(StudioToolValidationException.errorItem(key, key,
+                        "Unknown top-level field '" + key + "' in function/action proposal.", ALLOWED_PROPOSAL_KEYS));
+                continue;
+            }
+            if (!"operation".equals(key)) {
+                if ("ops".equals(key)) {
+                    JsonNode opsVal = request.get(key);
+                    if (!opsVal.isArray()) {
+                        validationErrors.add(StudioToolValidationException.errorItem("ops", opsVal.getNodeType().name(),
+                                "Field 'ops' must be an array.", null));
+                    } else {
+                        mutationCount += opsVal.size();
+                    }
+                } else {
+                    mutationCount++;
+                }
+            }
+        }
+        if (mutationCount == 0 && validationErrors.size() == 0) {
+            validationErrors.add(StudioToolValidationException.errorItem("proposal", "{}",
+                    "Proposal contains no changes. Supply at least one of: " + String.join(", ", ALLOWED_PROPOSAL_KEYS) + ".",
+                    ALLOWED_PROPOSAL_KEYS));
+        }
+
+        // Pre-validate ops, functionsText, upsertFunction, and testSuite before touching .dyontop/actions/.
+        if (request.has("functionsText")) {
+            if (!request.get("functionsText").isTextual()) {
+                validationErrors.add(StudioToolValidationException.errorItem("functionsText", request.get("functionsText").getNodeType().name(),
+                        "Field 'functionsText' must be a JSON text string.", null));
+            } else {
+                try {
+                    FunctionCatalog.parse(request.get("functionsText").textValue());
+                } catch (Exception e) {
+                    validationErrors.add(StudioToolValidationException.errorItem("functionsText", "functions.json",
+                            e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(), null));
+                }
+            }
+        }
+        if (request.has("upsertFunction")) {
+            if (!request.get("upsertFunction").isObject()) {
+                validationErrors.add(StudioToolValidationException.errorItem("upsertFunction", request.get("upsertFunction").getNodeType().name(),
+                        "Field 'upsertFunction' must be a JSON object matching OntologyFunctionSpec.", null));
+            } else {
+                try {
+                    FunctionCatalog.parseSpec(request.get("upsertFunction"));
+                } catch (Exception e) {
+                    validationErrors.add(StudioToolValidationException.errorItem("upsertFunction",
+                            request.get("upsertFunction").path("id").asText(""),
+                            e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(), null));
+                }
+            }
+        }
+        if (request.has("removeFunctionId") && (!request.get("removeFunctionId").isTextual() || request.get("removeFunctionId").asText().isBlank())) {
+            validationErrors.add(StudioToolValidationException.errorItem("removeFunctionId", request.path("removeFunctionId").asText(""),
+                    "Field 'removeFunctionId' must be a non-blank string.", null));
+        }
+        if (request.has("testSuite")) {
+            if (!request.get("testSuite").isObject()) {
+                validationErrors.add(StudioToolValidationException.errorItem("testSuite", request.get("testSuite").getNodeType().name(),
+                        "Field 'testSuite' must be a JSON object matching ActionTestSuiteSpec.", null));
+            } else {
+                try {
+                    ActionTestSuiteSpec.parse(request.get("testSuite").toString());
+                } catch (Exception e) {
+                    validationErrors.add(StudioToolValidationException.errorItem("testSuite",
+                            request.get("testSuite").path("id").asText(""),
+                            e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(), null));
+                }
+            }
+        }
+        if (request.has("ops") && request.get("ops").isArray()) {
+            JsonNode opsArr = request.get("ops");
+            for (int i = 0; i < opsArr.size(); i++) {
+                JsonNode op = opsArr.get(i);
+                String opPath = "ops[" + i + "]";
+                if (!op.isObject()) {
+                    validationErrors.add(StudioToolValidationException.errorItem(opPath, op.getNodeType().name(),
+                            "Each ops entry must be an object.", null));
+                    continue;
+                }
+                String kind = op.path("op").asText("").trim();
+                if (!ALLOWED_OPS.contains(kind)) {
+                    validationErrors.add(StudioToolValidationException.errorItem(opPath + ".op", kind,
+                            "Unsupported function/action op '" + kind + "'. Choose one of: " + String.join(", ", ALLOWED_OPS) + ".",
+                            ALLOWED_OPS));
+                    continue;
+                }
+                if ("UPSERT_FUNCTION".equals(kind)) {
+                    if (!op.path("spec").isObject()) {
+                        validationErrors.add(StudioToolValidationException.errorItem(opPath + ".spec", op.path("spec").getNodeType().name(),
+                                "UPSERT_FUNCTION requires a 'spec' object.", null));
+                    } else {
+                        try {
+                            FunctionCatalog.parseSpec(op.path("spec"));
+                        } catch (Exception e) {
+                            validationErrors.add(StudioToolValidationException.errorItem(opPath + ".spec",
+                                    op.path("spec").path("id").asText(""),
+                                    e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(), null));
+                        }
+                    }
+                } else if ("REMOVE_FUNCTION".equals(kind)) {
+                    if (op.path("id").asText("").isBlank()) {
+                        validationErrors.add(StudioToolValidationException.errorItem(opPath + ".id", "",
+                                "REMOVE_FUNCTION requires a non-blank 'id'.", null));
+                    }
+                } else if ("SET_CONCURRENCY_MODE".equals(kind)) {
+                    String mode = op.path("concurrencyMode").asText("").trim();
+                    if (!ALLOWED_CONCURRENCY_MODES.contains(mode)) {
+                        validationErrors.add(StudioToolValidationException.errorItem(opPath + ".concurrencyMode", mode,
+                                "Unsupported concurrencyMode '" + mode + "'. Choose one of: " + String.join(", ", ALLOWED_CONCURRENCY_MODES) + ".",
+                                ALLOWED_CONCURRENCY_MODES));
+                    }
+                }
+            }
+        }
+        if (validationErrors.size() > 0) {
+            throw StudioToolValidationException.validationErrors(
+                    "Invalid function/action proposal (" + validationErrors.size() + " error(s)): "
+                            + validationErrors.get(0).path("message").asText(),
+                    validationErrors, functionActionAllowedValues(jsonMapper), EXPECTED_PROPOSAL_SHAPE);
+        }
+
         Baseline base = readBaseline(root);
         JsonNode existing = readSessionIfExists(root);
 
@@ -424,7 +580,7 @@ public final class FunctionActionDraftService {
         }
         if (request.has("ops") && request.get("ops").isArray()) {
             for (JsonNode op : request.get("ops")) {
-                String kind = op.path("op").asText("");
+                String kind = op.path("op").asText("").trim();
                 if ("UPSERT_FUNCTION".equals(kind)) {
                     FunctionCatalog current = FunctionCatalog.parse(fnsText);
                     OntologyFunctionSpec spec = FunctionCatalog.parseSpec(op.path("spec"));
@@ -434,15 +590,15 @@ public final class FunctionActionDraftService {
                     fnsText = FunctionCatalog.of(merged.values()).toJson();
                     modifiedRoles.add("functions");
                 } else if ("REMOVE_FUNCTION".equals(kind)) {
-                    String rmId = op.path("id").asText("");
+                    String rmId = op.path("id").asText("").trim();
                     FunctionCatalog current = FunctionCatalog.parse(fnsText);
                     List<OntologyFunctionSpec> kept = current.all().stream()
                             .filter(s -> !s.getId().equals(rmId)).collect(Collectors.toList());
                     fnsText = FunctionCatalog.of(kept).toJson();
                     modifiedRoles.add("functions");
                 } else if ("SET_CONCURRENCY_MODE".equals(kind)) {
-                    String actionIri = op.path("actionIri").asText("");
-                    String mode = op.path("concurrencyMode").asText("KEY_AND_MODIFIED_ORIGINALS");
+                    String actionIri = op.path("actionIri").asText("").trim();
+                    String mode = op.path("concurrencyMode").asText("").trim();
                     actsTtl = replaceConcurrencyMode(actsTtl, actionIri, mode);
                     modifiedRoles.add("definitions");
                 }
@@ -452,6 +608,14 @@ public final class FunctionActionDraftService {
         writeDraftSession(root, base, existing, ont, map, shp, fnsText, actsTtl, wrYaml,
                 modifiedRoles, suitesToWrite);
         return loadScene(root, dataDir);
+    }
+
+    private static ObjectNode functionActionAllowedValues(ObjectMapper mapper) {
+        ObjectNode av = mapper.createObjectNode();
+        av.set("topLevelKeys", StudioToolValidationException.toArrayNode(ALLOWED_PROPOSAL_KEYS));
+        av.set("ops", StudioToolValidationException.toArrayNode(ALLOWED_OPS));
+        av.set("concurrencyModes", StudioToolValidationException.toArrayNode(ALLOWED_CONCURRENCY_MODES));
+        return av;
     }
 
     /** Stages a complete Maintenance Dispatch starter draft with 2 Ontology Functions, KEY_AND_MODIFIED_ORIGINALS action, SHACL postcondition, and 5-case suite. */
@@ -1049,15 +1213,116 @@ public final class FunctionActionDraftService {
         }
     }
 
-    private static String replaceConcurrencyMode(String actsTtl, String actionIri, String mode) {
+    private static String replaceConcurrencyMode(String actsTtl, String actionIri, String mode) throws Exception {
         String dyMode;
-        if ("KEY_AND_ROW_VERSION".equals(mode)) dyMode = "dy:KeyAndRowVersion";
-        else if ("KEY_ONLY".equals(mode)) dyMode = "dy:KeyOnly";
-        else dyMode = "dy:KeyAndModifiedOriginals";
-        if (actsTtl.contains("dy:concurrencyMode")) {
-            return actsTtl.replaceFirst("dy:concurrencyMode\\s+dy:[A-Za-z]+", "dy:concurrencyMode " + dyMode);
+        if ("KEY_AND_ROW_VERSION".equals(mode)) {
+            dyMode = "dy:KeyAndRowVersion";
+        } else if ("KEY_AND_MODIFIED_ORIGINALS".equals(mode)) {
+            dyMode = "dy:KeyAndModifiedOriginals";
+        } else if ("KEY_ONLY".equals(mode)) {
+            dyMode = "dy:KeyOnly";
+        } else {
+            throw StudioToolValidationException.invalidEnum(
+                    "concurrencyMode",
+                    mode,
+                    "Unsupported concurrencyMode '" + mode + "'. Choose one of: " + String.join(", ", ALLOWED_CONCURRENCY_MODES) + ".",
+                    ALLOWED_CONCURRENCY_MODES);
         }
-        return actsTtl.replaceFirst("dy:mode\\s+dy:Existing\\s*;", "dy:mode dy:Existing ;\n    dy:concurrencyMode " + dyMode + " ;");
+        String dyNs = "https://example.org/dy-ontop/action#";
+        Model model = OntologyTurtleCodec.parseRdfModel(actsTtl == null ? "" : actsTtl);
+        OntologyTurtleCodec.TurtleSpanIndex index = OntologyTurtleCodec.indexTurtle(actsTtl == null ? "" : actsTtl);
+        var actionIriPred = RDF.createIRI(dyNs + "actionIri");
+        var targetPred = RDF.createIRI(dyNs + "target");
+        var actionType = RDF.createIRI(dyNs + "Action");
+
+        List<String> availableActions = new ArrayList<>();
+        Resource matchedAction = null;
+        for (Statement st : model.filter(null, org.eclipse.rdf4j.model.vocabulary.RDF.TYPE, actionType)) {
+            Resource actNode = st.getSubject();
+            for (Value v : model.filter(actNode, actionIriPred, null).objects()) {
+                String valStr = v.stringValue();
+                availableActions.add(valStr);
+                if (actionIri != null && !actionIri.isBlank() && actionIri.equals(valStr)) {
+                    matchedAction = actNode;
+                }
+            }
+        }
+        if (matchedAction == null) {
+            if (actionIri != null && !actionIri.isBlank()) {
+                throw StudioToolValidationException.invalidEnum(
+                        "actionIri",
+                        actionIri,
+                        "Action '" + actionIri + "' was not found in actions.ttl.",
+                        availableActions);
+            }
+            if (availableActions.size() == 1) {
+                for (Statement st : model.filter(null, org.eclipse.rdf4j.model.vocabulary.RDF.TYPE, actionType)) {
+                    matchedAction = st.getSubject();
+                }
+            } else {
+                throw StudioToolValidationException.invalidEnum(
+                        "actionIri",
+                        "",
+                        "Specify actionIri to choose which Action to update.",
+                        availableActions);
+            }
+        }
+        Value targetVal = model.filter(matchedAction, targetPred, null).objects().stream().findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Action '" + actionIri + "' has no dy:target block."));
+
+        int spanStart = -1;
+        int spanEnd = -1;
+        String matchedKey = matchedAction instanceof org.eclipse.rdf4j.model.IRI ? matchedAction.stringValue() : "";
+        if (targetVal instanceof org.eclipse.rdf4j.model.IRI) {
+            String targetKey = targetVal.stringValue();
+            for (OntologyTurtleCodec.SubjectSpan sp : index.spans) {
+                if (sp.subjectIri.equals(targetKey)) {
+                    spanStart = sp.statementStart;
+                    spanEnd = sp.endOffset;
+                    break;
+                }
+            }
+        } else {
+            // Inline blank node target `[ ... ]` inside the matched Action's own subject span.
+            for (OntologyTurtleCodec.SubjectSpan sp : index.spans) {
+                if (sp.subjectIri.equals(matchedKey)) {
+                    String actionBlock = actsTtl.substring(sp.statementStart, sp.endOffset);
+                    var m = java.util.regex.Pattern.compile("dy:target\\s*\\[").matcher(actionBlock);
+                    if (m.find()) {
+                        int openIdx = m.end() - 1;
+                        int depth = 0;
+                        for (int i = openIdx; i < actionBlock.length(); i++) {
+                            char c = actionBlock.charAt(i);
+                            if (c == '[') depth++;
+                            else if (c == ']') {
+                                depth--;
+                                if (depth == 0) {
+                                    spanStart = sp.statementStart + openIdx;
+                                    spanEnd = sp.statementStart + i + 1;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        if (spanStart < 0 || spanEnd <= spanStart) {
+            throw new IllegalArgumentException("Could not locate dy:target Turtle block for Action '" + actionIri + "'.");
+        }
+        String block = actsTtl.substring(spanStart, spanEnd);
+        String updatedBlock;
+        if (block.contains("dy:concurrencyMode")) {
+            updatedBlock = block.replaceFirst("dy:concurrencyMode\\s+(?:dy:[A-Za-z]+|<[^>]+>)",
+                    "dy:concurrencyMode " + dyMode);
+        } else if (block.contains("dy:mode")) {
+            updatedBlock = block.replaceFirst("(dy:mode\\s+dy:Existing\\s*;)",
+                    "$1\n    dy:concurrencyMode " + dyMode + " ;");
+        } else {
+            throw new IllegalArgumentException("Action '" + actionIri + "' target block does not declare dy:mode dy:Existing.");
+        }
+        return actsTtl.substring(0, spanStart) + updatedBlock + actsTtl.substring(spanEnd);
     }
 
     private static String extractDataSource(String wrYaml) {

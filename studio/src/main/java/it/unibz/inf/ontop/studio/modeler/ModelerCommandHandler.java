@@ -5,8 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import it.unibz.inf.ontop.studio.StudioSourceSupport;
+import it.unibz.inf.ontop.studio.StudioToolValidationException;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 
 /**
  * Shared command dispatcher for `dyontop workspace project-modeler`, workbench RPC,
@@ -74,11 +77,22 @@ public final class ModelerCommandHandler {
         }
     }
 
+    private static final List<String> ALLOWED_VIEWS = List.of("summary", "tbox", "mappings", "shapes", "draft_diff");
+
     public static ObjectNode mcpInspect(Path projectRoot, String view, String focusIri, Path dataDir) throws Exception {
         Path root = StudioSourceSupport.projectRoot(projectRoot);
         Path effectiveData = dataDir == null ? StudioSourceSupport.defaultDataDirectory() : dataDir;
         ObjectMapper mapper = StudioSourceSupport.json();
-        String mode = (view == null || view.isBlank()) ? "summary" : view.strip().toLowerCase();
+        String rawView = (view == null || view.isBlank()) ? "summary" : view.strip();
+        String mode = rawView.toLowerCase(Locale.ROOT);
+        if (!ALLOWED_VIEWS.contains(mode)) {
+            String hint = "shacl".equals(mode) ? " Did you mean view='shapes'?" : "";
+            throw StudioToolValidationException.invalidEnum(
+                    "view",
+                    rawView,
+                    "Unsupported ontology inspect view '" + rawView + "'." + hint + " Choose one of: " + String.join(", ", ALLOWED_VIEWS) + ".",
+                    ALLOWED_VIEWS);
+        }
 
         if ("draft_diff".equals(mode)) {
             return ModelerDraftService.readDiff(root);
@@ -137,13 +151,11 @@ public final class ModelerCommandHandler {
     public static ObjectNode mcpPropose(Path projectRoot, JsonNode proposal, String saveAs, Path dataDir) throws Exception {
         Path root = StudioSourceSupport.projectRoot(projectRoot);
         Path effectiveData = dataDir == null ? StudioSourceSupport.defaultDataDirectory() : dataDir;
-        if (proposal == null || !proposal.isObject()) {
-            throw new IllegalArgumentException("Supply a proposal JSON object with an ops array.");
+        ObjectNode proposalObj = StudioToolValidationException.coerceJsonObject(proposal, "proposal", 1024 * 1024);
+        if (saveAs == null || saveAs.isBlank() || saveAs.contains("/") || saveAs.contains("\\") || saveAs.contains("..") || saveAs.startsWith(".")) {
+            throw new IllegalArgumentException("Supply a plain draft label for save-as (no slashes, '..', or leading dot).");
         }
-        if (saveAs == null || saveAs.isBlank() || saveAs.contains("/") || saveAs.contains("\\") || saveAs.startsWith(".")) {
-            throw new IllegalArgumentException("Supply a plain draft label for save-as.");
-        }
-        ObjectNode scene = ModelerDraftService.applyOps(root, proposal, effectiveData);
+        ObjectNode scene = ModelerDraftService.applyOps(root, proposalObj, effectiveData);
         ObjectNode candidate = ModelerDraftService.buildCandidateWorkspaceDraft(root);
         RelationCatalogResolver.Catalog catalog = RelationCatalogResolver.resolve(root, candidate, effectiveData);
         ObjectNode validation = ModelerValidator.validate(root, candidate, catalog, effectiveData);

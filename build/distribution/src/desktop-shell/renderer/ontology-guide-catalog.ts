@@ -25,8 +25,8 @@ export const ONTOLOGY_GUIDE_SUBTITLE: LocalizedText = {
 }
 
 export const ONTOLOGY_GUIDE_GOVERNANCE_NOTE: LocalizedText = {
-  zh: '聊天与终端中的智能体通过内置 dyontop 工作区工具执行模式检视、SPARQL/SQL 改写验证、文档事实抽取与草稿校验；正式工作区替换与业务动作执行始终由操作者在动态本体工作台中确认生效。',
-  en: 'Agents in chat and terminal sessions use the built-in dyontop workspace tools for schema inspection, SPARQL/SQL validation, document fact extraction, and draft staging, while workspace replacement and business Action execution require explicit operator confirmation in the workbench.'
+  zh: '智能体通过内置 dyontop MCP 工具按「先检视、再暂存草稿」流程协作：所有 *_propose 工具仅将变更暂存在项目 .dyontop/ 目录下，不会自动发布或写入业务数据库；正式应用须由操作者在工作台确认。',
+  en: 'Agents collaborate through built-in dyontop MCP tools in inspect-then-propose order. All *_propose tools stage non-destructive drafts under .dyontop/ without publishing or mutating business databases; operator confirmation in the workbench is required to apply or publish.'
 }
 
 export const ONTOLOGY_PROMPT_GROUPS: readonly OntologyPromptGroup[] = [
@@ -48,8 +48,8 @@ export const ONTOLOGY_PROMPT_GROUPS: readonly OntologyPromptGroup[] = [
           en: 'Workspace Schema & Topology'
         },
         prompt: {
-          zh: '请调用当前项目的 dyontop 工作区工具读取工作区概览与本体模式定义，梳理已建模的对象类型、数据属性与对象关系拓扑；若已绑定关系数据源，请一并列出底层物理表与主键结构。',
-          en: 'Use the dyontop workspace tools in this project to inspect workspace metadata and the ontology schema, summarize modeled object types, data properties, and relationship topology, and list underlying relational tables and primary keys if a JDBC source is configured.'
+          zh: '请调用当前项目的 dyontop 工作区工具（workspace_info、workspace_schema、workspace_sources_list 与 workspace_ontology_inspect(view="summary")），梳理对象类型、数据属性与关系拓扑；若存在 JDBC 关系数据源，再调用 workspace_tables 列出物理表与主键结构。',
+          en: 'Use the dyontop workspace tools (workspace_info, workspace_schema, workspace_sources_list, and workspace_ontology_inspect with view="summary") to summarize modeled object types, data properties, and relationship topology; if a JDBC source is configured, call workspace_tables to list relational tables and primary keys.'
         }
       },
       {
@@ -59,8 +59,8 @@ export const ONTOLOGY_PROMPT_GROUPS: readonly OntologyPromptGroup[] = [
           en: 'Ontology & Mapping Validation'
         },
         prompt: {
-          zh: '请使用 dyontop 工作区校验工具检查当前本体模型、映射规则与动作草稿的一致性，核查类定义域、值域、属性引用及复合 IRI 标识符模板是否存在冲突或缺失声明。',
-          en: 'Validate the current ontology model, mapping definitions, and action drafts with the dyontop workspace validation tool, checking class domains, ranges, property references, and composite IRI templates for conflicts or missing declarations.'
+          zh: '请依次调用 workspace_validate 与 workspace_ontology_inspect(view="mappings")，检查当前本体模型、OBDA 映射、SHACL 约束与动作草稿的一致性，汇总类定义域、值域、属性引用及复合 IRI 模板存在的冲突或缺失声明。',
+          en: 'Call workspace_validate and workspace_ontology_inspect(view="mappings") to check consistency across the ontology model, OBDA mappings, SHACL shapes, and action drafts, reporting any domain, range, property-reference, or composite IRI template issues.'
         }
       }
     ]
@@ -83,8 +83,8 @@ export const ONTOLOGY_PROMPT_GROUPS: readonly OntologyPromptGroup[] = [
           en: 'Instance Graph & Neighbor Links'
         },
         prompt: {
-          zh: '请使用 dyontop 工作区图谱与对象工具检索当前虚拟知识图谱中的代表性业务对象实例，查看其完整属性与上下游邻接关系，并结合项目内的 .rq 查询脚本执行一次关联查询核验。',
-          en: 'Use the dyontop workspace graph and object tools to list representative business object instances in the virtual knowledge graph, inspect their properties and incoming/outgoing links, and run a join query aligned with the .rq scripts in this project.'
+          zh: '请调用 workspace_graph、workspace_objects、workspace_object 与 workspace_neighbors 检索当前虚拟知识图谱中的代表性业务对象及其上下游邻接关系，再结合 workspace_query 与项目内 .rq 脚本执行只读关联查询核验。',
+          en: 'Call workspace_graph, workspace_objects, workspace_object, and workspace_neighbors to inspect representative business instances and incoming/outgoing links, then run a read-only join check via workspace_query aligned with the project .rq scripts.'
         }
       },
       {
@@ -94,8 +94,8 @@ export const ONTOLOGY_PROMPT_GROUPS: readonly OntologyPromptGroup[] = [
           en: 'SPARQL Query & SQL Plan'
         },
         prompt: {
-          zh: '请围绕当前本体的核心对象类型与关联属性编写一条只读 SPARQL 查询，调用 dyontop 工作区工具同时获取查询结果与 Ontop 生成的 SQL 改写计划，并说明概念层属性如何映射到底层表连接或事实快照。',
-          en: 'Write a read-only SPARQL query joining core object types and link properties in the active ontology, run both the query execution and Ontop SQL reformulation plan tools, and explain how conceptual properties map to underlying table joins or fact snapshots.'
+          zh: '请围绕核心对象类型与关联属性编写只读 SPARQL 查询，分别调用 workspace_query 与 workspace_plan 获取查询结果与 Ontop SQL 改写计划，说明概念属性如何映射到底层表连接、Lenses 视图或 facts.nq 事实快照。',
+          en: 'Write a read-only SPARQL query joining core object types and link properties, call both workspace_query and workspace_plan to retrieve results and the Ontop SQL reformulation plan, and explain how conceptual properties map to table joins, Lenses, or facts.nq snapshots.'
         }
       }
     ]
@@ -118,8 +118,8 @@ export const ONTOLOGY_PROMPT_GROUPS: readonly OntologyPromptGroup[] = [
           en: 'Source Preview & Draft Package'
         },
         prompt: {
-          zh: '请调用 dyontop 导入预览工具扫描当前项目目录中的本体文件、RDF 事实、查询脚本与技术文档，说明各文件的角色分工；如需更新组装，请通过 save-as 生成新的工作区草稿压缩包，保留现有正式工作区文件不被覆盖。',
-          en: "Run the dyontop import preview tool to scan ontology files, RDF facts, query scripts, and technical documents in this project directory, summarize each file's role, and stage any updated package as a new workspace draft archive via save-as without overwriting the active archive."
+          zh: '请先调用 workspace_import_preview 与 workspace_sources_list 扫描当前项目目录中的本体、RDF 事实、查询脚本、表格与技术文档；如需重新组装，请调用 workspace_import 并通过 save-as 传入新的 .zip 文件名（不含路径分隔符），保留现有工作区不被覆盖。',
+          en: 'Call workspace_import_preview and workspace_sources_list to scan ontology files, RDF facts, query scripts, tables, and documents in this project directory; to repackage, call workspace_import with save-as set to a new .zip filename (no slashes) without overwriting the active workspace.'
         }
       },
       {
@@ -129,8 +129,8 @@ export const ONTOLOGY_PROMPT_GROUPS: readonly OntologyPromptGroup[] = [
           en: 'Document Fact Extraction & Quotes'
         },
         prompt: {
-          zh: '请使用 dyontop 文档审阅工具分析当前工作区已纳入的 PDF 或 Word 技术文档，对照本体对象类型与关系属性抽取候选实体及关联事实，逐条列出文件名、页码或段落定位与原文引用，供在工作台中人工勾选确认入图。',
-          en: 'Use the dyontop document review tool to analyze PDF or Word documents included in the workspace against the ontology object and link types, listing candidate entities and relational facts with source filenames, page/section locations, and verbatim quotes ready for human confirmation in the workbench.'
+          zh: '请调用只读工具 workspace_document_review 分析已纳入工作区的 PDF 或 Word 文档，对照本体类与关系属性列出候选实体及关联事实、来源文件名、页码/段落锚点与原文引用，供操作者在工作台逐条确认入图。',
+          en: 'Call the read-only workspace_document_review tool to analyze PDF or Word documents against the ontology classes and relationships, listing candidate entities and facts with filenames, page/section anchors, and verbatim quotes for operator confirmation in the workbench.'
         }
       }
     ]
@@ -142,30 +142,30 @@ export const ONTOLOGY_PROMPT_GROUPS: readonly OntologyPromptGroup[] = [
       en: 'Schema Evolution & Action Preflight'
     },
     description: {
-      zh: '在独立草稿快照中增量扩展对象类、关系与状态流转动作定义，或对已连接的动作服务执行无写入前置预检，正式执行须经人工二次确认。',
-      en: 'Extend object classes, relationships, and status-transition action drafts in staged snapshots, or run non-mutating preflight checks against a connected Action service prior to operator confirmation.'
+      zh: '先检视基线状态，再在 .dyontop/ 隔离草稿中增量扩展管道、本体模型、函数与动作契约；正式发布与业务执行始终由操作者确认。',
+      en: 'Inspect baseline state first, then stage incremental pipeline, ontology, function, and action changes under .dyontop/; publishing and business execution always require operator confirmation.'
     },
     prompts: [
       {
         id: 'evolution-draft',
         title: {
-          zh: '增量扩展本体模型或动作草稿',
-          en: 'Incremental Schema & Action Draft'
+          zh: '增量扩展管道、本体或动作草稿',
+          en: 'Incremental Pipeline, Schema & Action Draft'
         },
         prompt: {
-          zh: '我准备基于现有业务场景增量扩展新的对象类型、关系属性或基于物理表主键的状态流转动作草稿。请先读取当前本体模式与表结构，使用 dyontop 建模或动作草拟工具将变更输出至新的草稿压缩包并完成一致性校验，不要直接修改当前正式工作区。',
-          en: 'Inspect the current ontology schema and table keys, then use the dyontop model-editing or action-drafting tools to stage new object types, relationships, or status-transition action drafts into a separate archive via save-as and validate consistency without mutating the active workspace.'
+          zh: '请按「先检视、再暂存」流程操作：管道变更先调用 workspace_pipeline_list 与 workspace_pipeline_inspect，再用 workspace_pipeline_propose（save-as 传纯草稿名如 draft 或 *.pipeline.draft.json）；概念与映射变更先调用 workspace_ontology_inspect，再用 workspace_ontology_propose（ops[] 与纯草稿标签 save-as）；函数、动作与测试集变更先调用 workspace_function_action_inspect，再用 workspace_function_action_propose（纯草稿标签 save-as）；旧版 ZIP 级修改才使用 workspace_edit_model 或 workspace_draft_action（save-as 为新 .zip）。',
+          en: 'Follow inspect-then-propose order: for pipelines, call workspace_pipeline_list and workspace_pipeline_inspect then workspace_pipeline_propose (save-as bare slug like draft or *.pipeline.draft.json); for ontology and mappings, call workspace_ontology_inspect then workspace_ontology_propose (ops[] and plain save-as label); for functions, actions, and test suites, call workspace_function_action_inspect then workspace_function_action_propose (plain save-as label); use workspace_edit_model or workspace_draft_action only for legacy .zip archive drafts.'
         }
       },
       {
         id: 'evolution-preflight',
         title: {
-          zh: '已发布动作目录核查与安全预检',
-          en: 'Action Catalog & Preflight Check'
+          zh: '已发布动作目录核查与离线草稿检查',
+          en: 'Action Catalog, Preflight & Offline Drafts'
         },
         prompt: {
-          zh: '若当前已启动并连接动作服务，请读取已发布的动作类型目录与参数约束，针对指定业务对象查询可用动作建议并执行一次无副作用的动作预检（preflight），输出待人工在工作台二次确认的审查摘要；若尚未连接动作服务，请先说明当前工作区包含的动作配置情况。',
-          en: 'If an Action service is connected, inspect the published action catalog and parameter constraints, check eligible action suggestions for a target object, and run a non-mutating preflight check summarizing what requires operator confirmation in the workbench; otherwise summarize the action definitions configured in the workspace.'
+          zh: '若当前 MCP 会话已通过 --endpoint 连接在线动作服务，请调用 workspace_catalog、workspace_suggest 与 workspace_preflight 生成待人工确认的预检摘要；若未连接在线端点，请改用离线工具 workspace_function_action_inspect(view="summary"|"functions"|"actions"|"test_suites") 与 workspace_ontology_inspect 核查已暂存的函数、动作契约与并发策略。',
+          en: 'If this MCP session is attached to a live Action service via --endpoint, call workspace_catalog, workspace_suggest, and workspace_preflight to prepare a non-mutating summary for operator confirmation; when no live endpoint is attached, call workspace_function_action_inspect(view="summary"|"functions"|"actions"|"test_suites") and workspace_ontology_inspect to inspect offline functions, action contracts, and concurrency policies.'
         }
       }
     ]

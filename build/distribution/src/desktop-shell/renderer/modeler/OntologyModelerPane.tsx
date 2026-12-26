@@ -332,17 +332,17 @@ export function OntologyModelerPane({
     const instruction =
       action === 'evolve'
         ? t(
-            'Propose incremental TBox changes using workspace_ontology_propose based on business needs. Keep existing comments intact and do not publish.',
-            '请基于当前项目的概念模型与业务需求，调用 workspace_ontology_propose 生成增量本体变更草稿。请保留原有注释，不要直接发布。'
+            'First call workspace_ontology_inspect(view="tbox") and workspace_ontology_inspect(view="mappings"), then stage incremental TBox changes via workspace_ontology_propose(ops[], save-as: plain draft label). Keep existing comments intact and do not publish.',
+            '请先调用 workspace_ontology_inspect(view="tbox") 与 workspace_ontology_inspect(view="mappings")，再调用 workspace_ontology_propose（传入 ops[] 与纯草稿标签 save-as）暂存增量本体变更草稿。请保留原有注释，不要直接发布。'
           )
         : action === 'mapping'
           ? t(
-              'Inspect available base tables and Phase 2 Ontop Lenses, then propose complete OBDA mappings and composite key IRI templates.',
-              '请检视当前物理基表与阶段二 Ontop Lenses 视图，补全 OBDA 映射规则与覆盖主键决定簇的复合 IRI 模板草稿。'
+              'First call workspace_ontology_inspect(view="mappings") and workspace_sources_list, then stage OBDA mapping updates via workspace_ontology_propose(ops:[{op:"UPSERT_MAPPING",...}], save-as: plain draft label) covering key determinants in IRI templates.',
+              '请先调用 workspace_ontology_inspect(view="mappings") 与 workspace_sources_list，再调用 workspace_ontology_propose（传入 ops:[{op:"UPSERT_MAPPING",...}] 与纯草稿标签 save-as）补全覆盖主键决定簇的 OBDA 映射与复合 IRI 模板草稿。'
             )
           : t(
-              'Review N-ary reified relations, participant roles, and dual OWL/SHACL cardinalities, then draft a verification SPARQL query.',
-              '请审查当前多元关系类、参与角色与 OWL/SHACL 双轨基数约束，并编写一条验证用的只读 SPARQL 查询。'
+              'Call workspace_ontology_inspect(view="tbox") and workspace_ontology_inspect(view="shapes") to review N-ary reified relations, participant roles, and OWL/SHACL cardinalities, then verify with a read-only workspace_query.',
+              '请调用 workspace_ontology_inspect(view="tbox") 与 workspace_ontology_inspect(view="shapes") 审查多元关系类、参与角色与 OWL/SHACL 双轨基数约束，再通过只读 workspace_query 执行核验查询。'
             )
     await onSendCapsule(capsule, instruction)
   }

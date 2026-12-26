@@ -283,7 +283,10 @@ public final class ObdaDocumentCodec {
 
         // 2. Patch/remove/insert mappingId stanzas
         for (TriplesMapPatch patch : patches) {
-            if (patch == null || patch.mappingId == null || patch.mappingId.isBlank()) continue;
+            if (patch == null) continue;
+            if (patch.mappingId == null || patch.mappingId.isBlank()) {
+                throw new IllegalArgumentException("OBDA mapping patch requires a non-blank mappingId.");
+            }
             StanzaSpan existing = index.stanzas.get(patch.mappingId.strip());
             if (patch.kind == TriplesMapPatch.Kind.REMOVE) {
                 if (existing != null) {

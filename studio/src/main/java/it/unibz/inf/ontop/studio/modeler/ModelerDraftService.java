@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import it.unibz.inf.ontop.studio.StudioSourceSupport;
+import it.unibz.inf.ontop.studio.StudioToolValidationException;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -219,9 +220,74 @@ public final class ModelerDraftService {
         return candidate;
     }
 
+    private static final List<String> ALLOWED_OPS = List.of(
+            "UPSERT_CLASS", "REMOVE_CLASS",
+            "UPSERT_OBJECT_PROPERTY", "REMOVE_OBJECT_PROPERTY",
+            "UPSERT_DATA_PROPERTY", "REMOVE_DATA_PROPERTY",
+            "UPSERT_SHAPE", "REMOVE_SHAPE",
+            "UPSERT_MAPPING", "REMOVE_MAPPING",
+            "RESTORE_CLASS", "RESTORE_EDGE");
+    private static final List<String> ALLOWED_NODE_KINDS = List.of(
+            "ENTITY_CLASS", "REIFIED_RELATION_CLASS", "REIFIED_RELATION");
+    private static final Set<String> APPLY_OPS_KEYS = Set.of("operation", "ops", "layout");
+    private static final String MODELER_EXPECTED_SHAPE =
+            "{ops: [{op, ...}], layout?: {[nodeId]: {x, y}}}. Valid op values: " + String.join(", ", ALLOWED_OPS) + ".";
+
     public static ObjectNode applyOps(Path projectRoot, JsonNode request, Path dataDir) throws Exception {
         Path root = StudioSourceSupport.projectRoot(projectRoot);
         ObjectMapper mapper = StudioSourceSupport.json();
+        ArrayNode validationErrors = mapper.createArrayNode();
+        if (request == null || !request.isObject()) {
+            validationErrors.add(StudioToolValidationException.errorItem("", request == null ? "null" : request.getNodeType().name(),
+                    "Ontology proposal must be a JSON object with an ops array.", null));
+            throw StudioToolValidationException.validationErrors(
+                    "Ontology proposal must be a JSON object.", validationErrors, modelerAllowedValues(mapper), MODELER_EXPECTED_SHAPE);
+        }
+        var reqFields = request.fieldNames();
+        while (reqFields.hasNext()) {
+            String key = reqFields.next();
+            if (!APPLY_OPS_KEYS.contains(key)) {
+                validationErrors.add(StudioToolValidationException.errorItem(key, key,
+                        "Unknown top-level field '" + key + "' in ontology proposal.", List.of("ops", "layout")));
+            }
+        }
+        boolean hasLayout = request.path("layout").isObject() && request.path("layout").size() > 0;
+        JsonNode opsNode = request.get("ops");
+        boolean hasOps = opsNode != null && opsNode.isArray() && opsNode.size() > 0;
+        if (opsNode != null && !opsNode.isArray()) {
+            validationErrors.add(StudioToolValidationException.errorItem("ops", opsNode.getNodeType().name(),
+                    "Field 'ops' must be an array of edit operations.", null));
+        } else if (!hasOps && !hasLayout) {
+            validationErrors.add(StudioToolValidationException.errorItem("ops", "[]",
+                    "Ontology proposal contains no operations and no layout changes. Supply at least one item in 'ops'.",
+                    ALLOWED_OPS));
+        }
+        if (hasOps) {
+            for (int i = 0; i < opsNode.size(); i++) {
+                JsonNode rawOp = opsNode.get(i);
+                String opPath = "ops[" + i + "]";
+                if (!rawOp.isObject()) {
+                    validationErrors.add(StudioToolValidationException.errorItem(opPath, rawOp.getNodeType().name(),
+                            "Each entry in ops must be an object.", null));
+                    continue;
+                }
+                String opType = rawOp.path("op").asText("").trim();
+                if (!ALLOWED_OPS.contains(opType)) {
+                    validationErrors.add(StudioToolValidationException.errorItem(opPath + ".op", opType,
+                            "Unsupported ontology op '" + opType + "'. Choose one of: " + String.join(", ", ALLOWED_OPS) + ".",
+                            ALLOWED_OPS));
+                    continue;
+                }
+                validateModelerOp(rawOp, opType, opPath, validationErrors);
+            }
+        }
+        if (validationErrors.size() > 0) {
+            throw StudioToolValidationException.validationErrors(
+                    "Invalid ontology proposal (" + validationErrors.size() + " error(s)): "
+                            + validationErrors.get(0).path("message").asText(),
+                    validationErrors, modelerAllowedValues(mapper), MODELER_EXPECTED_SHAPE);
+        }
+
         BaselineSnapshot base = readBaseline(root);
         JsonNode existingSession = readSessionIfExists(root);
 
@@ -249,49 +315,51 @@ public final class ModelerDraftService {
         List<ObdaDocumentCodec.TriplesMapPatch> mapPatches = new ArrayList<>();
         Map<String, String> newMapPrefixes = new LinkedHashMap<>();
 
-        for (JsonNode rawOp : request.path("ops")) {
-            String opType = rawOp.path("op").asText("");
-            if ("UPSERT_CLASS".equals(opType) || "REMOVE_CLASS".equals(opType)
-                    || "UPSERT_OBJECT_PROPERTY".equals(opType) || "REMOVE_OBJECT_PROPERTY".equals(opType)
-                    || "UPSERT_DATA_PROPERTY".equals(opType) || "REMOVE_DATA_PROPERTY".equals(opType)) {
-                OntologyTurtleCodec.ModelEditOp op = parseModelEditOp(rawOp, opType);
-                ontOps.add(op);
-                // Dual OWL2 + SHACL cardinality synchronization
-                if ("UPSERT_CLASS".equals(opType)) {
-                    OntologyTurtleCodec.ShapeEditOp shapeOp = buildShapeOpForClass(op);
-                    if (shapeOp != null) shpOps.add(shapeOp);
-                } else if ("REMOVE_CLASS".equals(opType)) {
-                    OntologyTurtleCodec.ShapeEditOp rmShape = new OntologyTurtleCodec.ShapeEditOp();
-                    rmShape.kind = OntologyTurtleCodec.ShapeEditOp.Kind.REMOVE_SHAPE;
-                    rmShape.targetClassIri = op.iri;
-                    shpOps.add(rmShape);
-                }
-            } else if ("UPSERT_SHAPE".equals(opType) || "REMOVE_SHAPE".equals(opType)) {
-                shpOps.add(parseShapeOp(rawOp, opType));
-            } else if ("UPSERT_MAPPING".equals(opType) || "REMOVE_MAPPING".equals(opType)) {
-                ObdaDocumentCodec.TriplesMapPatch patch = parseMappingPatch(rawOp, opType);
-                mapPatches.add(patch);
-            } else if ("RESTORE_CLASS".equals(opType)) {
-                // Restore class from baseline Turtle spans into draft
-                String restoreIri = rawOp.path("iri").asText("");
-                OntologyTurtleCodec.ParsedOntology baseOnt = OntologyTurtleCodec.parseOntology(base.ontologyText);
-                for (OntologyTurtleCodec.SubjectSpan sp : baseOnt.spanIndex.spans) {
-                    if (sp.subjectIri.equals(restoreIri)) {
-                        ontText = ontText + (ontText.endsWith("\n\n") || ontText.isEmpty() ? "" : "\n\n")
-                                + base.ontologyText.substring(sp.commentStart, sp.endOffset) + "\n";
-                        modifiedRoles.add("ontology");
-                        break;
+        if (hasOps) {
+            for (JsonNode rawOp : opsNode) {
+                String opType = rawOp.path("op").asText("").trim();
+                if ("UPSERT_CLASS".equals(opType) || "REMOVE_CLASS".equals(opType)
+                        || "UPSERT_OBJECT_PROPERTY".equals(opType) || "REMOVE_OBJECT_PROPERTY".equals(opType)
+                        || "UPSERT_DATA_PROPERTY".equals(opType) || "REMOVE_DATA_PROPERTY".equals(opType)) {
+                    OntologyTurtleCodec.ModelEditOp op = parseModelEditOp(rawOp, opType);
+                    ontOps.add(op);
+                    // Dual OWL2 + SHACL cardinality synchronization
+                    if ("UPSERT_CLASS".equals(opType)) {
+                        OntologyTurtleCodec.ShapeEditOp shapeOp = buildShapeOpForClass(op);
+                        if (shapeOp != null) shpOps.add(shapeOp);
+                    } else if ("REMOVE_CLASS".equals(opType)) {
+                        OntologyTurtleCodec.ShapeEditOp rmShape = new OntologyTurtleCodec.ShapeEditOp();
+                        rmShape.kind = OntologyTurtleCodec.ShapeEditOp.Kind.REMOVE_SHAPE;
+                        rmShape.targetClassIri = op.iri;
+                        shpOps.add(rmShape);
                     }
-                }
-            } else if ("RESTORE_EDGE".equals(opType)) {
-                String restoreProp = rawOp.path("propertyIri").asText("");
-                OntologyTurtleCodec.ParsedOntology baseOnt = OntologyTurtleCodec.parseOntology(base.ontologyText);
-                for (OntologyTurtleCodec.SubjectSpan sp : baseOnt.spanIndex.spans) {
-                    if (sp.subjectIri.equals(restoreProp)) {
-                        ontText = ontText + (ontText.endsWith("\n\n") || ontText.isEmpty() ? "" : "\n\n")
-                                + base.ontologyText.substring(sp.commentStart, sp.endOffset) + "\n";
-                        modifiedRoles.add("ontology");
-                        break;
+                } else if ("UPSERT_SHAPE".equals(opType) || "REMOVE_SHAPE".equals(opType)) {
+                    shpOps.add(parseShapeOp(rawOp, opType));
+                } else if ("UPSERT_MAPPING".equals(opType) || "REMOVE_MAPPING".equals(opType)) {
+                    ObdaDocumentCodec.TriplesMapPatch patch = parseMappingPatch(rawOp, opType);
+                    mapPatches.add(patch);
+                } else if ("RESTORE_CLASS".equals(opType)) {
+                    // Restore class from baseline Turtle spans into draft
+                    String restoreIri = rawOp.path("iri").asText("");
+                    OntologyTurtleCodec.ParsedOntology baseOnt = OntologyTurtleCodec.parseOntology(base.ontologyText);
+                    for (OntologyTurtleCodec.SubjectSpan sp : baseOnt.spanIndex.spans) {
+                        if (sp.subjectIri.equals(restoreIri)) {
+                            ontText = ontText + (ontText.endsWith("\n\n") || ontText.isEmpty() ? "" : "\n\n")
+                                    + base.ontologyText.substring(sp.commentStart, sp.endOffset) + "\n";
+                            modifiedRoles.add("ontology");
+                            break;
+                        }
+                    }
+                } else if ("RESTORE_EDGE".equals(opType)) {
+                    String restoreProp = rawOp.path("propertyIri").asText("");
+                    OntologyTurtleCodec.ParsedOntology baseOnt = OntologyTurtleCodec.parseOntology(base.ontologyText);
+                    for (OntologyTurtleCodec.SubjectSpan sp : baseOnt.spanIndex.spans) {
+                        if (sp.subjectIri.equals(restoreProp)) {
+                            ontText = ontText + (ontText.endsWith("\n\n") || ontText.isEmpty() ? "" : "\n\n")
+                                    + base.ontologyText.substring(sp.commentStart, sp.endOffset) + "\n";
+                            modifiedRoles.add("ontology");
+                            break;
+                        }
                     }
                 }
             }
@@ -597,6 +665,86 @@ public final class ModelerDraftService {
             Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(tmp);
+        }
+    }
+
+    private static ObjectNode modelerAllowedValues(ObjectMapper mapper) {
+        ObjectNode av = mapper.createObjectNode();
+        av.set("ops", StudioToolValidationException.toArrayNode(ALLOWED_OPS));
+        av.set("nodeKinds", StudioToolValidationException.toArrayNode(ALLOWED_NODE_KINDS));
+        return av;
+    }
+
+    private static void validateModelerOp(JsonNode rawOp, String opType, String opPath, ArrayNode errs) {
+        switch (opType) {
+            case "UPSERT_CLASS":
+                if (rawOp.path("iri").asText("").isBlank()) {
+                    errs.add(StudioToolValidationException.errorItem(opPath + ".iri", "",
+                            opType + " requires non-blank 'iri'.", null));
+                }
+                if (rawOp.has("nodeKind")) {
+                    String nk = rawOp.path("nodeKind").asText("").trim();
+                    if (!ALLOWED_NODE_KINDS.contains(nk)) {
+                        errs.add(StudioToolValidationException.errorItem(opPath + ".nodeKind", nk,
+                                "Unsupported nodeKind '" + nk + "'.", ALLOWED_NODE_KINDS));
+                    }
+                }
+                break;
+            case "REMOVE_CLASS":
+            case "UPSERT_OBJECT_PROPERTY":
+            case "REMOVE_OBJECT_PROPERTY":
+            case "UPSERT_DATA_PROPERTY":
+            case "REMOVE_DATA_PROPERTY":
+            case "RESTORE_CLASS":
+                if (rawOp.path("iri").asText("").isBlank()) {
+                    errs.add(StudioToolValidationException.errorItem(opPath + ".iri", "",
+                            opType + " requires non-blank 'iri'.", null));
+                }
+                break;
+            case "RESTORE_EDGE":
+                if (rawOp.path("propertyIri").asText("").isBlank()) {
+                    errs.add(StudioToolValidationException.errorItem(opPath + ".propertyIri", "",
+                            "RESTORE_EDGE requires non-blank 'propertyIri'.", null));
+                }
+                break;
+            case "UPSERT_SHAPE":
+                if (rawOp.path("targetClassIri").asText("").isBlank()) {
+                    errs.add(StudioToolValidationException.errorItem(opPath + ".targetClassIri", "",
+                            "UPSERT_SHAPE requires non-blank 'targetClassIri'.", null));
+                }
+                break;
+            case "REMOVE_SHAPE":
+                if (rawOp.path("targetClassIri").asText("").isBlank() && rawOp.path("shapeIri").asText("").isBlank()) {
+                    errs.add(StudioToolValidationException.errorItem(opPath, "",
+                            "REMOVE_SHAPE requires 'targetClassIri' or 'shapeIri'.", null));
+                }
+                break;
+            case "UPSERT_MAPPING":
+                if (rawOp.path("mappingId").asText("").isBlank()) {
+                    errs.add(StudioToolValidationException.errorItem(opPath + ".mappingId", "",
+                            "UPSERT_MAPPING requires non-blank 'mappingId'.", null));
+                }
+                if (rawOp.path("subjectTemplate").asText("").isBlank()) {
+                    errs.add(StudioToolValidationException.errorItem(opPath + ".subjectTemplate", "",
+                            "UPSERT_MAPPING requires non-blank 'subjectTemplate'.", null));
+                }
+                if (rawOp.path("classIri").asText("").isBlank()) {
+                    errs.add(StudioToolValidationException.errorItem(opPath + ".classIri", "",
+                            "UPSERT_MAPPING requires non-blank 'classIri'.", null));
+                }
+                if (rawOp.path("sourceSql").asText("").isBlank()) {
+                    errs.add(StudioToolValidationException.errorItem(opPath + ".sourceSql", "",
+                            "UPSERT_MAPPING requires non-blank 'sourceSql'.", null));
+                }
+                break;
+            case "REMOVE_MAPPING":
+                if (rawOp.path("mappingId").asText("").isBlank()) {
+                    errs.add(StudioToolValidationException.errorItem(opPath + ".mappingId", "",
+                            "REMOVE_MAPPING requires non-blank 'mappingId'.", null));
+                }
+                break;
+            default:
+                break;
         }
     }
 

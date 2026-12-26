@@ -25,6 +25,9 @@ public final class StudioAgentCli {
         try {
             // JDBC drivers may keep worker threads alive after the workspace and protocol stream close.
             System.exit(run(args, output));
+        } catch (StudioToolValidationException e) {
+            output.println(e.payload());
+            System.exit(2);
         } catch (Exception e) {
             String message = message(e);
             output.println(JSON.createObjectNode().put("ok", false).put("message", message));
@@ -36,6 +39,17 @@ public final class StudioAgentCli {
         if (failure instanceof IllegalArgumentException || failure instanceof IOException) {
             String message = failure.getMessage();
             if (message != null && !message.isBlank()) return message.substring(0, Math.min(300, message.length()));
+        }
+        Throwable cursor = failure;
+        while (cursor != null) {
+            if (cursor instanceof java.sql.SQLException) {
+                String sqlMsg = StudioToolValidationException.sanitizeSqlMessage(cursor.getMessage());
+                if (!sqlMsg.isBlank()) {
+                    return "SQL operation failed: " + sqlMsg;
+                }
+                break;
+            }
+            cursor = cursor.getCause();
         }
         return "The workspace operation failed (" + failure.getClass().getSimpleName() + ").";
     }

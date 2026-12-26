@@ -65,7 +65,10 @@ final class StudioWorkspaceImport {
     }
 
     static StudioWorkspaceImport inspect(Path location, JsonNode choices) throws IOException {
-        if (!choices.isMissingNode() && !choices.isObject()) throw new IllegalArgumentException("Choose an object of source roles and filenames.");
+        JsonNode normalizedChoices = choices == null || choices.isMissingNode()
+                ? JSON.createObjectNode()
+                : StudioToolValidationException.coerceJsonObject(choices, "sources", StudioWorkspace.MAX_BYTES);
+        choices = normalizedChoices;
         Path path = location.toAbsolutePath().normalize();
         List<Candidate> candidates;
         if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {

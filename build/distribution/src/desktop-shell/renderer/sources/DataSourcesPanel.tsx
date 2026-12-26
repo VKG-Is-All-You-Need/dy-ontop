@@ -530,17 +530,17 @@ export function DataSourcesPanel({
     const instruction =
       action === 'structure'
         ? t(
-            'Explain the schema structure, column completeness, cardinality, and key data quality findings for this source. Reference workspace_source_catalog or workspace_source_sample if more detail is needed.',
-            '请解读该数据源的结构、字段完整度、基数分布与关键质量特征。如需更多细节，可调用 workspace_source_catalog 或 workspace_source_sample 工具只读核对。'
+            'Explain the schema structure, column completeness, cardinality, and key data quality findings for this source. Call workspace_source_catalog or workspace_source_sample (falling back to workspace_sources_list if sourceId changes) for additional detail.',
+            '请解读该数据源的结构、字段完整度、基数分布与关键质量特征。如需补充细节，请调用 workspace_source_catalog 或 workspace_source_sample（若 sourceId 变更，先调用 workspace_sources_list）。'
           )
         : action === 'mapping'
           ? t(
-              'Draft an Ontop virtual mapping (R2RML / OBDA) and OWL 2 QL class/property alignment proposal for this source, including IRI templates using stable keys. Do not execute writes.',
-              '请为该数据源设计 Ontop 虚拟映射（R2RML / OBDA）与 OWL 2 QL 类/属性对齐草稿，并给出基于稳定主键的 IRI 模板。请仅输出待审阅草稿，勿执行写入。'
+              'First call workspace_ontology_inspect(view="mappings") and workspace_source_catalog, then stage an OBDA mapping and OWL 2 QL alignment draft via workspace_ontology_propose(ops[], save-as: plain draft label). Do not publish or execute writes.',
+              '请先调用 workspace_ontology_inspect(view="mappings") 与 workspace_source_catalog，再调用 workspace_ontology_propose（传入 ops[] 与纯草稿标签 save-as）暂存 OBDA 映射与 OWL 2 QL 类/属性对齐草稿，不要直接发布或写入。'
             )
           : t(
-              'Audit potential primary key uniqueness gaps, null-percentage hazards, type mismatches, and cross-source join risks for this source.',
-              '请排查该数据源的主键唯一性隐患、高空值率字段、类型不一致以及跨源连接风险，并提出治理建议。'
+              'Call workspace_source_catalog, workspace_source_sample, and workspace_pipeline_inspect (if a pipeline references this source) to audit primary key uniqueness gaps, null-percentage hazards, type mismatches, and cross-source join risks.',
+              '请调用 workspace_source_catalog 与 workspace_source_sample（如已接入管道则一并调用 workspace_pipeline_inspect），排查主键唯一性隐患、高空值率字段、类型不一致以及跨源连接风险，并输出治理建议。'
             )
     await onSendCapsule(capsule, instruction)
   }

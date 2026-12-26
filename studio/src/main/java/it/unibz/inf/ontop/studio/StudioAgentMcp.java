@@ -81,6 +81,7 @@ final class StudioAgentMcp {
                 var init = JSON.createObjectNode().put("protocolVersion", VERSIONS.contains(asked) ? asked : PROTOCOL);
                 init.putObject("serverInfo").put("name", "dyontop-workspace").put("version", "1");
                 init.putObject("capabilities").putObject("tools").put("listChanged", false);
+                init.put("instructions", instructions(bot));
                 return success(id, init);
             case "ping": return success(id, JSON.createObjectNode());
             case "tools/list": return success(id, tools());
@@ -103,13 +104,7 @@ final class StudioAgentMcp {
         for (var tool : SessionTool.values()) {
             if (!tool.available(project, uiSession, bot)) continue;
             var item = tools.addObject().put("name", tool.name).put("description", tool.description);
-            var schema = item.putObject("inputSchema").put("type", "object").put("additionalProperties", false);
-            var fields = schema.putObject("properties");
-            var required = schema.putArray("required");
-            for (String arg : tool.arguments) {
-                fields.putObject(arg).put("type", "string");
-                required.add(arg);
-            }
+            item.set("inputSchema", StudioMcpSchemas.forSessionTool(tool));
             item.putObject("annotations").put("readOnlyHint", tool.readOnly).put("destructiveHint", false);
         }
         return result;
@@ -137,7 +132,20 @@ final class StudioAgentMcp {
         }
         ObjectNode data;
         try {
-            data = workspace.run(selected, arguments);
+            ObjectNode coerced = arguments.deepCopy();
+            int maxObjBytes = selected == PIPELINE_PROPOSE ? 256 * 1024
+                    : (selected == ONTOLOGY_PROPOSE || selected == FUNCTION_ACTION_PROPOSE) ? 1024 * 1024
+                    : 128 * 1024;
+            var coercedFields = arguments.fieldNames();
+            while (coercedFields.hasNext()) {
+                String field = coercedFields.next();
+                if (StudioWorkspaceTools.objectArgument(field)) {
+                    coerced.set(field, StudioToolValidationException.coerceJsonObject(arguments.get(field), field, maxObjBytes));
+                }
+            }
+            data = workspace.run(selected, coerced);
+        } catch (StudioToolValidationException validation) {
+            data = validation.payload();
         } catch (Exception failure) {
             data = JSON.createObjectNode().put("ok", false).put("message", bot
                     ? "The workspace tool could not read the requested data. Check the connection or selection in Studio."
@@ -166,6 +174,8 @@ final class StudioAgentMcp {
                     break;
                 default: throw new IllegalArgumentException("Unknown session tool.");
             }
+        } catch (StudioToolValidationException validation) {
+            data = validation.payload();
         } catch (Exception failure) {
             data = JSON.createObjectNode().put("ok", false).put("message", StudioAgentCli.message(failure));
         }
@@ -183,7 +193,7 @@ final class StudioAgentMcp {
         return result;
     }
 
-    private enum SessionTool {
+    enum SessionTool {
         UI_COMMANDS("studio_commands", "List registered Studio commands and named buttons visible in the active tab. "
                 + "Returns the catalog token for invocation.", true),
         UI_INVOKE("studio_invoke", "Request a Studio command by id and catalog token. Business operations keep their native "
@@ -209,6 +219,31 @@ final class StudioAgentMcp {
             if (this == UI_COMMANDS || this == UI_INVOKE) return uiSession != null;
             return project != null && (readOnly || !bot);
         }
+    }
+
+    private static String instructions(boolean bot) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Dynamic Ontop workspace MCP server. Follow these workflow rules:\n");
+        sb.append("1. Always inspect before proposing or editing:\n");
+        sb.append("   - Sources: workspace_sources_list -> workspace_source_catalog / workspace_source_sample.\n");
+        sb.append("   - Pipelines: workspace_pipeline_list -> workspace_pipeline_inspect (returns full spec + 4-buffer rows)");
+        sb.append(bot ? ".\n" : " -> workspace_pipeline_propose.\n");
+        sb.append("   - Ontology & mappings: workspace_ontology_inspect (view: summary|tbox|mappings|shapes|draft_diff)");
+        sb.append(bot ? ".\n" : " -> workspace_ontology_propose (ops[]).\n");
+        sb.append("   - Offline functions, Action contracts & DuckDB tests: workspace_function_action_inspect (view: summary|functions|actions|test_suites|draft_diff)");
+        sb.append(bot ? ".\n" : " -> workspace_function_action_propose.\n");
+        sb.append("2. All *_propose tools stage non-destructive drafts under .dyontop/ and never publish or mutate business databases. Operator confirmation in Studio is required to apply or publish.\n");
+        if (!bot) {
+            sb.append("3. save-as conventions differ by tool:\n");
+            sb.append("   - workspace_import, workspace_build_vkg, workspace_edit_model, workspace_draft_action, workspace_configure: new .zip filename inside the import directory.\n");
+            sb.append("   - workspace_pipeline_propose: bare draft slug (e.g. 'draft') or filename ending with '.pipeline.draft.json'.\n");
+            sb.append("   - workspace_ontology_propose and workspace_function_action_propose: plain draft label (no slashes or leading dot).\n");
+        }
+        sb.append(bot ? "3. " : "4. ");
+        sb.append("Live Action service tools (workspace_catalog, workspace_action_types, workspace_suggest, workspace_preflight, workspace_history, workspace_receipt, workspace_agent_plan, workspace_automation_runs) require --endpoint. When no endpoint is attached, use workspace_function_action_inspect, workspace_ontology_inspect, workspace_info, and workspace_validate.\n");
+        sb.append(bot ? "4. " : "5. ");
+        sb.append("Use valid enum values documented in each tool's inputSchema. Unknown enum values, unknown ops, and empty no-op proposals return structured VALIDATION_ERROR or INVALID_ENUM payloads.");
+        return sb.toString();
     }
 
     private static ObjectNode success(JsonNode id, ObjectNode result) {

@@ -592,8 +592,8 @@ export function PipelineBuilderPane({
                   }
                 },
                 t(
-                  'Design a dual-track pipeline combining Ontop Lenses (BasicLens/JoinLens/UnionLens/FlattenLens) and grounded PROV-O extraction. Call workspace_pipeline_propose to stage a draft without overwriting saved files.',
-                  '请按业务需求编排融合 Ontop Lenses 与有依据 PROV-O 抽取的双轨管道。请调用 workspace_pipeline_propose 暂存草稿，不要直接覆盖已保存文件。'
+                  'First call workspace_sources_list, workspace_pipeline_list, and workspace_pipeline_inspect (to read the full spec). Then call workspace_pipeline_propose using upsertNodes/upsertEdges or full nodes/edges with save-as set to a bare slug (e.g. draft) or *.pipeline.draft.json without overwriting saved files.',
+                  '请先调用 workspace_sources_list、workspace_pipeline_list 与 workspace_pipeline_inspect 读取完整 spec，再调用 workspace_pipeline_propose（使用 upsertNodes/upsertEdges 增量补丁或完整 nodes/edges，save-as 传纯草稿名如 draft 或 *.pipeline.draft.json）暂存草稿，不要直接覆盖已保存文件。'
                 )
               )
             }
@@ -622,8 +622,8 @@ export function PipelineBuilderPane({
                   }
                 },
                 t(
-                  'Generate synthetic boundary test rows (null keys, out-of-range SHACL numeric values, duplicate keys, and alert statuses) to stress-test this pipeline.',
-                  '请为当前管道构造边界测试样本（含空主键、SHACL 数值越界、重复键和异常状态行），用于验证四缓冲区拦截规则。'
+                  'First call workspace_pipeline_inspect to review columns, rules, and SHACL bounds. Then design synthetic boundary rows (null keys, out-of-range numerics, duplicate keys, alert statuses) and optionally stage an Action rollback suite via workspace_function_action_propose(testSuite, save-as: plain draft label).',
+                  '请先调用 workspace_pipeline_inspect 核对字段、规则与 SHACL 约束，再构造边界测试样本（含空主键、数值越界、重复键和异常状态行）；如需固化动作边界回归，可调用 workspace_function_action_propose（传入 testSuite 与纯草稿标签 save-as）。'
                 )
               )
             }
