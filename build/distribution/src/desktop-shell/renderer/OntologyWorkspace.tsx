@@ -7,6 +7,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { OntologyGraph, type ObjectNode, type Scene } from './OntologyGraph'
 import { ImportPanel, QueryPanel, RuntimePanel } from './OntologyTools'
 import { ProjectConfiguration, type ProjectConfig } from './ProjectConfiguration'
+import { OntologyModelerPane } from './modeler/OntologyModelerPane'
+import type { WorkbenchContextCapsule } from './context-bus/workbench-context-bus'
 
 type Value = string | boolean
 type Parameter = { name: string; datatype: string; required: boolean }
@@ -68,7 +70,9 @@ type Operation = 'project-config' | 'save-config' | 'read-config-file' | 'save-c
   'preview-import' | 'import-workspace' |
   'sources-list' | 'sources-save' | 'source-secret' | 'source-probe' | 'source-catalog' | 'source-sample' |
   'pipeline-list' | 'pipeline-load' | 'pipeline-save' | 'pipeline-override-save' | 'pipeline-draft-read' |
-  'pipeline-draft-accept' | 'pipeline-compile' | 'pipeline-preview' | 'pipeline-materialize'
+  'pipeline-draft-accept' | 'pipeline-compile' | 'pipeline-preview' | 'pipeline-materialize' |
+  'modeler-scene' | 'modeler-catalog' | 'modeler-apply-ops' | 'modeler-save-raw' |
+  'modeler-validate' | 'modeler-diff' | 'modeler-publish' | 'modeler-discard' | 'modeler-sql-preview'
 
 export type Request = (operation: Operation, input?: Record<string, unknown>) => Promise<Result>
 
@@ -94,7 +98,7 @@ async function ask(projectId: string, operation: Operation, input?: Record<strin
 
 function canSelectTab(tab: string, result: Result | undefined): boolean {
   if (!result) return tab === 'config'
-  if (tab === 'config') return true
+  if (tab === 'config' || tab === 'modeler') return true
   if (tab === 'import') return Boolean(result.ok)
   if (tab === 'runtime') return Boolean(result.graphAvailable || result.config?.files.server)
   return Boolean(result.graphAvailable)
@@ -102,18 +106,22 @@ function canSelectTab(tab: string, result: Result | undefined): boolean {
 
 export default function OntologyWorkspace({
   projectId,
+  projectName,
   chinese,
   initialTab = null,
   openSeq,
   embedded = false,
-  onProjectLoaded
+  onProjectLoaded,
+  onSendCapsule
 }: {
   projectId: string
+  projectName?: string
   chinese: boolean
-  initialTab?: 'graph' | 'import' | 'query' | 'runtime' | 'config' | null
+  initialTab?: 'graph' | 'modeler' | 'import' | 'query' | 'runtime' | 'config' | null
   openSeq?: number
   embedded?: boolean
   onProjectLoaded?: (result: Result) => void
+  onSendCapsule?: (capsule: WorkbenchContextCapsule, instruction: string) => Promise<void>
 }): React.JSX.Element {
   const request = useCallback<Request>((operation, input) => ask(projectId, operation, input), [projectId])
   const t = (en: string, zh: string): string => chinese ? zh : en
@@ -249,6 +257,7 @@ export default function OntologyWorkspace({
         <div className="border-b border-border px-4">
           <TabsList variant="line" size="header" className="h-9">
             <TabsTrigger value="graph" disabled={!project?.graphAvailable}>{t('Objects and Actions', '对象与动作')}</TabsTrigger>
+            <TabsTrigger value="modeler" data-ontology-subtab="modeler" disabled={!project?.ok}>{t('Concept Modeler (2D TBox)', '概念建模 (2D TBox)')}</TabsTrigger>
             {!embedded && <TabsTrigger value="import" disabled={!project?.ok}>{t('Import', '资料导入')}</TabsTrigger>}
             <TabsTrigger value="query" disabled={!project?.graphAvailable}>{t('SPARQL', 'SPARQL 查询')}</TabsTrigger>
             {!embedded && <TabsTrigger value="runtime" disabled={!project?.graphAvailable && !project?.config?.files.server}>{t('Services', '服务管理')}</TabsTrigger>}
@@ -287,6 +296,24 @@ export default function OntologyWorkspace({
           {!example && <DatabaseAccess request={request} chinese={chinese} onConnect={() => void refresh(search, true)} />}
         </aside>
           </div>
+        </TabsContent>
+        <TabsContent value="modeler" className="flex min-h-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden">
+          <OntologyModelerPane
+            projectId={projectId}
+            projectName={projectName || project?.config?.workspace || projectId}
+            request={request}
+            chinese={chinese}
+            graphAvailable={Boolean(project?.graphAvailable)}
+            onSendCapsule={onSendCapsule}
+            onExploreInstances={label => {
+              setSearch(label)
+              setActive('graph')
+              if (project?.graphAvailable) void refresh(label)
+            }}
+            onPublished={() => {
+              void load()
+            }}
+          />
         </TabsContent>
         <TabsContent value="import" className="min-h-0 overflow-auto">
           <ImportPanel request={request} chinese={chinese} onImported={result => { setSearch(''); setActive('graph'); changed(result) }} />

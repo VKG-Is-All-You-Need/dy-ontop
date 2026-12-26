@@ -31,7 +31,8 @@ final class StudioWorkspace {
             List.of("jdbc", "orders.properties", DUCKDB), List.of("definitions", "order-actions.ttl", RUNTIME),
             List.of("writes", "order-actions.yaml", RUNTIME), List.of("workflows", "workflows.yaml", POSTGRES),
             List.of("server", "server.properties", POSTGRES), List.of("query", "orders.rq", DUCKDB),
-            List.of("facts", "facts.nq", ""), List.of("lenses", "lenses.json", ""));
+            List.of("facts", "facts.nq", ""), List.of("lenses", "lenses.json", ""),
+            List.of("shapes", "shapes.ttl", ""));
 
     private final Map<String, String> documents;
     private final String format;

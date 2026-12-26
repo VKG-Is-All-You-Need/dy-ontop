@@ -48,6 +48,8 @@ export type WorkbenchContextCapsule = {
     | 'pipeline'
     | 'datawindow-diagnostic'
     | 'rule-patch'
+    | 'ontology-model'
+    | 'mapping-draft'
   sourceId?: string
   label?: string
   category?: string

@@ -9,6 +9,7 @@ const roles = [
   ['ontology', 'Ontology', '本体'],
   ['mapping', 'Read mapping', '读取映射'],
   ['lenses', 'Ontop Lenses', '虚拟视图 (Lenses)'],
+  ['shapes', 'SHACL shapes', 'SHACL 约束形状'],
   ['jdbc', 'JDBC connection', 'JDBC 连接'],
   ['facts', 'RDF facts', 'RDF 事实'],
   ['definitions', 'Action definitions', '动作定义'],

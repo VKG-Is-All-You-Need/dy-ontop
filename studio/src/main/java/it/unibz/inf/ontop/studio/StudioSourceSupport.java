@@ -497,4 +497,81 @@ public final class StudioSourceSupport {
     public static List<String> sortedKeys(Map<String, ?> map) {
         return map.keySet().stream().sorted().collect(Collectors.toList());
     }
+
+    public static java.util.Optional<org.semanticweb.owlapi.model.OWLOntology> parseOwlOntology(String turtleText)
+            throws Exception {
+        if (turtleText == null || turtleText.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        var manager = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+        manager.setOntologyLoaderConfiguration(manager.getOntologyLoaderConfiguration()
+                .setConnectionTimeout(1000)
+                .setRetriesToAttempt(0)
+                .setMissingImportHandlingStrategy(org.semanticweb.owlapi.model.MissingImportHandlingStrategy.SILENT));
+        try (var stream = new java.io.ByteArrayInputStream(turtleText.getBytes(StandardCharsets.UTF_8))) {
+            return java.util.Optional.of(manager.loadOntologyFromOntologyDocument(stream));
+        }
+    }
+
+    public static String checkAbsoluteIriTerm(String iri) {
+        return StudioObjectReader.term(iri);
+    }
+
+    public static String ontologyEntityLabel(
+            java.util.Optional<org.semanticweb.owlapi.model.OWLOntology> ontology, String iri) {
+        return StudioObjectReader.label(ontology, iri);
+    }
+
+    public static String humanizeIri(String iri) {
+        return StudioObjectReader.humanize(iri);
+    }
+
+    public static ObjectNode readProjectConfigFile(Path projectRoot, String role) throws Exception {
+        return StudioProjectOntology.command(projectRoot,
+                StudioRuntime.JSON.createObjectNode().put("operation", "read-file").put("role", role));
+    }
+
+    public static ObjectNode saveProjectConfigFile(Path projectRoot, String role, String content,
+                                                   String fileRevision, String configRevision) throws Exception {
+        return StudioProjectOntology.command(projectRoot,
+                StudioRuntime.JSON.createObjectNode()
+                        .put("operation", "save-file")
+                        .put("role", role)
+                        .put("content", content)
+                        .put("revision", fileRevision == null ? "" : fileRevision)
+                        .put("configRevision", configRevision == null ? "" : configRevision));
+    }
+
+    public static ObjectNode openWorkspaceArchive(Path zipFile) throws IOException {
+        return StudioWorkspace.openArchive(zipFile);
+    }
+
+    /** Preserves jdbc.initScript and credentials inside an existing archive workspace on publish. */
+    public static byte[] buildWorkspaceArchivePreservingJdbc(ObjectNode workspaceDraft) throws IOException {
+        return StudioWorkspace.read(workspaceDraft).archive();
+    }
+
+    public static Properties parseJdbcProperties(String jdbcText) {
+        return StudioProject.jdbc(jdbcText == null ? "" : jdbcText);
+    }
+
+    public static void validateWorkspaceActionsOffline(ObjectNode draft) throws Exception {
+        var workspace = StudioWorkspace.read(draft);
+        if (!workspace.has("definitions") && !workspace.has("writes") && !workspace.has("workflows")) {
+            return;
+        }
+        Properties props = StudioProject.jdbc(workspace.get("jdbc"));
+        if (props.getProperty("jdbc.url", "").isBlank()) {
+            props.setProperty("jdbc.url", "dummy");
+            props.setProperty("jdbc.driver", "dummy");
+        }
+        StudioQuery.validateActions(workspace, props);
+    }
+
+    public static void recordProjectHistoryIfActive(Path projectRoot, ObjectNode draft, String event) throws Exception {
+        StudioAgentHistory history = StudioAgentHistory.find(projectRoot);
+        if (history != null) {
+            history.recordChange(draft, event);
+        }
+    }
 }

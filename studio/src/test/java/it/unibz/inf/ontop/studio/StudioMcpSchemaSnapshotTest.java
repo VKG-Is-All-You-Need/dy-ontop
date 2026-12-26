@@ -36,19 +36,26 @@ public class StudioMcpSchemaSnapshotTest {
             names.add(tool.path("name").asText());
         }
         assertFalse("workspace_apply must never be exposed via MCP", names.contains("workspace_apply"));
+        assertFalse("workspace_ontology_publish must never be exposed via MCP", names.contains("workspace_ontology_publish"));
         int total = names.size();
-        assertTrue(total >= 6);
-        assertEquals("workspace_sources_list", names.get(total - 6));
-        assertEquals("workspace_source_catalog", names.get(total - 5));
-        assertEquals("workspace_source_sample", names.get(total - 4));
-        assertEquals("workspace_pipeline_list", names.get(total - 3));
-        assertEquals("workspace_pipeline_inspect", names.get(total - 2));
-        assertEquals("workspace_pipeline_propose", names.get(total - 1));
-        for (int i = total - 6; i < total - 1; i++) {
-            assertTrue("New read-only source/pipeline MCP tools must set readOnlyHint=true: " + names.get(i),
+        assertTrue(total >= 8);
+        assertEquals("workspace_sources_list", names.get(total - 8));
+        assertEquals("workspace_source_catalog", names.get(total - 7));
+        assertEquals("workspace_source_sample", names.get(total - 6));
+        assertEquals("workspace_pipeline_list", names.get(total - 5));
+        assertEquals("workspace_pipeline_inspect", names.get(total - 4));
+        assertEquals("workspace_pipeline_propose", names.get(total - 3));
+        assertEquals("workspace_ontology_inspect", names.get(total - 2));
+        assertEquals("workspace_ontology_propose", names.get(total - 1));
+        for (int i = total - 8; i < total - 3; i++) {
+            assertTrue("Read-only source/pipeline MCP tools must set readOnlyHint=true: " + names.get(i),
                     parsed.path("result").path("tools").get(i).path("annotations").path("readOnlyHint").asBoolean());
         }
         assertFalse("workspace_pipeline_propose stages a draft and must set readOnlyHint=false",
+                parsed.path("result").path("tools").get(total - 3).path("annotations").path("readOnlyHint").asBoolean());
+        assertTrue("workspace_ontology_inspect must set readOnlyHint=true",
+                parsed.path("result").path("tools").get(total - 2).path("annotations").path("readOnlyHint").asBoolean());
+        assertFalse("workspace_ontology_propose stages a draft and must set readOnlyHint=false",
                 parsed.path("result").path("tools").get(total - 1).path("annotations").path("readOnlyHint").asBoolean());
 
         String standardDigest = sha256Hex(first);
@@ -60,7 +67,10 @@ public class StudioMcpSchemaSnapshotTest {
         assertTrue(botTools.contains("workspace_source_sample"));
         assertTrue(botTools.contains("workspace_pipeline_list"));
         assertTrue(botTools.contains("workspace_pipeline_inspect"));
+        assertTrue(botTools.contains("workspace_ontology_inspect"));
         assertFalse("workspace_pipeline_propose must NOT be exposed to bot tools", botTools.contains("workspace_pipeline_propose"));
+        assertFalse("workspace_ontology_propose must NOT be exposed to bot tools", botTools.contains("workspace_ontology_propose"));
+        assertFalse("workspace_ontology_publish must NOT be exposed to bot tools", botTools.contains("workspace_ontology_publish"));
 
         // Lock digests once verified during this run (printed on mismatch for explicit review).
         String expectedStandard = System.getProperty("dyontop.test.printMcpDigest") != null ? standardDigest : EXPECTED_STANDARD_DIGEST;
@@ -75,8 +85,8 @@ public class StudioMcpSchemaSnapshotTest {
         }
     }
 
-    private static final String EXPECTED_STANDARD_DIGEST = "c9674ec14ea70717bf65d716e14078f7a94114da3cfa8a1efb56e45b2ef3f521";
-    private static final String EXPECTED_BOT_DIGEST = "00830fe08d2c8ef6a8d605720f97b8c50d56d0306b5fbbf2a0d2daeea3b72a93";
+    private static final String EXPECTED_STANDARD_DIGEST = "78835302b97d976cf45f34e866b92472b48dc6d1432d2ee7f01cb8adf6072f59";
+    private static final String EXPECTED_BOT_DIGEST = "1e848de1dbe2ba92434fe46b811f07847b5a1b141dace84adc8b5959567adc44";
 
     private static String captureToolsList(Path project, Path data, boolean bot) throws Exception {
         String input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}\n"

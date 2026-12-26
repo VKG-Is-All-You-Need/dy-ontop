@@ -84,6 +84,13 @@ public final class StudioAgentCli {
             return print(output, it.unibz.inf.ontop.studio.datawindow.PipelineCommandHandler.handleCommand(
                     Path.of(required(input, "project")), JSON.readTree(request), StudioMain.dataDirectory()));
         }
+        if (command.equals("project-modeler")) {
+            var input = options(args, Set.of("project"));
+            byte[] request = System.in.readNBytes(2 * StudioWorkspace.MAX_BYTES + 1);
+            if (request.length > 2 * StudioWorkspace.MAX_BYTES) throw new IOException("The modeler request is too large");
+            return print(output, it.unibz.inf.ontop.studio.modeler.ModelerCommandHandler.handleCommand(
+                    Path.of(required(input, "project")), JSON.readTree(request), StudioMain.dataDirectory()));
+        }
         var tool = StudioWorkspaceTools.Tool.command(command);
         var allowed = new HashSet<>(CONTEXT);
         allowed.addAll(tool.arguments);

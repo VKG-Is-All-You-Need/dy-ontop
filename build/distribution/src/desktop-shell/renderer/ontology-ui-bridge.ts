@@ -31,7 +31,7 @@ import {
 } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 
-export type OntologyWorkbenchTab = 'graph' | 'import' | 'query' | 'runtime' | 'config'
+export type OntologyWorkbenchTab = 'graph' | 'modeler' | 'import' | 'query' | 'runtime' | 'config'
 export type OntologyWorkbenchModule = 'sources' | 'pipeline' | 'ontology' | 'actions'
 
 export const ONTOLOGY_WORKBENCH_ENTITY_PREFIX = 'dyontop-workbench:'
@@ -73,6 +73,9 @@ export function mapLegacyTabToModule(tab: OntologyWorkbenchTab | null | undefine
   }
   if (tab === 'runtime') {
     return { module: 'actions', innerTab: 'runtime' }
+  }
+  if (tab === 'modeler') {
+    return { module: 'ontology', innerTab: 'modeler' }
   }
   if (tab === 'query') {
     return { module: 'ontology', innerTab: 'query' }

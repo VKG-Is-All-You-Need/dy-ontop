@@ -74,7 +74,9 @@ final class StudioWorkspaceTools implements AutoCloseable {
         SOURCE_SAMPLE("Preview bounded sample records, triples or anchored sections for a project data source", true, "source-id", "table", "limit"),
         PIPELINE_LIST("List declarative dual-track pipelines and staged drafts in this project", true),
         PIPELINE_INSPECT("Inspect bounded 4-buffer Semantic DataWindow rows and column quality for a pipeline node", true, "pipeline-id", "node-id", "buffer", "limit"),
-        PIPELINE_PROPOSE("Stage a proposed pipeline draft, run 200-row validation diff, and return before/after error counts", true, "pipeline-id", "proposal", "save-as");
+        PIPELINE_PROPOSE("Stage a proposed pipeline draft, run 200-row validation diff, and return before/after error counts", true, "pipeline-id", "proposal", "save-as"),
+        ONTOLOGY_INSPECT("Inspect conceptual TBox classes, N-ary relations, properties, SHACL shapes, mappings and staged draft diff", true, "view", "focus-iri"),
+        ONTOLOGY_PROPOSE("Stage a proposed conceptual ontology, mapping and SHACL draft and return semantic validation results", true, "proposal", "save-as");
 
         final String description;
         final boolean mcp;
@@ -89,11 +91,12 @@ final class StudioWorkspaceTools implements AutoCloseable {
         String command() { return name().toLowerCase(Locale.ROOT).replace('_', '-'); }
         String mcpName() { return "workspace_" + name().toLowerCase(Locale.ROOT); }
         boolean writesDraft() { return arguments.contains("save-as"); }
-        boolean needsImportScope() { return writesDraft() && this != PIPELINE_PROPOSE || this == IMPORT_PREVIEW; }
+        boolean needsImportScope() { return writesDraft() && this != PIPELINE_PROPOSE && this != ONTOLOGY_PROPOSE || this == IMPORT_PREVIEW; }
         boolean canStartUnbound() {
             return this == IMPORT_PREVIEW || this == IMPORT || this == GRAPH_SOURCE || this == DRIVERS || this == INSTALL_DRIVER
                     || this == SOURCES_LIST || this == SOURCE_CATALOG || this == SOURCE_SAMPLE
-                    || this == PIPELINE_LIST || this == PIPELINE_INSPECT || this == PIPELINE_PROPOSE;
+                    || this == PIPELINE_LIST || this == PIPELINE_INSPECT || this == PIPELINE_PROPOSE
+                    || this == ONTOLOGY_INSPECT || this == ONTOLOGY_PROPOSE;
         }
         boolean availableInMcp(boolean importScope) { return mcp && (!needsImportScope() || importScope); }
         boolean readOnlyInMcp() { return !writesDraft() && this != AGENT_PLAN; }
@@ -126,9 +129,10 @@ final class StudioWorkspaceTools implements AutoCloseable {
                 case SOURCE_CATALOG: case SOURCE_SAMPLE: required.add("source-id"); break;
                 case PIPELINE_INSPECT: required.add("pipeline-id"); break;
                 case PIPELINE_PROPOSE: required.add("pipeline-id").add("proposal").add("save-as"); break;
+                case ONTOLOGY_PROPOSE: required.add("proposal").add("save-as"); break;
                 default: break;
             }
-            if (writesDraft() && this != PIPELINE_PROPOSE) required.add("save-as");
+            if (writesDraft() && this != PIPELINE_PROPOSE && this != ONTOLOGY_PROPOSE) required.add("save-as");
             return schema;
         }
     }
@@ -248,6 +252,20 @@ final class StudioWorkspaceTools implements AutoCloseable {
             return it.unibz.inf.ontop.studio.datawindow.PipelineCommandHandler.propose(
                     root, required(input, "pipeline-id"),
                     input.path("proposal"),
+                    required(input, "save-as"),
+                    applicationDataDirectory);
+        }
+        if (tool == Tool.ONTOLOGY_INSPECT || tool == Tool.ONTOLOGY_PROPOSE) {
+            Path root = projectDirectory != null ? projectDirectory : importDirectory;
+            if (root == null) throw new IllegalArgumentException("Start with --project or --import-dir to inspect or propose ontology drafts.");
+            if (tool == Tool.ONTOLOGY_INSPECT) {
+                return it.unibz.inf.ontop.studio.modeler.ModelerCommandHandler.mcpInspect(
+                        root, input.path("view").asText("summary"),
+                        input.path("focus-iri").asText(""),
+                        applicationDataDirectory);
+            }
+            return it.unibz.inf.ontop.studio.modeler.ModelerCommandHandler.mcpPropose(
+                    root, input.path("proposal"),
                     required(input, "save-as"),
                     applicationDataDirectory);
         }

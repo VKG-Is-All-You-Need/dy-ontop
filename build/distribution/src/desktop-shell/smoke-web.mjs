@@ -54,6 +54,7 @@ const screenshotPath = argValue('--screenshot', '');
 const guideScreenshots = process.argv.includes('--guide-screenshots');
 const p1Screenshots = process.argv.includes('--p1-screenshots');
 const p2Screenshots = process.argv.includes('--p2-screenshots');
+const p3Screenshots = process.argv.includes('--p3-screenshots');
 const guideZhLightPath = argValue(
   '--guide-zh-light',
   '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-guide-chat-and-sidebar-zh.png'
@@ -77,6 +78,14 @@ const p2ZhLightPath = argValue(
 const p2DarkPath = argValue(
   '--p2-dark',
   '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p2-primary-lenses-dark.png'
+);
+const p3ZhLightPath = argValue(
+  '--p3-zh-light',
+  '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p3-tbox-modeler-zh-light.png'
+);
+const p3DarkPath = argValue(
+  '--p3-dark',
+  '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p3-diff-shacl-dark.png'
 );
 
 function listStudioJavaPids() {
@@ -877,6 +886,42 @@ try {
   assert.equal(matCheck.maintQuery.ok, true,
     `Expected Maintenance example query to remain healthy after pipeline-materialize: ${JSON.stringify(matCheck.maintQuery).slice(0, 300)}`);
 
+  // Phase 3 E2E (zh-CN Light): read-only 2D TBox (zero write), N-ary reified relation draft, Validate, @ContextCapsule handoff.
+  await zhWb.locator('[data-workbench-module="ontology"]').click();
+  await zhWb.locator('[data-ontology-subtab="modeler"]').click();
+  await zhWb.locator('[data-tbox-canvas]').waitFor({ timeout: 20000 });
+  await delay(600);
+  assert.equal(existsSync(join(sampleProject, '.dyontop', 'modeler')), false,
+    'Read-only 2D TBox load must not create .dyontop/modeler directory');
+  await zhWb.locator('[data-modeler-add-reified]').click();
+  const p3CreateDialog = page.locator('[data-modeler-create-dialog]');
+  await p3CreateDialog.waitFor({ timeout: 5000 });
+  await p3CreateDialog.locator('[data-modeler-create-label]').fill('ServiceOrderLink');
+  await p3CreateDialog.locator('[data-modeler-create-submit]').click();
+  await zhWb.locator('[data-tbox-kind="REIFIED_RELATION_CLASS"]').first().waitFor({ timeout: 20000 });
+  assert.equal(existsSync(join(sampleProject, '.dyontop', 'modeler', 'session.json')), true,
+    'Expected staged draft session.json after creating N-ary relation');
+  await zhWb.locator('[data-modeler-validate]').click();
+  await zhWb.locator('[data-modeler-status-bar]').getByText(/校验通过|发现/).first().waitFor({ timeout: 45000 });
+  const clearBeforeP3 = page.locator('[data-native-chat-prompt-editor="true"]').first();
+  if (await waitVisible(clearBeforeP3, 2000)) {
+    await clearBeforeP3.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Backspace');
+  }
+  await zhWb.locator('[data-modeler-agent="evolve"]').click();
+  await delay(600);
+  const p3CapsuleDraft = await page.locator('[data-native-chat-prompt-editor="true"]').first().innerText().catch(() => '');
+  assert.ok(p3CapsuleDraft.includes('@ContextCapsule[dyontop v1]') && p3CapsuleDraft.includes('ontology-model'),
+    `Expected ontology-model @ContextCapsule in side-by-side Agent draft, got: ${p3CapsuleDraft.slice(0, 400)}`);
+  const p3ZhText = await page.locator('body').innerText();
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(p3ZhText), `Phase 3 zh-CN light UI leaked Orca/ORCA copy: ${p3ZhText.slice(0, 400)}`);
+  if (p3Screenshots) {
+    await delay(500);
+    await page.screenshot({ path: p3ZhLightPath });
+    console.log(`[p3-shot] saved ${p3ZhLightPath}`);
+  }
+
   await page.evaluate(async () => {
     await window.api.settings.set({ uiLanguage: 'zh', theme: 'dark', agentDefaultSurface: 'chat' });
   });
@@ -929,6 +974,56 @@ try {
     console.log(`[p2-shot] saved ${p2DarkPath}`);
   }
   await page.getByRole('button', { name: '关闭', exact: true }).first().click();
+
+  // Phase 3 Dark mode: Monaco DiffEditor preserving # comments & @prefix, then clean Discard + Second project CAS Publish.
+  await darkWb.locator('[data-workbench-module="ontology"]').click();
+  await darkWb.locator('[data-ontology-subtab="modeler"]').click();
+  await darkWb.locator('[data-tbox-canvas]').waitFor({ timeout: 20000 });
+  await darkWb.locator('[data-modeler-open-diff]').click();
+  const p3DiffDialog = page.locator('[data-modeler-diff-drawer]');
+  await p3DiffDialog.waitFor({ timeout: 15000 });
+  await p3DiffDialog.locator('.monaco-diff-editor').first().waitFor({ timeout: 15000 });
+  await delay(500);
+  const p3DarkText = await page.locator('body').innerText();
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(p3DarkText), `Phase 3 zh-CN dark UI leaked Orca/ORCA copy: ${p3DarkText.slice(0, 400)}`);
+  if (p3Screenshots) {
+    await page.screenshot({ path: p3DarkPath });
+    console.log(`[p3-shot] saved ${p3DarkPath}`);
+  }
+  await p3DiffDialog.getByRole('button', { name: '关闭', exact: true }).first().click();
+  await darkWb.locator('[data-modeler-discard]').click();
+  await darkWb.locator('[data-modeler-status-bar]').getByText(/只读基线/).first().waitFor({ timeout: 15000 });
+  assert.equal(existsSync(join(sampleProject, '.dyontop', 'modeler')), false,
+    'Discard must cleanly remove .dyontop/modeler');
+
+  // Verify real CAS Publish + reload persistence on isolated secondProject.
+  const p3PubCheck = await page.evaluate(async pid => {
+    const applied = await window.dyontop.ontology('modeler-apply-ops', {
+      projectId: pid,
+      ops: [{
+        op: 'UPSERT_CLASS',
+        iri: 'https://example.org/p3/Turbine',
+        nodeKind: 'ENTITY_CLASS',
+        label: 'Turbine'
+      }]
+    });
+    if (!applied.ok) return { step: 'apply', applied };
+    const validated = await window.dyontop.ontology('modeler-validate', { projectId: pid });
+    if (!validated.ok || !validated.valid) return { step: 'validate', validated };
+    const published = await window.dyontop.ontology('modeler-publish', {
+      projectId: pid,
+      expectedDraftRevision: applied.draftRevision,
+      expectedBaseDigests: applied.baseDigests
+    });
+    const afterScene = await window.dyontop.ontology('modeler-scene', { projectId: pid });
+    return { step: 'done', published, afterScene };
+  }, secondAdded.repo.id);
+  assert.equal(p3PubCheck.step, 'done', `Phase 3 CAS publish failed: ${JSON.stringify(p3PubCheck).slice(0, 400)}`);
+  assert.equal(p3PubCheck.published.ok, true, `Phase 3 publish failed: ${JSON.stringify(p3PubCheck.published)}`);
+  assert.equal(p3PubCheck.afterScene.hasDraft, false, 'Expected hasDraft=false after CAS publish');
+  assert.ok(p3PubCheck.afterScene.nodes.some(n => n.iri === 'https://example.org/p3/Turbine'),
+    'Expected published Turbine class in reloaded TBox scene');
+  assert.ok(existsSync(join(secondProject, 'ontology', 'model.ttl')), 'Expected ontology/model.ttl on disk after unbound publish');
 
   // Security assertions: traversal + external import + unconfirmed apply + plaintext secret + symlink escape fail closed.
   const projectId = sampleAdded.repo.id;

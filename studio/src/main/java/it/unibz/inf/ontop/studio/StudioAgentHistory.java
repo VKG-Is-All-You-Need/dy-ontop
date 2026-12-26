@@ -27,7 +27,7 @@ final class StudioAgentHistory {
     private static final Pattern REVISION = Pattern.compile("[0-9]{13,17}-[a-f0-9-]{36}");
     private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]{0,63}");
     private static final List<String> PARTS = List.of("ontology", "mapping", "jdbc", "business", "definitions", "writes",
-            "workflows", "server", "query", "facts");
+            "workflows", "server", "query", "facts", "lenses", "shapes");
     private final Path project;
     private final String name;
 

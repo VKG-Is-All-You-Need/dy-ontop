@@ -24,7 +24,7 @@ import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 final class StudioProjectOntology {
     static final String MANIFEST = "dyontop.json";
     private static final int MAX_MANIFEST = 16 * 1024;
-    private static final Set<String> ROLES = Set.of("ontology", "mapping", "lenses", "jdbc", "facts", "definitions",
+    private static final Set<String> ROLES = Set.of("ontology", "mapping", "lenses", "shapes", "jdbc", "facts", "definitions",
             "writes", "workflows", "server", "identities", "query", "business");
     private static final Map<String, String> DEPLOYMENT_FILES = Map.of(
             "ontology.file", "ontology", "obda.file", "mapping", "lenses.file", "lenses", "actions.file", "definitions",

@@ -526,11 +526,13 @@ export function OntologyWorkbenchPane({
           <OntologyWorkspace
             key={projectId}
             projectId={projectId}
+            projectName={projectName}
             chinese={chinese}
             initialTab={innerTab === 'import' || innerTab === 'runtime' ? 'graph' : innerTab}
             openSeq={route?.seq}
             embedded
             onProjectLoaded={setProjectInfo}
+            onSendCapsule={sendCapsule}
           />
         ) : null}
 
