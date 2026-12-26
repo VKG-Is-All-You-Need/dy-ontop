@@ -94,6 +94,14 @@ public final class WorkflowService implements AutoCloseable {
         return review(principal, resolve(principal, ontology, apiName, parameters));
     }
 
+    public PreflightDryRunResult preflightDryRun(ActionPrincipal principal, String ontology, String apiName,
+                                                 JsonNode parameters) throws ActionExecutionException {
+        var request = resolve(principal, ontology, apiName, parameters);
+        var type = request.alias.type;
+        return actions.preflightDryRun(principal, type.getActionIri(), type.getActionVersion(),
+                request.target, request.inputs, null, null, null);
+    }
+
     private Review review(ActionPrincipal principal, ApplyRequest request) throws ActionExecutionException {
         var type = request.alias.type;
         Long version = actions.validate(principal, type.getActionIri(), type.getActionVersion(), request.target, request.inputs);
@@ -257,7 +265,9 @@ public final class WorkflowService implements AutoCloseable {
         var action = JSON.createObjectNode().put("apiName", alias.name).put("objectType", alias.objectType)
                 .put("targetClassIri", alias.type.getTargetClass()).put("targetIriTemplate", alias.template)
                 .put("targetParameter", alias.targetParameter).put("targetMode", alias.type.getTargetMode())
-                .put("actionVersion", alias.type.getActionVersion());
+                .put("actionVersion", alias.type.getActionVersion())
+                .put("concurrencyMode", alias.type.getConcurrencyMode().name())
+                .put("weakConcurrency", alias.type.isWeakConcurrency());
         var parameters = action.putArray("parameters");
         parameters.addObject().put("name", alias.targetParameter).put("datatype", alias.type.targetKey().getDatatype())
                 .put("required", true);

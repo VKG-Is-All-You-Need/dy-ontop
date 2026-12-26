@@ -63,7 +63,8 @@ final class SparqlActionTemplates {
                 "SELECT is missing its required target class pattern");
         require(requireVariable(mandatory, definition.tenantPredicate, "tenant")
                 && requireVariable(mandatory, definition.keyPredicate, selection.outputs.get(definition.key))
-                && requireVariable(mandatory, definition.versionPredicate, selection.outputs.get(definition.rowVersion)),
+                && (definition.versionPredicate == null || definition.rowVersion == null
+                        || requireVariable(mandatory, definition.versionPredicate, selection.outputs.get(definition.rowVersion))),
                 "SELECT is missing a required tenant, key or version pattern");
     }
 

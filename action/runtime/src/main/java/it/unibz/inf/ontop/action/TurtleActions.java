@@ -46,7 +46,7 @@ final class TurtleActions {
     }
 
     private ActionPlan.Definition readDefinition(Resource node) {
-        properties(node, "actionIri", "version", "target", "policy", "parameter", "preconditions");
+        properties(node, "actionIri", "version", "target", "policy", "parameter", "preconditions", "functionGuard");
         String action = iri(one(node, "actionIri")).stringValue();
         String version = string(one(node, "version"));
         require(version.matches("[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}"), "Invalid version for " + action);
@@ -57,6 +57,7 @@ final class TurtleActions {
             require(parameters.putIfAbsent(parameter.name, parameter) == null, "Duplicate parameter " + parameter.name);
         }
         List<ActionPlan.Guard> guards = guards(resource(one(node, "preconditions")));
+        List<String> functionGuards = readFunctionGuards(node);
 
         Resource target = resource(one(node, "target"));
         IRI targetClass = iri(one(target, "class"));
@@ -70,25 +71,96 @@ final class TurtleActions {
         if (mode.equals(dy("Create"))) {
             properties(target, "class", "mode", "keyParameter", "iriRule");
             require(parameters.values().stream().noneMatch(p -> p.derived), "Create parameters must come from the input");
-            return new ActionPlan.Definition(action, version, targetClass, ActionPlan.Mode.CREATE, key, null,
-                    null, null, null, iri(one(target, "iriRule")).stringValue(), policy, parameters, guards);
+            return new ActionPlan.Definition(action, version, targetClass, ActionPlan.Mode.CREATE,
+                    ActionPlan.UpdateConcurrencyMode.KEY_AND_ROW_VERSION, key, null,
+                    null, null, null, iri(one(target, "iriRule")).stringValue(), policy, parameters, guards,
+                    functionGuards);
         }
 
         require(mode.equals(dy("Existing")), "Unsupported target mode");
         properties(target, "class", "mode", "keyParameter", "versionParameter", "tenantPredicate", "keyPredicate",
-                "versionPredicate");
-        String versionParameter = name(string(one(target, "versionParameter")));
-        var rowVersion = parameters.get(versionParameter);
-        require(rowVersion != null && rowVersion.type == ValueType.INTEGER && rowVersion.required && rowVersion.derived
-                && keyParameter.derived && !key.equals(versionParameter),
-                "Existing targets require distinct derived key and integer version parameters");
+                "versionPredicate", "concurrencyMode");
+        ActionPlan.UpdateConcurrencyMode concurrencyMode = readConcurrencyMode(optional(target, "concurrencyMode"));
+
         IRI tenantPredicate = iri(one(target, "tenantPredicate"));
         IRI keyPredicate = iri(one(target, "keyPredicate"));
-        IRI versionPredicate = iri(one(target, "versionPredicate"));
-        require(!tenantPredicate.equals(keyPredicate) && !tenantPredicate.equals(versionPredicate)
-                && !keyPredicate.equals(versionPredicate), "Target predicates must be distinct");
-        return new ActionPlan.Definition(action, version, targetClass, ActionPlan.Mode.EXISTING, key, versionParameter,
-                tenantPredicate, keyPredicate, versionPredicate, null, policy, parameters, guards);
+        require(!tenantPredicate.equals(keyPredicate), "Target predicates must be distinct");
+
+        Value versionParamNode = optional(target, "versionParameter");
+        Value versionPredNode = optional(target, "versionPredicate");
+        String versionParameter = null;
+        IRI versionPredicate = null;
+
+        if (concurrencyMode == ActionPlan.UpdateConcurrencyMode.KEY_AND_ROW_VERSION) {
+            require(versionParamNode != null && versionPredNode != null,
+                    "KEY_AND_ROW_VERSION requires versionParameter and versionPredicate");
+        } else {
+            require((versionParamNode == null) == (versionPredNode == null),
+                    "Provide both versionParameter and versionPredicate, or omit both");
+        }
+
+        if (versionParamNode != null) {
+            versionParameter = name(string(versionParamNode));
+            var rowVersion = parameters.get(versionParameter);
+            require(rowVersion != null && rowVersion.type == ValueType.INTEGER && rowVersion.required && rowVersion.derived
+                    && keyParameter.derived && !key.equals(versionParameter),
+                    "Existing targets require distinct derived key and integer version parameters");
+            versionPredicate = iri(versionPredNode);
+            require(!tenantPredicate.equals(versionPredicate) && !keyPredicate.equals(versionPredicate),
+                    "Target predicates must be distinct");
+        } else {
+            require(keyParameter.derived, "Existing targets require a derived key parameter");
+        }
+
+        return new ActionPlan.Definition(action, version, targetClass, ActionPlan.Mode.EXISTING, concurrencyMode,
+                key, versionParameter, tenantPredicate, keyPredicate, versionPredicate, null, policy, parameters, guards,
+                functionGuards);
+    }
+
+    private ActionPlan.UpdateConcurrencyMode readConcurrencyMode(Value node) {
+        if (node == null) {
+            return ActionPlan.UpdateConcurrencyMode.KEY_AND_ROW_VERSION;
+        }
+        if (node.equals(dy("KeyAndRowVersion"))) {
+            return ActionPlan.UpdateConcurrencyMode.KEY_AND_ROW_VERSION;
+        }
+        if (node.equals(dy("KeyAndModifiedOriginals"))) {
+            return ActionPlan.UpdateConcurrencyMode.KEY_AND_MODIFIED_ORIGINALS;
+        }
+        if (node.equals(dy("KeyOnly"))) {
+            return ActionPlan.UpdateConcurrencyMode.KEY_ONLY;
+        }
+        throw new IllegalArgumentException("Unsupported dy:concurrencyMode " + node);
+    }
+
+    private List<String> readFunctionGuards(Resource node) {
+        Set<Value> raw = values(node, "functionGuard");
+        if (raw.isEmpty()) {
+            return List.of();
+        }
+        var result = new ArrayList<String>();
+        var seen = new HashSet<String>();
+        boolean allLiterals = raw.stream().allMatch(v -> v instanceof Literal);
+        if (allLiterals) {
+            var sorted = raw.stream().map(TurtleActions::string).sorted().collect(Collectors.toList());
+            for (String id : sorted) {
+                require(id.matches("[a-z][a-z0-9_]{0,62}"), "Invalid functionGuard id " + id);
+                require(seen.add(id), "Duplicate functionGuard " + id);
+                result.add(id);
+            }
+            return result;
+        }
+        Resource list = resource(single(raw, "functionGuard"));
+        var visited = new HashSet<Resource>();
+        while (!RDF.NIL.equals(list)) {
+            require(visited.add(list), "Cyclic functionGuard list");
+            String id = string(single(graph.filter(list, RDF.FIRST, null).objects(), "rdf:first"));
+            require(id.matches("[a-z][a-z0-9_]{0,62}"), "Invalid functionGuard id " + id);
+            require(seen.add(id), "Duplicate functionGuard " + id);
+            result.add(id);
+            list = resource(single(graph.filter(list, RDF.REST, null).objects(), "rdf:rest"));
+        }
+        return result;
     }
 
     private ActionPlan.Parameter readParameter(Resource node) {

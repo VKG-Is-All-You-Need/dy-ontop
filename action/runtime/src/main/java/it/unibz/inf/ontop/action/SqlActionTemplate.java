@@ -1,6 +1,7 @@
 package it.unibz.inf.ontop.action;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,7 +12,7 @@ import java.util.regex.Pattern;
 
 import static it.unibz.inf.ontop.action.TurtleActions.require;
 
-/** Parses the supported DML subset and verifies the physical tenant and target predicates. */
+/** Parses the supported DML subset and verifies the physical tenant, target, and concurrency predicates. */
 final class SqlActionTemplate {
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z_][A-Za-z_0-9]*|\\-?[0-9]+(?:\\.[0-9]+)?"
             + "|'(?:[^'\\\\\\x00]|'')*'|[?.(),=+;]");
@@ -45,7 +46,33 @@ final class SqlActionTemplate {
         return Set.copyOf(columns);
     }
 
+    Map<String, Integer> conditionSlotIndexes() {
+        Map<String, Integer> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Expression> entry : conditions.entrySet()) {
+            Expression expr = entry.getValue();
+            if (expr.kind == Kind.SLOT || expr.kind == Kind.NULL_SAFE_SLOT) {
+                result.put(entry.getKey(), expr.index);
+            }
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    Set<String> nullSafeColumns() {
+        Set<String> result = new HashSet<>();
+        for (Map.Entry<String, Expression> entry : conditions.entrySet()) {
+            if (entry.getValue().kind == Kind.NULL_SAFE_SLOT) {
+                result.add(entry.getKey());
+            }
+        }
+        return Set.copyOf(result);
+    }
+
     Long verify(Relation relation, ActionPlan.Definition action, List<ActionPlan.Slot> slots, boolean primary) {
+        return verify(relation, action, Map.of(), slots, primary);
+    }
+
+    Long verify(Relation relation, ActionPlan.Definition action, Map<String, String> expectedOriginals,
+                List<ActionPlan.Slot> slots, boolean primary) {
         require(slotCount == slots.size(), "SQL parameter count does not match the ordered slots");
         if (operation == ActionPlan.Operation.INSERT) {
             requireSlot(assignments.get(relation.tenant), slots, "tenant");
@@ -61,20 +88,40 @@ final class SqlActionTemplate {
             return null;
         }
 
-        require(relation.version != null, "The primary relation requires a version column");
         if (action.mode == ActionPlan.Mode.CREATE) {
             require(operation == ActionPlan.Operation.INSERT, "Create requires an initial INSERT");
+            if (relation.version == null) {
+                return 0L;
+            }
             Expression version = assignments.get(relation.version);
             require(version != null && version.kind == Kind.LITERAL && version.text.matches("[0-9]+"),
                     "Create must explicitly set a nonnegative initial version");
             return Long.valueOf(version.text);
         }
+
         require(operation != ActionPlan.Operation.INSERT, "An existing target requires a guarded UPDATE or DELETE");
-        requireSlot(conditions.get(relation.version), slots, action.rowVersion);
-        if (operation == ActionPlan.Operation.UPDATE) {
-            Expression version = assignments.get(relation.version);
-            require(version != null && version.kind == Kind.INCREMENT && version.text.equals(relation.version),
-                    "The primary UPDATE must increment the target version by one");
+        ActionPlan.UpdateConcurrencyMode mode = action.concurrencyMode;
+        if (mode == ActionPlan.UpdateConcurrencyMode.KEY_AND_ROW_VERSION) {
+            require(relation.version != null, "The primary relation requires a version column");
+            requireSlot(conditions.get(relation.version), slots, action.rowVersion);
+            if (operation == ActionPlan.Operation.UPDATE) {
+                Expression version = assignments.get(relation.version);
+                require(version != null && version.kind == Kind.INCREMENT && version.text.equals(relation.version),
+                        "The primary UPDATE must increment the target version by one");
+            }
+        } else if (mode == ActionPlan.UpdateConcurrencyMode.KEY_AND_MODIFIED_ORIGINALS) {
+            require(expectedOriginals != null && !expectedOriginals.isEmpty(),
+                    "KEY_AND_MODIFIED_ORIGINALS requires at least one expectedOriginals column predicate");
+            for (Map.Entry<String, String> entry : expectedOriginals.entrySet()) {
+                requireNullSafeSlot(conditions.get(entry.getKey()), slots, entry.getValue(), entry.getKey());
+            }
+            if (relation.version != null && action.rowVersion != null && conditions.containsKey(relation.version)) {
+                requireSlot(conditions.get(relation.version), slots, action.rowVersion);
+            }
+        } else if (mode == ActionPlan.UpdateConcurrencyMode.KEY_ONLY) {
+            // Tenant and target key predicates are already enforced above.
+        } else {
+            throw new IllegalArgumentException("Unsupported concurrency mode: " + mode);
         }
         return null;
     }
@@ -84,8 +131,16 @@ final class SqlActionTemplate {
                 "SQL must bind " + parameter + " in its required column");
     }
 
+    private static void requireNullSafeSlot(Expression expression, List<ActionPlan.Slot> slots,
+                                            String parameter, String column) {
+        require(expression != null
+                        && expression.kind == Kind.NULL_SAFE_SLOT
+                        && slots.get(expression.index).parameter.equals(parameter),
+                "SQL must guard column " + column + " with IS NOT DISTINCT FROM ? bound to " + parameter);
+    }
+
     static String identifier(String name) {
-        require(WORD.matcher(name).matches(), "Invalid unquoted PostgreSQL identifier " + name);
+        require(WORD.matcher(name).matches(), "Invalid unquoted SQL identifier " + name);
         return name;
     }
 
@@ -103,7 +158,7 @@ final class SqlActionTemplate {
         }
     }
 
-    private enum Kind { LITERAL, SLOT, INCREMENT }
+    private enum Kind { LITERAL, SLOT, NULL_SAFE_SLOT, INCREMENT }
 
     private static final class Expression {
         final Kind kind;
@@ -155,10 +210,10 @@ final class SqlActionTemplate {
             } else {
                 if (operation == ActionPlan.Operation.UPDATE) {
                     expect("set");
-                    assignments = comparisons(",", true);
+                    assignments = comparisons(",", true, false);
                 }
                 expect("where");
-                conditions = comparisons("and", false);
+                conditions = comparisons("and", false, true);
             }
             match(";");
             require(position == tokens.size(), "Only one INSERT, UPDATE or DELETE in the supported SQL subset is allowed");
@@ -185,12 +240,20 @@ final class SqlActionTemplate {
             return values;
         }
 
-        private Map<String, Expression> comparisons(String separator, boolean allowIncrement) {
+        private Map<String, Expression> comparisons(String separator, boolean allowIncrement, boolean allowNullSafe) {
             var expressions = new LinkedHashMap<String, Expression>();
             do {
                 String column = identifier(take());
-                expect("=");
-                put(expressions, column, expression(allowIncrement));
+                if (allowNullSafe && match("is")) {
+                    expect("not");
+                    expect("distinct");
+                    expect("from");
+                    expect("?");
+                    put(expressions, column, new Expression(Kind.NULL_SAFE_SLOT, slots++, null));
+                } else {
+                    expect("=");
+                    put(expressions, column, expression(allowIncrement));
+                }
             } while (match(separator));
             return expressions;
         }

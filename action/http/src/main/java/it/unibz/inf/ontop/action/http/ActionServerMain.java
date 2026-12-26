@@ -7,6 +7,7 @@ import it.unibz.inf.ontop.action.ActionRegistry;
 import it.unibz.inf.ontop.action.ActionService;
 import it.unibz.inf.ontop.action.WorkflowConfiguration;
 import it.unibz.inf.ontop.action.WorkflowService;
+import it.unibz.inf.ontop.action.function.FunctionCatalog;
 import it.unibz.inf.ontop.injection.OntopSQLOWLAPIConfiguration;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.parameters.Imports;
@@ -74,10 +75,20 @@ public final class ActionServerMain {
         }
         var configuration = builder.build();
         var ontology = configuration.loadInputOntology().orElseThrow();
+        FunctionCatalog functions = FunctionCatalog.empty();
+        if (!settings.getProperty("functions.file", "").isBlank()) {
+            try (var fnStream = Files.newInputStream(resolve(directory, settings, "functions.file"))) {
+                functions = FunctionCatalog.load(fnStream);
+            }
+        }
+        String shapesTurtle = "";
+        if (!settings.getProperty("shapes.file", "").isBlank()) {
+            shapesTurtle = Files.readString(resolve(directory, settings, "shapes.file"));
+        }
         ActionRegistry registry;
         try (var definitions = Files.newInputStream(resolve(directory, settings, "actions.file"));
              var mappings = Files.newInputStream(resolve(directory, settings, "action-mappings.file"))) {
-            registry = ActionRegistry.load(required(settings, "data-source"), definitions, mappings);
+            registry = ActionRegistry.load(required(settings, "data-source"), definitions, mappings, functions);
         }
         registry.validateVocabulary(names(ontology.classesInSignature(Imports.INCLUDED)),
                 names(Stream.concat(ontology.dataPropertiesInSignature(Imports.INCLUDED),
@@ -97,7 +108,7 @@ public final class ActionServerMain {
         var pool = new HikariDataSource(poolConfig);
         try {
             registry.validateDatabase(pool);
-            var service = new ActionService(pool, configuration, registry, key);
+            var service = new ActionService(pool, configuration, registry, key, shapesTurtle);
             var workflows = workflowConfiguration == null ? null
                     : new WorkflowService(pool, service, workflowConfiguration, identities.values());
             if (workflows != null) workflows.checkSchema();

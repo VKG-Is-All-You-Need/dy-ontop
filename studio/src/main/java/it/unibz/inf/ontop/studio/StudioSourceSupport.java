@@ -557,7 +557,8 @@ public final class StudioSourceSupport {
 
     public static void validateWorkspaceActionsOffline(ObjectNode draft) throws Exception {
         var workspace = StudioWorkspace.read(draft);
-        if (!workspace.has("definitions") && !workspace.has("writes") && !workspace.has("workflows")) {
+        if (!workspace.has("definitions") && !workspace.has("writes")
+                && !workspace.has("workflows") && !workspace.has("functions")) {
             return;
         }
         Properties props = StudioProject.jdbc(workspace.get("jdbc"));

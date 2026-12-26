@@ -55,6 +55,7 @@ const guideScreenshots = process.argv.includes('--guide-screenshots');
 const p1Screenshots = process.argv.includes('--p1-screenshots');
 const p2Screenshots = process.argv.includes('--p2-screenshots');
 const p3Screenshots = process.argv.includes('--p3-screenshots');
+const p4Screenshots = process.argv.includes('--p4-screenshots');
 const guideZhLightPath = argValue(
   '--guide-zh-light',
   '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-guide-chat-and-sidebar-zh.png'
@@ -86,6 +87,14 @@ const p3ZhLightPath = argValue(
 const p3DarkPath = argValue(
   '--p3-dark',
   '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p3-diff-shacl-dark.png'
+);
+const p4ZhLightPath = argValue(
+  '--p4-zh-light',
+  '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p4-actions-matrix-zh-light.png'
+);
+const p4DarkPath = argValue(
+  '--p4-dark',
+  '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p4-functions-diff-dark.png'
 );
 
 function listStudioJavaPids() {
@@ -922,6 +931,46 @@ try {
     console.log(`[p3-shot] saved ${p3ZhLightPath}`);
   }
 
+  // Phase 4 E2E (zh-CN Light): read-only actions module preserves <RuntimePanel /> with zero write,
+  // starter draft stages KEY_AND_MODIFIED_ORIGINALS matrix, runs 5-case DuckDB rollback suite, @ContextCapsule handoff.
+  await zhWb.locator('[data-workbench-module="actions"]').click();
+  await zhWb.locator('[data-actions-functions-pane]').waitFor({ timeout: 15000 });
+  await zhWb.getByRole('button', { name: '启动 SPARQL 服务', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+  assert.equal(existsSync(join(sampleProject, '.dyontop', 'actions')), false,
+    'Read-only Actions & Functions browse must not create .dyontop/actions');
+  await zhWb.locator('[data-actions-load-starter]').click();
+  await zhWb.locator('[data-action-update-matrix]').waitFor({ timeout: 30000 });
+  assert.equal(existsSync(join(sampleProject, '.dyontop', 'actions', 'session.json')), true,
+    'Expected staged draft session.json in .dyontop/actions after loading starter draft');
+  const p4SqlText = await zhWb.locator('[data-action-sql-preview]').innerText();
+  assert.ok(p4SqlText.includes('IS NOT DISTINCT FROM'),
+    `Expected ANSI NULL-safe IS NOT DISTINCT FROM predicate in SQL preview: ${p4SqlText}`);
+  await zhWb.locator('[data-actions-run-suite]').click();
+  await zhWb.locator('[data-suite-all-passed="true"]').waitFor({ timeout: 60000 });
+  const p4SuiteText = await zhWb.locator('[data-action-suite-table]').innerText();
+  assert.ok(p4SuiteText.includes('5 / 5 PASS'), `Expected 5 / 5 PASS in DuckDB boundary suite: ${p4SuiteText.slice(0, 400)}`);
+  assert.ok(p4SuiteText.includes('temperature_c') && p4SuiteText.includes('status'),
+    `Expected conflict columns temperature_c & status in suite diagnostics: ${p4SuiteText.slice(0, 500)}`);
+  const clearBeforeP4 = page.locator('[data-native-chat-prompt-editor="true"]').first();
+  if (await waitVisible(clearBeforeP4, 2000)) {
+    await clearBeforeP4.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Backspace');
+  }
+  await zhWb.locator('[data-actions-agent="diagnose"]').click();
+  await delay(600);
+  const p4CapsuleDraft = await page.locator('[data-native-chat-prompt-editor="true"]').first().innerText().catch(() => '');
+  assert.ok(p4CapsuleDraft.includes('@ContextCapsule[dyontop v1]') && p4CapsuleDraft.includes('action-contract'),
+    `Expected action-contract @ContextCapsule in side-by-side Agent draft, got: ${p4CapsuleDraft.slice(0, 400)}`);
+  const p4ZhText = await page.locator('body').innerText();
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(p4ZhText), `Phase 4 zh-CN light UI leaked Orca/ORCA copy: ${p4ZhText.slice(0, 400)}`);
+  if (p4Screenshots) {
+    await zhWb.locator('[data-action-update-matrix]').scrollIntoViewIfNeeded();
+    await delay(400);
+    await page.screenshot({ path: p4ZhLightPath });
+    console.log(`[p4-shot] saved ${p4ZhLightPath}`);
+  }
+
   await page.evaluate(async () => {
     await window.api.settings.set({ uiLanguage: 'zh', theme: 'dark', agentDefaultSurface: 'chat' });
   });
@@ -996,6 +1045,32 @@ try {
   assert.equal(existsSync(join(sampleProject, '.dyontop', 'modeler')), false,
     'Discard must cleanly remove .dyontop/modeler');
 
+  // Phase 4 Dark mode: Ontology Function trial evaluation + SQL CASE WHEN / SPARQL BIND pushdown + Monaco DiffEditor + clean Discard.
+  await darkWb.locator('[data-workbench-module="actions"]').click();
+  await darkWb.locator('[data-actions-functions-pane]').waitFor({ timeout: 15000 });
+  await darkWb.locator('[data-actions-fn-item="thermal_risk_score"]').click();
+  await darkWb.locator('[data-function-run-eval]').click();
+  await darkWb.locator('[data-function-eval-panel]').getByText(/CASE WHEN/).first().waitFor({ timeout: 30000 });
+  const evalPanelText = await darkWb.locator('[data-function-eval-panel]').innerText();
+  assert.ok(evalPanelText.includes('CASE WHEN') && evalPanelText.includes('BIND('),
+    `Expected SQL CASE WHEN and SPARQL BIND( pushdown preview, got: ${evalPanelText.slice(0, 400)}`);
+  await darkWb.locator('[data-actions-open-diff]').click();
+  const p4DiffDialog = page.locator('[data-actions-diff-drawer]');
+  await p4DiffDialog.waitFor({ timeout: 15000 });
+  await p4DiffDialog.locator('.monaco-diff-editor').first().waitFor({ timeout: 15000 });
+  await delay(500);
+  const p4DarkText = await page.locator('body').innerText();
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(p4DarkText), `Phase 4 zh-CN dark UI leaked Orca/ORCA copy: ${p4DarkText.slice(0, 400)}`);
+  if (p4Screenshots) {
+    await page.screenshot({ path: p4DarkPath });
+    console.log(`[p4-shot] saved ${p4DarkPath}`);
+  }
+  await p4DiffDialog.getByRole('button', { name: '关闭', exact: true }).first().click();
+  await darkWb.locator('[data-actions-discard]').click();
+  await darkWb.locator('[data-actions-status-badge]').getByText(/只读基线/).first().waitFor({ timeout: 15000 });
+  assert.equal(existsSync(join(sampleProject, '.dyontop', 'actions')), false,
+    'Discard must cleanly remove .dyontop/actions');
+
   // Verify real CAS Publish + reload persistence on isolated secondProject.
   const p3PubCheck = await page.evaluate(async pid => {
     const applied = await window.dyontop.ontology('modeler-apply-ops', {
@@ -1024,6 +1099,29 @@ try {
   assert.ok(p3PubCheck.afterScene.nodes.some(n => n.iri === 'https://example.org/p3/Turbine'),
     'Expected published Turbine class in reloaded TBox scene');
   assert.ok(existsSync(join(secondProject, 'ontology', 'model.ttl')), 'Expected ontology/model.ttl on disk after unbound publish');
+
+  // Verify real Phase 4 CAS Publish + reload persistence on isolated secondProject.
+  const p4PubCheck = await page.evaluate(async pid => {
+    const starter = await window.dyontop.ontology('actions-load-starter', { projectId: pid });
+    if (!starter.ok) return { step: 'starter', starter };
+    const suite = await window.dyontop.ontology('actions-run-suite', { projectId: pid });
+    if (!suite.ok || !suite.allPassed) return { step: 'suite', suite };
+    const published = await window.dyontop.ontology('actions-publish', {
+      projectId: pid,
+      expectedDraftRevision: starter.draftRevision,
+      expectedBaseDigests: starter.baseDigests
+    });
+    const afterScene = await window.dyontop.ontology('actions-scene', { projectId: pid });
+    return { step: 'done', published, afterScene };
+  }, secondAdded.repo.id);
+  assert.equal(p4PubCheck.step, 'done', `Phase 4 CAS publish failed: ${JSON.stringify(p4PubCheck).slice(0, 500)}`);
+  assert.equal(p4PubCheck.published.ok, true, `Phase 4 publish failed: ${JSON.stringify(p4PubCheck.published)}`);
+  assert.equal(p4PubCheck.afterScene.hasDraft, false, 'Expected hasDraft=false after Phase 4 CAS publish');
+  assert.ok(p4PubCheck.afterScene.functions.length >= 2, 'Expected >=2 published ontology functions after reload');
+  assert.ok(p4PubCheck.afterScene.actions.length >= 1, 'Expected >=1 published action contract after reload');
+  assert.ok(existsSync(join(secondProject, 'ontology', 'functions.json')), 'Expected ontology/functions.json on disk');
+  assert.ok(existsSync(join(secondProject, 'ontology', 'actions.ttl')), 'Expected ontology/actions.ttl on disk');
+  assert.ok(existsSync(join(secondProject, 'ontology', 'writes.yaml')), 'Expected ontology/writes.yaml on disk');
 
   // Security assertions: traversal + external import + unconfirmed apply + plaintext secret + symlink escape fail closed.
   const projectId = sampleAdded.repo.id;

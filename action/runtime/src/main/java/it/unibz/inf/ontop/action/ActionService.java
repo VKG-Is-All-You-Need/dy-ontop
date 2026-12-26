@@ -1,6 +1,8 @@
 package it.unibz.inf.ontop.action;
 
 import com.google.common.collect.ImmutableMap;
+import it.unibz.inf.ontop.action.function.FunctionEvaluator;
+import it.unibz.inf.ontop.action.function.OntologyFunctionSpec;
 import it.unibz.inf.ontop.answering.connection.TransactionalQueryExecutor;
 import it.unibz.inf.ontop.answering.reformulation.QueryReformulator;
 import it.unibz.inf.ontop.evaluator.impl.QueryContextImpl;
@@ -14,19 +16,49 @@ import it.unibz.inf.ontop.query.resultset.OntopBindingSet;
 import it.unibz.inf.ontop.utils.R2RMLIRISafeEncoder;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
+import org.eclipse.rdf4j.model.Model;
+import org.eclipse.rdf4j.model.Resource;
+import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.Value;
+import org.eclipse.rdf4j.model.impl.LinkedHashModel;
+import org.eclipse.rdf4j.model.vocabulary.RDF;
+import org.eclipse.rdf4j.model.vocabulary.RDF4J;
+import org.eclipse.rdf4j.model.vocabulary.SHACL;
+import org.eclipse.rdf4j.query.QueryLanguage;
 import org.eclipse.rdf4j.query.impl.MapBindingSet;
+import org.eclipse.rdf4j.query.parser.ParsedTupleQuery;
+import org.eclipse.rdf4j.query.parser.QueryParserUtil;
+import org.eclipse.rdf4j.repository.RepositoryException;
+import org.eclipse.rdf4j.repository.sail.SailRepository;
+import org.eclipse.rdf4j.repository.sail.SailRepositoryConnection;
+import org.eclipse.rdf4j.rio.RDFFormat;
+import org.eclipse.rdf4j.rio.Rio;
+import org.eclipse.rdf4j.sail.memory.MemoryStore;
+import org.eclipse.rdf4j.sail.shacl.ShaclSail;
+import org.eclipse.rdf4j.sail.shacl.ShaclSailValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.sql.DataSource;
+import java.io.StringReader;
+import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
+import java.sql.Savepoint;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -40,16 +72,23 @@ public final class ActionService {
     private final QueryReformulator reformulator;
     private final TransactionalQueryExecutor queries;
     private final RDF4JQueryFactory queryFactory;
+    private final String shapesTurtle;
 
     /** The data source must use the same PostgreSQL primary as the Ontop configuration. */
     public ActionService(DataSource dataSource, OntopStandaloneSQLConfiguration ontology, ActionRegistry registry,
                          byte[] digestKey) throws OBDASpecificationException {
+        this(dataSource, ontology, registry, digestKey, "");
+    }
+
+    public ActionService(DataSource dataSource, OntopStandaloneSQLConfiguration ontology, ActionRegistry registry,
+                         byte[] digestKey, String shapesTurtle) throws OBDASpecificationException {
         this.dataSource = Objects.requireNonNull(dataSource);
         this.registry = Objects.requireNonNull(registry);
         this.digest = new ActionRequestDigest(digestKey);
         this.reformulator = ontology.loadQueryReformulator();
         this.queries = ontology.getInjector().getInstance(TransactionalQueryExecutor.class);
         this.queryFactory = ontology.getInjector().getInstance(RDF4JQueryFactory.class);
+        this.shapesTurtle = shapesTurtle == null ? "" : shapesTurtle;
     }
 
     public List<ActionRegistry.ActionType> list(ActionPrincipal principal) throws ActionExecutionException {
@@ -87,7 +126,7 @@ public final class ActionService {
         }
     }
 
-    /** Resolves inputs, permissions and ASK conditions without claiming an execution or performing DML. */
+    /** Resolves inputs, permissions, Ontology Functions and ASK conditions without claiming an execution or performing DML. */
     public Long validate(ActionPrincipal principal, String actionIri, String version, String targetIri,
                          Map<String, Value> inputs) throws ActionExecutionException {
         verifyPrincipal(principal);
@@ -97,10 +136,168 @@ public final class ActionService {
         Map<String, Value> values = checkedInputs(principal, plan, target, inputs, false);
         addContext(principal, target, values);
         return ActionTransaction.run(dataSource, connection -> {
-            Long reviewedVersion = resolve(connection, principal, plan, values, null, false);
+            Resolution res = resolve(connection, principal, plan, values, null, false, null, new LinkedHashMap<>());
             prepareArguments(plan, values);
-            return reviewedVersion;
+            return res.previousVersion;
         });
+    }
+
+    /** Reads the current target snapshot (expectedOriginals and rowVersion) without executing DML. */
+    public Map<String, Value> captureOriginalSnapshot(ActionPrincipal principal, String actionIri, String version,
+                                                      String targetIri, Map<String, Value> inputs)
+            throws ActionExecutionException {
+        verifyPrincipal(principal);
+        verifyText(version, "actionVersion", 64);
+        IRI target = target(actionIri, targetIri);
+        ActionPlan plan = registry.get(actionIri, version, principal);
+        Map<String, Value> values = checkedInputs(principal, plan, target, inputs, false);
+        addContext(principal, target, values);
+        return ActionTransaction.run(dataSource, connection -> {
+            Map<String, Value> snapshot = new LinkedHashMap<>();
+            Resolution res = resolve(connection, principal, plan, values, null, false, null, snapshot);
+            if (plan.definition.rowVersion != null && values.containsKey(plan.definition.rowVersion)) {
+                snapshot.put(plan.definition.rowVersion, values.get(plan.definition.rowVersion));
+            }
+            for (String param : plan.expectedOriginals.values()) {
+                snapshot.put(param, values.get(param));
+            }
+            if (res.previousVersion != null && !snapshot.containsKey("__syntheticRowVersion")) {
+                snapshot.put("__syntheticRowVersion", ValueType.RDF.createLiteral(Long.toString(res.previousVersion),
+                        org.eclipse.rdf4j.model.vocabulary.XSD.INTEGER));
+            }
+            return Collections.unmodifiableMap(snapshot);
+        });
+    }
+
+    /**
+     * Executes full precondition chain + DML steps + optional ShaclSail postcondition check inside a
+     * transaction savepoint that is ALWAYS rolled back and NEVER writes to dy_action audit tables.
+     */
+    public PreflightDryRunResult preflightDryRun(ActionPrincipal principal, String actionIri, String version,
+                                                 String targetIri, Map<String, Value> inputs,
+                                                 Long expectedVersion,
+                                                 Map<String, Value> pinnedOriginals,
+                                                 String shapesOverrideTurtle)
+            throws ActionExecutionException {
+        verifyPrincipal(principal);
+        verifyText(version, "actionVersion", 64);
+        IRI target = target(actionIri, targetIri);
+        ActionPlan plan = registry.get(actionIri, version, principal);
+        boolean weak = plan.definition.concurrencyMode == ActionPlan.UpdateConcurrencyMode.KEY_ONLY;
+        List<String> sqlPreview = plan.steps.stream().map(s -> s.sql.strip()).collect(Collectors.toUnmodifiableList());
+        String effectiveShapes = (shapesOverrideTurtle != null && !shapesOverrideTurtle.isBlank())
+                ? shapesOverrideTurtle : this.shapesTurtle;
+        Map<String, Value> values = checkedInputs(principal, plan, target, inputs, false);
+        addContext(principal, target, values);
+
+        Map<String, String> resolvedOriginals = new LinkedHashMap<>();
+        Map<String, String> computedFields = new LinkedHashMap<>();
+        Map<String, Integer> affectedRows = new LinkedHashMap<>();
+        List<Map<String, String>> guardFailures = new ArrayList<>();
+        List<String> shaclViolations = new ArrayList<>();
+        Long reviewedVersion = null;
+        boolean rolledBack = false;
+
+        try (Connection connection = dataSource.getConnection()) {
+            boolean originalAutoCommit = connection.getAutoCommit();
+            if (!originalAutoCommit) {
+                throw new SQLException("The Action data source must provide clean connections with autocommit enabled");
+            }
+            connection.setAutoCommit(false);
+            Savepoint savepoint = null;
+            try {
+                try {
+                    savepoint = connection.setSavepoint("dy_preflight");
+                } catch (SQLFeatureNotSupportedException ignored) {
+                    // DuckDB JDBC may omit named savepoints; the enclosing transaction rollback still guarantees zero residue.
+                }
+                Map<String, Value> computedRaw = new LinkedHashMap<>();
+                Resolution res = resolve(connection, principal, plan, values, expectedVersion, false,
+                        pinnedOriginals, computedRaw);
+                reviewedVersion = res.previousVersion;
+                computedRaw.forEach((k, v) -> computedFields.put(k, v == null ? null : v.stringValue()));
+                for (Map.Entry<String, String> entry : plan.expectedOriginals.entrySet()) {
+                    Value origVal = values.get(entry.getValue());
+                    resolvedOriginals.put(entry.getKey(), origVal == null ? null : origVal.stringValue());
+                }
+                if (pinnedOriginals != null) {
+                    for (Map.Entry<String, String> entry : plan.expectedOriginals.entrySet()) {
+                        if (pinnedOriginals.containsKey(entry.getValue())) {
+                            Value pv = pinnedOriginals.get(entry.getValue());
+                            values.put(entry.getValue(), pv);
+                            resolvedOriginals.put(entry.getKey(), pv == null ? null : pv.stringValue());
+                        }
+                    }
+                }
+                var args = prepareArguments(plan, values);
+                affectedRows.putAll(executeSteps(connection, plan, args));
+
+                if (effectiveShapes != null && !effectiveShapes.isBlank()
+                        && plan.steps.get(0).operation != ActionPlan.Operation.DELETE) {
+                    List<String> violations;
+                    try {
+                        violations = validatePostStateShacl(connection, principal, plan, target, effectiveShapes);
+                    } catch (Exception shaclError) {
+                        return new PreflightDryRunResult("INVALID", false, SHACL_POSTCONDITION_FAILED.name(),
+                                "Could not evaluate post-state SHACL shapes: "
+                                        + (shaclError.getMessage() == null ? shaclError.getClass().getSimpleName() : shaclError.getMessage()),
+                                plan.definition.concurrencyMode, weak, reviewedVersion,
+                                sqlPreview, resolvedOriginals, computedFields, affectedRows,
+                                List.of(), guardFailures, List.of(), true);
+                    }
+                    if (!violations.isEmpty()) {
+                        shaclViolations.addAll(violations);
+                        return new PreflightDryRunResult("INVALID", false, SHACL_POSTCONDITION_FAILED.name(),
+                                violations.get(0), plan.definition.concurrencyMode, weak, reviewedVersion,
+                                sqlPreview, resolvedOriginals, computedFields, affectedRows,
+                                List.of(), guardFailures, shaclViolations, true);
+                    }
+                }
+
+                return new PreflightDryRunResult("VALID", true, "",
+                        weak ? "Preflight passed with weak KEY_ONLY concurrency warning."
+                                : "Preflight dry-run passed and rolled back cleanly.",
+                        plan.definition.concurrencyMode, weak, reviewedVersion,
+                        sqlPreview, resolvedOriginals, computedFields, affectedRows,
+                        List.of(), guardFailures, shaclViolations, true);
+            } catch (ActionExecutionException failure) {
+                if (failure.getCode() == PRECONDITION_FAILED) {
+                    Map<String, String> gf = new LinkedHashMap<>();
+                    gf.put("code", failure.getViolationCode().isEmpty() ? "SPARQL_GUARD" : failure.getViolationCode());
+                    gf.put("message", failure.getMessage());
+                    guardFailures.add(gf);
+                }
+                return new PreflightDryRunResult("INVALID", false, failure.getCode().name(),
+                        failure.getMessage(), plan.definition.concurrencyMode, weak, reviewedVersion,
+                        sqlPreview, resolvedOriginals, computedFields, affectedRows,
+                        failure.getConflictColumns(), guardFailures, shaclViolations, true);
+            } finally {
+                try {
+                    if (savepoint != null) {
+                        try {
+                            connection.rollback(savepoint);
+                        } catch (SQLException ignored) {
+                            // Fall through to full transaction rollback below.
+                        }
+                    }
+                    connection.rollback();
+                    rolledBack = true;
+                } catch (SQLException rollbackError) {
+                    LOGGER.warn("Could not roll back preflight dry-run transaction", rollbackError);
+                }
+                try {
+                    connection.setAutoCommit(true);
+                } catch (SQLException ignored) {
+                    // Connection discarded by pool on close.
+                }
+            }
+        } catch (SQLException | OntopQueryEngineException | RuntimeException e) {
+            return new PreflightDryRunResult("INVALID", false, EXECUTION_FAILED.name(),
+                    e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(),
+                    plan.definition.concurrencyMode, weak, reviewedVersion,
+                    sqlPreview, resolvedOriginals, computedFields, affectedRows,
+                    List.of(), guardFailures, shaclViolations, rolledBack);
+        }
     }
 
     /** Checks the target and preconditions that can be resolved before all required inputs are supplied. */
@@ -113,7 +310,7 @@ public final class ActionService {
         Map<String, Value> values = checkedInputs(principal, plan, target, inputs, true);
         addContext(principal, target, values);
         ActionTransaction.run(dataSource, connection -> {
-            resolve(connection, principal, plan, values, null, true);
+            resolve(connection, principal, plan, values, null, true, null, new LinkedHashMap<>());
             prepareArguments(plan, values);
             return null;
         });
@@ -182,7 +379,8 @@ public final class ActionService {
         if (!ActionExecutionStore.reserve(connection, principal, definition, idempotencyKey, executionId, targetIri, hash)) {
             return ActionExecutionStore.replay(connection, principal, definition.iri, idempotencyKey, hash, legacyHash);
         }
-        Long previousVersion = resolve(connection, principal, plan, values, expectedVersion, false);
+        Resolution res = resolve(connection, principal, plan, values, expectedVersion, false, null, new LinkedHashMap<>());
+        Long previousVersion = res.previousVersion;
         var primary = plan.steps.get(0);
         Long rowVersion = primary.initialVersion;
         if (primary.operation == ActionPlan.Operation.UPDATE) {
@@ -199,14 +397,20 @@ public final class ActionService {
         return result;
     }
 
-    private Long resolve(Connection connection, ActionPrincipal principal, ActionPlan plan, Map<String, Value> values,
-                         Long expectedVersion, boolean allowMissing) throws OntopQueryEngineException, ActionExecutionException {
+    private static final class Resolution {
+        final Long previousVersion;
+
+        Resolution(Long previousVersion) {
+            this.previousVersion = previousVersion;
+        }
+    }
+
+    private Resolution resolve(Connection connection, ActionPrincipal principal, ActionPlan plan,
+                               Map<String, Value> values, Long expectedVersion, boolean allowMissing,
+                               Map<String, Value> pinnedOriginals, Map<String, Value> computedOut)
+            throws OntopQueryEngineException, ActionExecutionException {
         var definition = plan.definition;
-        var context = reformulator.getQueryContextFactory().create(ImmutableMap.of(
-                QueryContextImpl.USER_HTTP_HEADER_LOWERCASE, principal.getActorId(),
-                QueryContextImpl.ROLES_HTTP_HEADER_LOWERCASE, principal.getRoles().stream()
-                        .filter(role -> role.matches("[A-Za-z_][A-Za-z0-9_.:-]{0,63}"))
-                        .sorted().collect(Collectors.joining(","))));
+        var context = queryContext(principal);
         if (plan.selection != null && (!allowMissing || values.keySet().containsAll(plan.selection.inputs))) {
             var selection = plan.selection;
             var select = queryFactory.createSelectQuery(selection.sparql, selection.query, bindings(selection.inputs, values));
@@ -219,11 +423,49 @@ public final class ActionService {
             }
             bindDerived(rows.get(0), selection, definition, values);
         }
-        Long previousVersion = definition.rowVersion == null || allowMissing && !values.containsKey(definition.rowVersion)
-                ? null : version(values.get(definition.rowVersion));
-        if (expectedVersion != null && !expectedVersion.equals(previousVersion)) {
-            throw new ActionExecutionException(WRITE_CONFLICT, "The reviewed target version has changed");
+
+        Long previousVersion;
+        if (definition.rowVersion == null) {
+            // Synthetic monotonic version keeps dy_action.success_audit CHECK (row_version = previous_version + 1) intact.
+            previousVersion = definition.mode == ActionPlan.Mode.EXISTING ? 0L : null;
+        } else {
+            previousVersion = allowMissing && !values.containsKey(definition.rowVersion)
+                    ? null : version(values.get(definition.rowVersion));
         }
+
+        if (expectedVersion != null && !expectedVersion.equals(previousVersion)) {
+            throw new ActionExecutionException(WRITE_CONFLICT, "The reviewed target version has changed",
+                    definition.rowVersion == null ? List.of() : List.of(definition.rowVersion));
+        }
+
+        // Fixed precondition order: (1) DERIVED_PROPERTY functions, (2) PRECONDITION_GUARD functions, (3) SPARQL ASK guards.
+        var derivedSpecs = registry.getFunctions().derivedForClass(definition.targetClass.stringValue());
+        if (!derivedSpecs.isEmpty() || !definition.functionGuards.isEmpty()) {
+            Map<String, Value> rdfProps = fetchFunctionProperties(connection, context, definition, values, derivedSpecs, allowMissing);
+            Map<String, Value> derivedByProp = new LinkedHashMap<>();
+            for (OntologyFunctionSpec fn : derivedSpecs) {
+                if (allowMissing && !hasRequiredActionParams(fn, values)) continue;
+                Map<String, Value> fnBindings = bindFunctionInputs(fn, rdfProps, derivedByProp, values);
+                Value computed = FunctionEvaluator.evaluateDerived(fn, fnBindings);
+                if (computed != null) {
+                    derivedByProp.put(fn.getOutputPropertyIri(), computed);
+                }
+                computedOut.put(fn.getId(), computed);
+            }
+            for (String guardId : definition.functionGuards) {
+                OntologyFunctionSpec guardFn = registry.getFunctions().get(guardId).orElseThrow(() ->
+                        new ActionExecutionException(ACTION_UNAVAILABLE, "Missing functionGuard " + guardId));
+                if (allowMissing && !hasRequiredActionParams(guardFn, values)) continue;
+                Map<String, Value> fnBindings = bindFunctionInputs(guardFn, rdfProps, derivedByProp, values);
+                FunctionEvaluator.GuardOutcome outcome = FunctionEvaluator.evaluateGuard(guardFn, fnBindings);
+                if (!outcome.isPassed()) {
+                    throw new ActionExecutionException(PRECONDITION_FAILED,
+                            "[" + outcome.getViolationCode() + "] " + outcome.getMessage(),
+                            outcome.getViolationCode());
+                }
+            }
+        }
+
         for (var guard : definition.guards) {
             if (allowMissing && !values.keySet().containsAll(guard.inputs)) continue;
             var ask = queryFactory.createAskQuery(guard.sparql, guard.query, bindings(guard.inputs, values));
@@ -231,7 +473,187 @@ public final class ActionService {
                 throw new ActionExecutionException(PRECONDITION_FAILED, "Action precondition failed: " + guard.name);
             }
         }
-        return previousVersion;
+        return new Resolution(previousVersion);
+    }
+
+    private boolean hasRequiredActionParams(OntologyFunctionSpec fn, Map<String, Value> values) {
+        for (OntologyFunctionSpec.InputBinding b : fn.getInputs().values()) {
+            if (b.getSourceKind() == OntologyFunctionSpec.InputSourceKind.ACTION_PARAM
+                    && !values.containsKey(b.getSourceRef())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Map<String, Value> bindFunctionInputs(OntologyFunctionSpec fn,
+                                                  Map<String, Value> rdfProps,
+                                                  Map<String, Value> derivedByProp,
+                                                  Map<String, Value> actionValues) {
+        Map<String, Value> out = new LinkedHashMap<>();
+        for (OntologyFunctionSpec.InputBinding binding : fn.getInputs().values()) {
+            if (binding.getSourceKind() == OntologyFunctionSpec.InputSourceKind.ACTION_PARAM) {
+                out.put(binding.getVarName(), actionValues.get(binding.getSourceRef()));
+            } else {
+                String propIri = binding.getSourceRef();
+                out.put(binding.getVarName(), derivedByProp.containsKey(propIri)
+                        ? derivedByProp.get(propIri) : rdfProps.get(propIri));
+            }
+        }
+        return out;
+    }
+
+    private Map<String, Value> fetchFunctionProperties(Connection connection,
+                                                       it.unibz.inf.ontop.evaluator.QueryContext context,
+                                                       ActionPlan.Definition definition,
+                                                       Map<String, Value> values,
+                                                       List<OntologyFunctionSpec> derivedSpecs,
+                                                       boolean allowMissing)
+            throws OntopQueryEngineException {
+        Map<String, Value> props = new LinkedHashMap<>();
+        if (definition.mode != ActionPlan.Mode.EXISTING) {
+            return props;
+        }
+        Set<String> propIris = new LinkedHashSet<>();
+        for (OntologyFunctionSpec fn : derivedSpecs) {
+            for (OntologyFunctionSpec.InputBinding b : fn.getInputs().values()) {
+                if (b.getSourceKind() == OntologyFunctionSpec.InputSourceKind.PROPERTY_IRI) {
+                    propIris.add(b.getSourceRef());
+                }
+            }
+        }
+        for (String guardId : definition.functionGuards) {
+            registry.getFunctions().get(guardId).ifPresent(fn -> {
+                for (OntologyFunctionSpec.InputBinding b : fn.getInputs().values()) {
+                    if (b.getSourceKind() == OntologyFunctionSpec.InputSourceKind.PROPERTY_IRI) {
+                        propIris.add(b.getSourceRef());
+                    }
+                }
+            });
+        }
+        if (propIris.isEmpty() || !values.containsKey("target") || !values.containsKey("tenant")) {
+            return props;
+        }
+        List<String> iris = new ArrayList<>(propIris);
+        StringBuilder selectVars = new StringBuilder();
+        StringBuilder optionals = new StringBuilder();
+        for (int i = 0; i < iris.size(); i++) {
+            String v = "p" + i;
+            if (i > 0) selectVars.append(' ');
+            selectVars.append('?').append(v);
+            optionals.append(" OPTIONAL { ?target <").append(iris.get(i)).append("> ?").append(v).append(" . }");
+        }
+        String sparql = "SELECT " + selectVars + " WHERE { ?target a <" + definition.targetClass.stringValue()
+                + "> ; <" + definition.tenantPredicate.stringValue() + "> ?tenant ." + optionals + " }";
+        ParsedTupleQuery parsed = QueryParserUtil.parseTupleQuery(QueryLanguage.SPARQL, sparql, null);
+        var select = queryFactory.createSelectQuery(sparql, parsed, bindings(List.of("target", "tenant"), values));
+        var rows = queries.executeSelect(connection, reformulator, select, context, 2);
+        if (!rows.isEmpty()) {
+            OntopBindingSet row = rows.get(0);
+            for (int i = 0; i < iris.size(); i++) {
+                var term = row.getConstant("p" + i);
+                if (term instanceof IRIConstant) {
+                    props.put(iris.get(i), ValueType.iri(((IRIConstant) term).getIRI().getIRIString()));
+                } else if (term instanceof RDFLiteralConstant) {
+                    var lit = (RDFLiteralConstant) term;
+                    props.put(iris.get(i), ValueType.RDF.createLiteral(
+                            lit.getValue(), ValueType.iri(lit.getType().getIRI().getIRIString())));
+                }
+            }
+        }
+        return props;
+    }
+
+    private List<String> validatePostStateShacl(Connection connection, ActionPrincipal principal,
+                                                ActionPlan plan, IRI target, String shapesTurtle)
+            throws Exception {
+        Model shapesModel = Rio.parse(new StringReader(shapesTurtle), "https://example.org/dy-ontop/base/", RDFFormat.TURTLE);
+        Set<IRI> pathPreds = new LinkedHashSet<>();
+        for (Statement st : shapesModel.filter(null, SHACL.PATH, null)) {
+            if (st.getObject() instanceof IRI) {
+                pathPreds.add((IRI) st.getObject());
+            }
+        }
+        Model targetGraph = new LinkedHashModel();
+        targetGraph.add(target, RDF.TYPE, plan.definition.targetClass);
+        if (!pathPreds.isEmpty()) {
+            List<IRI> preds = new ArrayList<>(pathPreds);
+            StringBuilder vars = new StringBuilder();
+            StringBuilder opts = new StringBuilder();
+            for (int i = 0; i < preds.size(); i++) {
+                if (i > 0) vars.append(' ');
+                vars.append("?s").append(i);
+                opts.append(" OPTIONAL { ?target <").append(preds.get(i).stringValue()).append("> ?s").append(i).append(" . }");
+            }
+            String sparql = "SELECT " + vars + " WHERE { ?target a <" + plan.definition.targetClass.stringValue()
+                    + "> ." + opts + " }";
+            ParsedTupleQuery parsed = QueryParserUtil.parseTupleQuery(QueryLanguage.SPARQL, sparql, null);
+            MapBindingSet bs = new MapBindingSet();
+            bs.addBinding("target", target);
+            var rows = queries.executeSelect(connection, reformulator,
+                    queryFactory.createSelectQuery(sparql, parsed, bs), queryContext(principal), 2);
+            if (!rows.isEmpty()) {
+                OntopBindingSet row = rows.get(0);
+                for (int i = 0; i < preds.size(); i++) {
+                    var term = row.getConstant("s" + i);
+                    if (term instanceof IRIConstant) {
+                        targetGraph.add(target, preds.get(i), ValueType.iri(((IRIConstant) term).getIRI().getIRIString()));
+                    } else if (term instanceof RDFLiteralConstant) {
+                        var lit = (RDFLiteralConstant) term;
+                        targetGraph.add(target, preds.get(i), ValueType.RDF.createLiteral(
+                                lit.getValue(), ValueType.iri(lit.getType().getIRI().getIRIString())));
+                    }
+                }
+            }
+        }
+        ShaclSail sail = new ShaclSail(new MemoryStore());
+        SailRepository repo = new SailRepository(sail);
+        repo.init();
+        try (SailRepositoryConnection shaclConn = repo.getConnection()) {
+            shaclConn.begin();
+            shaclConn.add(shapesModel, RDF4J.SHACL_SHAPE_GRAPH);
+            shaclConn.commit();
+            shaclConn.begin();
+            shaclConn.add(targetGraph);
+            try {
+                shaclConn.commit();
+                return List.of();
+            } catch (RepositoryException ex) {
+                if (ex.getCause() instanceof ShaclSailValidationException) {
+                    Model report = ((ShaclSailValidationException) ex.getCause()).validationReportAsModel();
+                    List<String> msgs = new ArrayList<>();
+                    for (Statement st : report.filter(null, RDF.TYPE, SHACL.VALIDATION_RESULT)) {
+                        Resource vr = st.getSubject();
+                        String msg = firstObject(report, vr, SHACL.RESULT_MESSAGE);
+                        String path = firstObject(report, vr, SHACL.RESULT_PATH);
+                        String val = firstObject(report, vr, SHACL.VALUE);
+                        msgs.add((msg.isEmpty() ? "SHACL postcondition violated" : msg)
+                                + (path.isEmpty() ? "" : " [" + path + "]")
+                                + (val.isEmpty() ? "" : " value=" + val));
+                    }
+                    shaclConn.rollback();
+                    return msgs.isEmpty() ? List.of("SHACL postcondition violated") : msgs;
+                }
+                throw ex;
+            }
+        } finally {
+            repo.shutDown();
+        }
+    }
+
+    private static String firstObject(Model m, Resource s, IRI p) {
+        for (Statement st : m.filter(s, p, null)) {
+            return st.getObject().stringValue();
+        }
+        return "";
+    }
+
+    private it.unibz.inf.ontop.evaluator.QueryContext queryContext(ActionPrincipal principal) {
+        return reformulator.getQueryContextFactory().create(ImmutableMap.of(
+                QueryContextImpl.USER_HTTP_HEADER_LOWERCASE, principal.getActorId(),
+                QueryContextImpl.ROLES_HTTP_HEADER_LOWERCASE, principal.getRoles().stream()
+                        .filter(role -> role.matches("[A-Za-z_][A-Za-z0-9_.:-]{0,63}"))
+                        .sorted().collect(Collectors.joining(","))));
     }
 
     private static Map<String, Value> bindInputs(ActionPlan.Definition definition, Map<String, Value> inputs,
@@ -328,7 +750,7 @@ public final class ActionService {
         return arguments;
     }
 
-    private static Map<String, Integer> executeSteps(Connection connection, ActionPlan plan, List<List<Object>> arguments)
+    private Map<String, Integer> executeSteps(Connection connection, ActionPlan plan, List<List<Object>> arguments)
             throws ActionExecutionException, SQLException {
         var counts = new LinkedHashMap<String, Integer>();
         for (int index = 0; index < plan.steps.size(); index++) {
@@ -339,7 +761,7 @@ public final class ActionService {
                 }
                 int changed = statement.executeUpdate();
                 if (index == 0 && changed == 0 && step.operation != ActionPlan.Operation.INSERT) {
-                    throw new ActionExecutionException(WRITE_CONFLICT, "The target changed before the guarded write");
+                    throw diagnoseZeroRowConflict(connection, plan, step, arguments.get(0));
                 }
                 if (changed < step.min || changed > step.max) {
                     throw new ActionExecutionException(EXECUTION_FAILED, "Unexpected row count for step " + step.id);
@@ -353,6 +775,71 @@ public final class ActionService {
             }
         }
         return counts;
+    }
+
+    private ActionExecutionException diagnoseZeroRowConflict(Connection connection, ActionPlan plan,
+                                                             ActionPlan.Step step, List<Object> step0Args) {
+        SqlActionTemplate.Relation rel = registry.relation(step.table);
+        if (rel == null) {
+            return new ActionExecutionException(WRITE_CONFLICT, "The target changed before the guarded write");
+        }
+        Integer tenantIdx = step.conditionSlotIndexes.get(rel.tenant);
+        Integer keyIdx = step.conditionSlotIndexes.get(rel.key);
+        if (tenantIdx == null || keyIdx == null) {
+            return new ActionExecutionException(WRITE_CONFLICT, "The target changed before the guarded write");
+        }
+        String probeSql = "SELECT * FROM " + step.table + " WHERE " + rel.tenant + " = ? AND " + rel.key + " = ?";
+        try (PreparedStatement ps = connection.prepareStatement(probeSql)) {
+            ValueType.bind(ps, 1, step.slots.get(tenantIdx).type, step0Args.get(tenantIdx));
+            ValueType.bind(ps, 2, step.slots.get(keyIdx).type, step0Args.get(keyIdx));
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return new ActionExecutionException(TARGET_UNAVAILABLE, "Target row was concurrently deleted");
+                }
+                List<String> conflicted = new ArrayList<>();
+                for (Map.Entry<String, Integer> entry : step.conditionSlotIndexes.entrySet()) {
+                    String col = entry.getKey();
+                    if (col.equals(rel.tenant) || col.equals(rel.key)) {
+                        continue;
+                    }
+                    Object expected = step0Args.get(entry.getValue());
+                    Object actual = rs.getObject(col);
+                    if (!jdbcValuesEqual(expected, actual)) {
+                        conflicted.add(col);
+                    }
+                }
+                String detail = conflicted.isEmpty()
+                        ? "The target changed before the guarded write"
+                        : "The target changed before the guarded write (conflicting columns: "
+                                + String.join(", ", conflicted) + ")";
+                return new ActionExecutionException(WRITE_CONFLICT, detail, conflicted);
+            }
+        } catch (SQLException e) {
+            LOGGER.warn("Could not diagnose zero-row conflict on {}", step.table, e);
+            return new ActionExecutionException(WRITE_CONFLICT, "The target changed before the guarded write");
+        }
+    }
+
+    private static boolean jdbcValuesEqual(Object expected, Object actual) {
+        if (expected == null || actual == null) {
+            return expected == actual;
+        }
+        if (expected instanceof Number && actual instanceof Number) {
+            return new BigDecimal(expected.toString()).compareTo(new BigDecimal(actual.toString())) == 0;
+        }
+        if (expected instanceof OffsetDateTime && actual instanceof OffsetDateTime) {
+            return ((OffsetDateTime) expected).toInstant().equals(((OffsetDateTime) actual).toInstant());
+        }
+        if (expected instanceof OffsetDateTime && actual instanceof java.sql.Timestamp) {
+            return ((OffsetDateTime) expected).toInstant().equals(((java.sql.Timestamp) actual).toInstant());
+        }
+        if (expected instanceof LocalDate && actual instanceof java.sql.Date) {
+            return expected.equals(((java.sql.Date) actual).toLocalDate());
+        }
+        if (expected instanceof Instant && actual instanceof java.sql.Timestamp) {
+            return expected.equals(((java.sql.Timestamp) actual).toInstant());
+        }
+        return Objects.equals(expected.toString(), actual.toString());
     }
 
     private void recordAttempt(ActionPrincipal principal, String iri, String version, String target,

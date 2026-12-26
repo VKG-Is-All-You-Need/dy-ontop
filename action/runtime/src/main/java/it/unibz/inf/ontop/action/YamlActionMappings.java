@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import it.unibz.inf.ontop.action.function.FunctionCatalog;
 import org.eclipse.rdf4j.query.QueryLanguage;
 import org.eclipse.rdf4j.query.parser.QueryParserUtil;
 
@@ -22,6 +23,7 @@ import static it.unibz.inf.ontop.action.TurtleActions.require;
 
 final class YamlActionMappings {
     private static final int MAX_FILE_BYTES = 1_048_576;
+    private static final Set<String> DIALECTS = Set.of("postgresql", "duckdb");
     private static final YAMLFactory YAML = YAMLFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
     private static final ObjectMapper READER = new ObjectMapper(YAML)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
@@ -32,10 +34,17 @@ final class YamlActionMappings {
 
     static ActionRegistry compile(String dataSource, Map<List<String>, ActionPlan.Definition> definitions,
                                   InputStream input) throws IOException {
-        return new YamlActionMappings().release(dataSource, definitions, read(input));
+        return compile(dataSource, definitions, input, FunctionCatalog.empty());
     }
 
-    private ActionRegistry release(String dataSource, Map<List<String>, ActionPlan.Definition> definitions, JsonNode root) {
+    static ActionRegistry compile(String dataSource, Map<List<String>, ActionPlan.Definition> definitions,
+                                  InputStream input, FunctionCatalog functions) throws IOException {
+        return new YamlActionMappings().release(dataSource, definitions, read(input),
+                functions == null ? FunctionCatalog.empty() : functions);
+    }
+
+    private ActionRegistry release(String dataSource, Map<List<String>, ActionPlan.Definition> definitions,
+                                   JsonNode root, FunctionCatalog functions) {
         fields(root, "schemaVersion", "mappings", "relations", "policies", "iriRules");
         require(integer(root, "schemaVersion") == 1, "Unsupported Action mapping schema version");
 
@@ -47,7 +56,8 @@ final class YamlActionMappings {
             JsonNode columns = entry.getValue();
             fields(columns, "tenantColumn", "keyColumn", "versionColumn");
             relations.put(table, new SqlActionTemplate.Relation(text(columns, "tenantColumn"), text(columns, "keyColumn"),
-                    columns.has("versionColumn") ? text(columns, "versionColumn") : null));
+                    columns.has("versionColumn") && !columns.get("versionColumn").isNull()
+                            ? text(columns, "versionColumn") : null));
         });
         JsonNode declaredPolicies = required(root, "policies");
         require(declaredPolicies.isObject(), "policies must contain policy IRIs");
@@ -85,15 +95,30 @@ final class YamlActionMappings {
             }
         }
         require(plans.keySet().equals(definitions.keySet()), "Each Action definition must have exactly one mapping");
-        return new ActionRegistry(plans, relations);
+        return new ActionRegistry(plans, relations, functions);
     }
 
     private ActionPlan compilePlan(String dataSource, ActionPlan.Definition definition, JsonNode mapping) {
-        fields(mapping, "actionIri", "actionVersion", "dataSource", "dialect", "bindings", "steps");
+        fields(mapping, "actionIri", "actionVersion", "dataSource", "dialect", "bindings", "expectedOriginals", "steps");
         require(text(mapping, "dataSource").equals(dataSource), "Mapping targets a different data source");
-        require(text(mapping, "dialect").equals("postgresql"), "Unsupported Action SQL dialect");
+        String dialect = text(mapping, "dialect");
+        require(DIALECTS.contains(dialect), "Unsupported Action SQL dialect " + dialect);
         Set<String> roles = policies.get(definition.policy);
         require(roles != null, "Unknown policy " + definition.policy);
+
+        Map<String, String> expectedOriginals = new LinkedHashMap<>();
+        if (mapping.has("expectedOriginals")) {
+            JsonNode origNode = required(mapping, "expectedOriginals");
+            require(origNode.isObject(), "expectedOriginals must be a column-to-parameter map");
+            origNode.fields().forEachRemaining(entry -> {
+                String col = SqlActionTemplate.identifier(entry.getKey());
+                String paramName = TurtleActions.name(text(entry.getValue()));
+                ActionPlan.Parameter param = definition.parameters.get(paramName);
+                require(param != null && param.derived,
+                        "expectedOriginals parameter must be a declared derived parameter: " + paramName);
+                expectedOriginals.put(col, paramName);
+            });
+        }
 
         String template = null;
         ActionPlan.Selection selection = null;
@@ -111,6 +136,7 @@ final class YamlActionMappings {
             SparqlActionTemplates.verifySelection(definition, selection);
         } else {
             require(!mapping.has("bindings"), "Create uses input keys instead of SELECT bindings");
+            require(expectedOriginals.isEmpty(), "Create cannot define expectedOriginals");
             template = iriRules.get(definition.iriRule);
             require(template != null, "Unknown target IRI rule " + definition.iriRule);
         }
@@ -118,11 +144,13 @@ final class YamlActionMappings {
         for (var guard : definition.guards) {
             SparqlActionTemplates.verifyGuard(definition, guard);
         }
-        List<ActionPlan.Step> steps = compileSteps(definition, array(required(mapping, "steps")));
-        return new ActionPlan(definition, roles, template, selection, steps);
+        List<ActionPlan.Step> steps = compileSteps(definition, expectedOriginals, array(required(mapping, "steps")));
+        return new ActionPlan(definition, roles, template, selection, steps, dialect, expectedOriginals);
     }
 
-    private List<ActionPlan.Step> compileSteps(ActionPlan.Definition definition, Iterable<JsonNode> specifications) {
+    private List<ActionPlan.Step> compileSteps(ActionPlan.Definition definition,
+                                               Map<String, String> expectedOriginals,
+                                               Iterable<JsonNode> specifications) {
         var steps = new ArrayList<ActionPlan.Step>();
         var ids = new HashSet<String>();
         String primary = null;
@@ -151,7 +179,7 @@ final class YamlActionMappings {
             } else {
                 require(!template.table.equals(primary), "Additional steps must use dependent relations");
             }
-            Long initialVersion = template.verify(relation, definition, slots, first);
+            Long initialVersion = template.verify(relation, definition, expectedOriginals, slots, first);
             steps.add(new ActionPlan.Step(id, template, sql, slots, min, max, initialVersion));
         }
         require(!steps.isEmpty(), "The Action must contain a SQL step");

@@ -37,29 +37,38 @@ public class StudioMcpSchemaSnapshotTest {
         }
         assertFalse("workspace_apply must never be exposed via MCP", names.contains("workspace_apply"));
         assertFalse("workspace_ontology_publish must never be exposed via MCP", names.contains("workspace_ontology_publish"));
+        assertFalse("workspace_function_action_publish must never be exposed via MCP", names.contains("workspace_function_action_publish"));
         int total = names.size();
-        assertTrue(total >= 8);
-        assertEquals("workspace_sources_list", names.get(total - 8));
-        assertEquals("workspace_source_catalog", names.get(total - 7));
-        assertEquals("workspace_source_sample", names.get(total - 6));
-        assertEquals("workspace_pipeline_list", names.get(total - 5));
-        assertEquals("workspace_pipeline_inspect", names.get(total - 4));
-        assertEquals("workspace_pipeline_propose", names.get(total - 3));
-        assertEquals("workspace_ontology_inspect", names.get(total - 2));
-        assertEquals("workspace_ontology_propose", names.get(total - 1));
-        for (int i = total - 8; i < total - 3; i++) {
+        assertEquals("Expected 37 standard MCP tools", 37, total);
+        assertEquals("workspace_sources_list", names.get(total - 10));
+        assertEquals("workspace_source_catalog", names.get(total - 9));
+        assertEquals("workspace_source_sample", names.get(total - 8));
+        assertEquals("workspace_pipeline_list", names.get(total - 7));
+        assertEquals("workspace_pipeline_inspect", names.get(total - 6));
+        assertEquals("workspace_pipeline_propose", names.get(total - 5));
+        assertEquals("workspace_ontology_inspect", names.get(total - 4));
+        assertEquals("workspace_ontology_propose", names.get(total - 3));
+        assertEquals("workspace_function_action_inspect", names.get(total - 2));
+        assertEquals("workspace_function_action_propose", names.get(total - 1));
+        for (int i = total - 10; i < total - 5; i++) {
             assertTrue("Read-only source/pipeline MCP tools must set readOnlyHint=true: " + names.get(i),
                     parsed.path("result").path("tools").get(i).path("annotations").path("readOnlyHint").asBoolean());
         }
         assertFalse("workspace_pipeline_propose stages a draft and must set readOnlyHint=false",
-                parsed.path("result").path("tools").get(total - 3).path("annotations").path("readOnlyHint").asBoolean());
+                parsed.path("result").path("tools").get(total - 5).path("annotations").path("readOnlyHint").asBoolean());
         assertTrue("workspace_ontology_inspect must set readOnlyHint=true",
-                parsed.path("result").path("tools").get(total - 2).path("annotations").path("readOnlyHint").asBoolean());
+                parsed.path("result").path("tools").get(total - 4).path("annotations").path("readOnlyHint").asBoolean());
         assertFalse("workspace_ontology_propose stages a draft and must set readOnlyHint=false",
+                parsed.path("result").path("tools").get(total - 3).path("annotations").path("readOnlyHint").asBoolean());
+        assertTrue("workspace_function_action_inspect must set readOnlyHint=true",
+                parsed.path("result").path("tools").get(total - 2).path("annotations").path("readOnlyHint").asBoolean());
+        assertFalse("workspace_function_action_propose stages a draft and must set readOnlyHint=false",
                 parsed.path("result").path("tools").get(total - 1).path("annotations").path("readOnlyHint").asBoolean());
 
         String standardDigest = sha256Hex(first);
         String botTools = captureToolsList(project, data, true);
+        JsonNode botParsed = JSON.readTree(botTools);
+        assertEquals("Expected 22 bot MCP tools", 22, botParsed.path("result").path("tools").size());
         String botDigest = sha256Hex(botTools);
         assertEquals("Bot tools/list must also be deterministic", botDigest, sha256Hex(captureToolsList(project, data, true)));
         assertTrue(botTools.contains("workspace_sources_list"));
@@ -68,9 +77,13 @@ public class StudioMcpSchemaSnapshotTest {
         assertTrue(botTools.contains("workspace_pipeline_list"));
         assertTrue(botTools.contains("workspace_pipeline_inspect"));
         assertTrue(botTools.contains("workspace_ontology_inspect"));
+        assertTrue(botTools.contains("workspace_function_action_inspect"));
         assertFalse("workspace_pipeline_propose must NOT be exposed to bot tools", botTools.contains("workspace_pipeline_propose"));
         assertFalse("workspace_ontology_propose must NOT be exposed to bot tools", botTools.contains("workspace_ontology_propose"));
         assertFalse("workspace_ontology_publish must NOT be exposed to bot tools", botTools.contains("workspace_ontology_publish"));
+        assertFalse("workspace_function_action_propose must NOT be exposed to bot tools", botTools.contains("workspace_function_action_propose"));
+        assertFalse("workspace_function_action_publish must NOT be exposed to bot tools", botTools.contains("workspace_function_action_publish"));
+        assertFalse("workspace_apply must NOT be exposed to bot tools", botTools.contains("workspace_apply"));
 
         // Lock digests once verified during this run (printed on mismatch for explicit review).
         String expectedStandard = System.getProperty("dyontop.test.printMcpDigest") != null ? standardDigest : EXPECTED_STANDARD_DIGEST;
@@ -85,8 +98,8 @@ public class StudioMcpSchemaSnapshotTest {
         }
     }
 
-    private static final String EXPECTED_STANDARD_DIGEST = "78835302b97d976cf45f34e866b92472b48dc6d1432d2ee7f01cb8adf6072f59";
-    private static final String EXPECTED_BOT_DIGEST = "1e848de1dbe2ba92434fe46b811f07847b5a1b141dace84adc8b5959567adc44";
+    private static final String EXPECTED_STANDARD_DIGEST = "ed59521ab19567cee519419996add45057d6acdc2191f4d10ad04e0e5a48a811";
+    private static final String EXPECTED_BOT_DIGEST = "fe3910022ffc6ff19790e937a4019521fd6caff92fcce49bfae66029cf20a2ec";
 
     private static String captureToolsList(Path project, Path data, boolean bot) throws Exception {
         String input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}\n"

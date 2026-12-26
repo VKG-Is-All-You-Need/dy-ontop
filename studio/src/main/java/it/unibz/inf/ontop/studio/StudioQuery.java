@@ -2,9 +2,12 @@ package it.unibz.inf.ontop.studio;
 
 import com.google.common.collect.ImmutableMultimap;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import it.unibz.inf.ontop.action.ActionRegistry;
 import it.unibz.inf.ontop.action.WorkflowConfiguration;
+import it.unibz.inf.ontop.action.function.FunctionCatalog;
 import it.unibz.inf.ontop.injection.OntopSQLOWLAPIConfiguration;
 import it.unibz.inf.ontop.rdf4j.repository.OntopRepository;
 import org.eclipse.rdf4j.model.BNode;
@@ -57,7 +60,8 @@ final class StudioQuery implements AutoCloseable {
     }
 
     private ObjectNode evaluate(StudioWorkspace workspace, Properties jdbc, String mode, StudioRun trace) throws Exception {
-        if (mode.equals("validate") && (workspace.has("definitions") || workspace.has("writes") || workspace.has("workflows"))) {
+        if (mode.equals("validate") && (workspace.has("definitions") || workspace.has("writes")
+                || workspace.has("workflows") || workspace.has("functions"))) {
             trace.step("actions", "Validate Actions and workflows", () -> {
                 validateActions(workspace, jdbc);
                 return null;
@@ -127,15 +131,46 @@ final class StudioQuery implements AutoCloseable {
 
     static void validateActions(StudioWorkspace workspace, Properties jdbc) throws Exception {
         var deployment = workspace.properties("server");
-        String dataSource = deployment.getProperty("data-source", "orders");
-        var registry = ActionRegistry.load(dataSource, workspace.bytes("definitions"), workspace.bytes("writes"));
-        var ontology = configuration(workspace, jdbc).loadInputOntology()
-                .orElseThrow(() -> new IllegalArgumentException("Action validation requires an ontology"));
+        String dataSource = deployment.getProperty("data-source", "").strip();
+        if (dataSource.isEmpty()) {
+            dataSource = workspace.has("writes") ? inferDataSource(workspace.get("writes")) : "orders";
+        }
+        FunctionCatalog functions = workspace.has("functions")
+                ? FunctionCatalog.load(workspace.bytes("functions"))
+                : FunctionCatalog.empty();
+        org.semanticweb.owlapi.model.OWLOntology ontology;
+        if (workspace.has("mapping") && !jdbc.getProperty("jdbc.url", "").isBlank()
+                && !"dummy".equals(jdbc.getProperty("jdbc.url", ""))) {
+            ontology = configuration(workspace, jdbc).loadInputOntology()
+                    .orElseThrow(() -> new IllegalArgumentException("Action validation requires an ontology"));
+        } else {
+            ontology = StudioSourceSupport.parseOwlOntology(workspace.get("ontology"))
+                    .orElseThrow(() -> new IllegalArgumentException("Action validation requires an ontology"));
+        }
         var classes = ontology.classesInSignature(Imports.INCLUDED).map(entity -> entity.getIRI().toString()).collect(Collectors.toSet());
         var properties = Stream.concat(ontology.dataPropertiesInSignature(Imports.INCLUDED), ontology.objectPropertiesInSignature(Imports.INCLUDED))
                 .map(entity -> entity.getIRI().toString()).collect(Collectors.toSet());
-        registry.validateVocabulary(classes, properties);
-        if (workspace.has("workflows")) WorkflowConfiguration.load(workspace.bytes("workflows"), registry);
+        if (!functions.isEmpty()) {
+            functions.validateVocabulary(classes, properties);
+        }
+        if (workspace.has("definitions") || workspace.has("writes")) {
+            var registry = ActionRegistry.load(dataSource, workspace.bytes("definitions"), workspace.bytes("writes"), functions);
+            registry.validateVocabulary(classes, properties);
+            if (workspace.has("workflows")) WorkflowConfiguration.load(workspace.bytes("workflows"), registry);
+        }
+    }
+
+    private static String inferDataSource(String writesYaml) {
+        if (writesYaml == null || writesYaml.isBlank()) return "orders";
+        try {
+            ObjectMapper yaml = new ObjectMapper(new YAMLFactory());
+            JsonNode root = yaml.readTree(writesYaml);
+            JsonNode first = root.path("mappings").path(0);
+            String ds = first.path("dataSource").asText("").strip();
+            return ds.isEmpty() ? "orders" : ds;
+        } catch (Exception ignored) {
+            return "orders";
+        }
     }
 
     private static ObjectNode evaluate(Query query) throws Exception {

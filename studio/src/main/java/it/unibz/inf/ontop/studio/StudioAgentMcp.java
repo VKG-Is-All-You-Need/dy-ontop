@@ -24,7 +24,8 @@ final class StudioAgentMcp {
     private static final Set<String> VERSIONS = Set.of("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25");
     private static final Set<StudioWorkspaceTools.Tool> BOT_TOOLS = Set.of(INFO, SCHEMA, GRAPH, OBJECTS, OBJECT, NEIGHBORS,
             TABLES, TABLE, ACTION_TYPES, CATALOG, SUGGEST, PREFLIGHT, HISTORY, RECEIPT, AUTOMATION_RUNS,
-            SOURCES_LIST, SOURCE_CATALOG, SOURCE_SAMPLE, PIPELINE_LIST, PIPELINE_INSPECT, ONTOLOGY_INSPECT);
+            SOURCES_LIST, SOURCE_CATALOG, SOURCE_SAMPLE, PIPELINE_LIST, PIPELINE_INSPECT, ONTOLOGY_INSPECT,
+            FUNCTION_ACTION_INSPECT);
     private final StudioWorkspaceTools workspace;
     private final boolean bot;
     private final Path project;

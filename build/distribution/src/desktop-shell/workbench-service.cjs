@@ -499,6 +499,34 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
     }
   }
 
+  async function invokeProjectActions(execState, input) {
+    const argv = [
+      `-Ddyontop.home=${engine}`, `-Ddyontop.data=${join(profile, 'engine-data')}`,
+      `-Dlogback.configurationFile=${join(engine, 'log', 'logback.xml')}`, '-jar', launcher,
+      'workspace', 'project-actions', '--project', execState.root
+    ];
+    const env = cleanStudioSubprocessEnv();
+    delete env.DYONTOP_ACTION_TOKEN;
+    delete env.DYONTOP_JDBC_PASSWORD;
+    delete env.DYONTOP_SOURCE_SECRET;
+    if (execState.jdbcPassword !== undefined) env.DYONTOP_JDBC_PASSWORD = execState.jdbcPassword;
+    try {
+      const processResult = runProcess(java, argv, {
+        cwd: execState.root, env, windowsHide: true, timeout: 60000, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8'
+      });
+      processResult.child.stdin.on('error', () => {});
+      processResult.child.stdin.end(JSON.stringify(input));
+      const { stdout } = await processResult;
+      return JSON.parse(stdout);
+    } catch (error) {
+      try {
+        return JSON.parse(error.stdout);
+      } catch {
+        return { ok: false, message: 'The Dynamic Ontop engine could not finish this actions/functions operation.' };
+      }
+    }
+  }
+
   async function workspace(execState, command, options = [], service = null, signal, input) {
     const argv = [
       `-Ddyontop.home=${engine}`, `-Ddyontop.data=${join(profile, 'engine-data')}`,
@@ -656,6 +684,31 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
         delete payload.projectId;
         const result = await invokeProjectModeler(sessionProject, payload);
         if (result.ok && operation === 'modeler-publish') {
+          projectState.config = null;
+          resetProjectRuntime(projectState, { clearPasswords: false });
+        }
+        return result;
+      } finally {
+        projectState.editing = false;
+      }
+    }
+    if (['actions-scene', 'actions-eval-function', 'actions-run-suite', 'actions-preflight-sandbox', 'actions-diff'].includes(operation)) {
+      const opName = operation.slice('actions-'.length);
+      const payload = { ...input, operation: opName };
+      delete payload.projectId;
+      return invokeProjectActions(sessionProject, payload);
+    }
+    if (['actions-apply-ops', 'actions-load-starter', 'actions-publish', 'actions-discard'].includes(operation)) {
+      if (projectState.applying || projectState.configUpdate || projectState.editing) {
+        return { ok: false, message: 'Wait for the project operation to finish.' };
+      }
+      projectState.editing = true;
+      try {
+        const opName = operation.slice('actions-'.length);
+        const payload = { ...input, operation: opName };
+        delete payload.projectId;
+        const result = await invokeProjectActions(sessionProject, payload);
+        if (result.ok && operation === 'actions-publish') {
           projectState.config = null;
           resetProjectRuntime(projectState, { clearPasswords: false });
         }

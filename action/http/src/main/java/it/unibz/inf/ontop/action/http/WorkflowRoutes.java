@@ -25,7 +25,7 @@ final class WorkflowRoutes {
             + "/plans(?:/([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})/apply)?");
     private static final Set<ActionExecutionException.Code> INVALID = Set.of(ActionExecutionException.Code.INVALID_INPUT,
             ActionExecutionException.Code.PRECONDITION_FAILED, ActionExecutionException.Code.TARGET_UNAVAILABLE,
-            ActionExecutionException.Code.WRITE_CONFLICT);
+            ActionExecutionException.Code.WRITE_CONFLICT, ActionExecutionException.Code.SHACL_POSTCONDITION_FAILED);
     private final WorkflowService service;
 
     WorkflowRoutes(WorkflowService service) {
@@ -86,11 +86,18 @@ final class WorkflowRoutes {
         fields(request, Set.of("options", "parameters"));
         String mode = "VALIDATE_AND_EXECUTE";
         String edits = "NONE";
+        boolean dryRunSavepoint = false;
         if (request.has("options")) {
             var options = request.get("options");
-            fields(options, Set.of("mode", "returnEdits"));
+            fields(options, Set.of("mode", "returnEdits", "dryRunSavepoint"));
             if (options.has("mode")) mode = text(options, "mode");
             if (options.has("returnEdits")) edits = text(options, "returnEdits");
+            if (options.has("dryRunSavepoint")) {
+                if (!options.get("dryRunSavepoint").isBoolean()) {
+                    throw new RequestError(400, "dryRunSavepoint must be a boolean");
+                }
+                dryRunSavepoint = options.get("dryRunSavepoint").booleanValue();
+            }
         }
         if (!Set.of("VALIDATE_ONLY", "VALIDATE_AND_EXECUTE").contains(mode)) throw new RequestError(400, "Unsupported Action mode");
         if (!Set.of("NONE", "ALL_V2_WITH_DELETIONS").contains(edits)) throw new RequestError(400, "Unsupported returnEdits mode");
@@ -116,6 +123,10 @@ final class WorkflowRoutes {
                 exchange.getResponseHeaders().set(ACTION_REVISION, review.getActionRevision());
                 if (review.getRowVersion() != null)
                     exchange.getResponseHeaders().set(REVIEWED_VERSION, review.getRowVersion().toString());
+                if (dryRunSavepoint) {
+                    var dryRun = service.preflightDryRun(principal, ontology, action, parameters);
+                    response.set("preflight", dryRun.toJson());
+                }
             } else {
                 var receipt = service.apply(principal, ontology, action, parameters, key, revision, expectedVersion);
                 exchange.getResponseHeaders().set("X-Dy-Execution-Id", receipt.getExecutionId().toString());

@@ -50,6 +50,9 @@ export type WorkbenchContextCapsule = {
     | 'rule-patch'
     | 'ontology-model'
     | 'mapping-draft'
+    | 'ontology-function'
+    | 'action-contract'
+    | 'action-test-suite'
   sourceId?: string
   label?: string
   category?: string

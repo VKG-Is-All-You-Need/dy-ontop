@@ -72,7 +72,9 @@ type Operation = 'project-config' | 'save-config' | 'read-config-file' | 'save-c
   'pipeline-list' | 'pipeline-load' | 'pipeline-save' | 'pipeline-override-save' | 'pipeline-draft-read' |
   'pipeline-draft-accept' | 'pipeline-compile' | 'pipeline-preview' | 'pipeline-materialize' |
   'modeler-scene' | 'modeler-catalog' | 'modeler-apply-ops' | 'modeler-save-raw' |
-  'modeler-validate' | 'modeler-diff' | 'modeler-publish' | 'modeler-discard' | 'modeler-sql-preview'
+  'modeler-validate' | 'modeler-diff' | 'modeler-publish' | 'modeler-discard' | 'modeler-sql-preview' |
+  'actions-scene' | 'actions-eval-function' | 'actions-apply-ops' | 'actions-load-starter' |
+  'actions-run-suite' | 'actions-preflight-sandbox' | 'actions-diff' | 'actions-publish' | 'actions-discard'
 
 export type Request = (operation: Operation, input?: Record<string, unknown>) => Promise<Result>
 

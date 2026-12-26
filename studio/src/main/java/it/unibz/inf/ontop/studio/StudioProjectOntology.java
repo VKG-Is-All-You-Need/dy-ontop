@@ -24,11 +24,18 @@ import static it.unibz.inf.ontop.studio.StudioRuntime.JSON;
 final class StudioProjectOntology {
     static final String MANIFEST = "dyontop.json";
     private static final int MAX_MANIFEST = 16 * 1024;
-    private static final Set<String> ROLES = Set.of("ontology", "mapping", "lenses", "shapes", "jdbc", "facts", "definitions",
+    private static final Set<String> ROLES = Set.of("ontology", "mapping", "lenses", "shapes", "functions", "jdbc", "facts", "definitions",
             "writes", "workflows", "server", "identities", "query", "business");
-    private static final Map<String, String> DEPLOYMENT_FILES = Map.of(
-            "ontology.file", "ontology", "obda.file", "mapping", "lenses.file", "lenses", "actions.file", "definitions",
-            "action-mappings.file", "writes", "workflows.file", "workflows", "identities.file", "identities");
+    private static final Map<String, String> DEPLOYMENT_FILES = Map.ofEntries(
+            Map.entry("ontology.file", "ontology"),
+            Map.entry("obda.file", "mapping"),
+            Map.entry("lenses.file", "lenses"),
+            Map.entry("shapes.file", "shapes"),
+            Map.entry("functions.file", "functions"),
+            Map.entry("actions.file", "definitions"),
+            Map.entry("action-mappings.file", "writes"),
+            Map.entry("workflows.file", "workflows"),
+            Map.entry("identities.file", "identities"));
     private final Path root;
     private final ObjectNode configuration;
     private final byte[] manifest;

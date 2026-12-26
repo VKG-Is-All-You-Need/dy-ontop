@@ -4,8 +4,7 @@ import {
   Database,
   GitBranch,
   Layers,
-  PlayCircle,
-  Send
+  PlayCircle
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale } from '@/i18n/use-translate'
@@ -34,7 +33,7 @@ import {
 } from '../datawindow/SemanticDataWindow'
 import type { DataWindowRow } from '../pipeline/pipeline-types'
 import OntologyWorkspace, { type Request, type Result } from '../OntologyWorkspace'
-import { RuntimePanel } from '../OntologyTools'
+import { ActionsFunctionsPane } from '../actions/ActionsFunctionsPane'
 
 const MODULE_TABS: readonly {
   id: OntologyWorkbenchModule
@@ -537,53 +536,21 @@ export function OntologyWorkbenchPane({
         ) : null}
 
         {activeModule === 'actions' ? (
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
-              <div className="space-y-0.5">
-                <h3 className="text-sm font-semibold">
-                  {t('Published Actions & Runtime Services', '已发布动作与运行时服务')}
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'All business writes execute through audited preflight and explicit user confirmation.',
-                    '所有业务写操作均须通过独立预检与人工确认后，在事务内执行并记录审计回执。'
-                  )}
-                </p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  void sendCapsule(
-                    {
-                      projectId,
-                      projectName,
-                      module: 'actions',
-                      kind: 'action',
-                      label: projectName,
-                      summary: { actionEndpoint: projectInfo?.config?.actionEndpoint ?? null }
-                    },
-                    t(
-                      'Suggest safe preflight test parameters for published Actions in this workspace without applying any writes.',
-                      '请为当前项目已发布的动作生成安全的预检测试参数建议，不要执行任何写操作。'
-                    )
-                  )
-                }
-              >
-                <Send size={13} />
-                {t('Ask Agent for Preflight Params', '让 Agent 生成动作预检测试参数')}
-              </Button>
-            </div>
-            <RuntimePanel
-              request={request}
-              chinese={chinese}
-              onConfigure={() =>
-                setOntologyWorkbenchRoute(projectId, { module: 'ontology', innerTab: 'config' })
-              }
-              onConnectionChange={() => {}}
-            />
-          </div>
+          <ActionsFunctionsPane
+            projectId={projectId}
+            projectName={projectName}
+            request={request}
+            chinese={chinese}
+            onSendCapsule={sendCapsule}
+            onConfigure={() =>
+              setOntologyWorkbenchRoute(projectId, { module: 'ontology', innerTab: 'config' })
+            }
+            onPublished={() => {
+              void request('project-config').then((result) => {
+                if (result.ok) setProjectInfo(result)
+              })
+            }}
+          />
         ) : null}
       </div>
     </section>

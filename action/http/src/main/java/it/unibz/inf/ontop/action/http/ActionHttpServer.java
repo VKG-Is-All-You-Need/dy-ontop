@@ -35,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 public final class ActionHttpServer implements AutoCloseable {
     private static final String TYPES = "/v1/action-types";
     private static final String EXECUTIONS = "/v1/action-executions";
+    private static final String PREFLIGHT = "/v1/action-preflight";
     private static final int MAX_BODY_BYTES = 65536;
     static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
@@ -115,6 +116,9 @@ public final class ActionHttpServer implements AutoCloseable {
                 exchange.getResponseHeaders().set("Allow", "GET, POST");
                 throw new RequestError(405, "Unsupported method");
             }
+        } else if (path.equals(PREFLIGHT)) {
+            requireMethod(exchange, "POST");
+            preflight(exchange, principal);
         } else if (path.startsWith(EXECUTIONS + "/")) {
             requireMethod(exchange, "GET");
             String id = path.substring(EXECUTIONS.length() + 1);
@@ -140,6 +144,20 @@ public final class ActionHttpServer implements AutoCloseable {
         ActionResult result = service.execute(principal, text(request, "actionIri"), text(request, "actionVersion"),
                 text(request, "targetIri"), key, values);
         send(exchange, 200, result(result).put("status", "SUCCEEDED"));
+    }
+
+    private void preflight(HttpExchange exchange, ActionPrincipal principal) throws IOException, ActionExecutionException {
+        JsonNode request = readJson(exchange);
+        fields(request, Set.of("actionIri", "actionVersion", "targetIri", "inputs"));
+        JsonNode inputs = request.get("inputs");
+        if (inputs == null || !inputs.isObject()) {
+            throw new RequestError(400, "inputs must be an object");
+        }
+        var values = new LinkedHashMap<String, Value>();
+        inputs.fields().forEachRemaining(entry -> values.put(entry.getKey(), rdfValue(entry.getValue())));
+        var dryRun = service.preflightDryRun(principal, text(request, "actionIri"), text(request, "actionVersion"),
+                text(request, "targetIri"), values, null, null, null);
+        send(exchange, 200, dryRun.toJson());
     }
 
     static String idempotencyKey(HttpExchange exchange, boolean required) {
@@ -267,7 +285,8 @@ public final class ActionHttpServer implements AutoCloseable {
             case EXECUTION_UNAVAILABLE: return 404;
             case PRECONDITION_FAILED:
             case WRITE_CONFLICT:
-            case IDEMPOTENCY_CONFLICT: return 409;
+            case IDEMPOTENCY_CONFLICT:
+            case SHACL_POSTCONDITION_FAILED: return 409;
             case OUTCOME_UNKNOWN: return 202;
             default: return 500;
         }

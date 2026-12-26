@@ -172,6 +172,7 @@
         <urlbuilder.version>2.0.9</urlbuilder.version>
         <tomcat-jdbc.version>10.0.0-M7</tomcat-jdbc.version>
         <toml4j.version>0.7.2</toml4j.version>
+        <evalex.version>3.8.0</evalex.version>
 
         <!-- Dependency versions: indirectly used & pinned for enforcer plugin -->
         <checkerframework.version>3.8.0</checkerframework.version>
@@ -1167,6 +1168,13 @@
                 <groupId>com.moandjiezana.toml</groupId>
                 <artifactId>toml4j</artifactId>
                 <version>${toml4j.version}</version>
+            </dependency>
+
+            <!-- EvalEx deterministic expression engine -->
+            <dependency>
+                <groupId>com.ezylang</groupId>
+                <artifactId>EvalEx</artifactId>
+                <version>${evalex.version}</version>
             </dependency>
 
             <!-- SLF4J -->
