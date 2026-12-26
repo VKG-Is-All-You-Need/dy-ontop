@@ -65,7 +65,8 @@ export type Result = Partial<Scene> & {
 }
 type Operation = 'project-config' | 'save-config' | 'read-config-file' | 'save-config-file' | 'list-project-files' | 'open' | 'graph' | 'object' | 'neighbors' | 'database-password' | 'connect' | 'suggest' | 'preflight' | 'apply' |
   'query' | 'plan' | 'runtime-status' | 'start-sparql' | 'stop-sparql' | 'start-actions' | 'stop-actions' |
-  'preview-import' | 'import-workspace'
+  'preview-import' | 'import-workspace' |
+  'sources-list' | 'sources-save' | 'source-secret' | 'source-probe' | 'source-catalog' | 'source-sample'
 
 export type Request = (operation: Operation, input?: Record<string, unknown>) => Promise<Result>
 
@@ -101,12 +102,16 @@ export default function OntologyWorkspace({
   projectId,
   chinese,
   initialTab = null,
-  openSeq
+  openSeq,
+  embedded = false,
+  onProjectLoaded
 }: {
   projectId: string
   chinese: boolean
   initialTab?: 'graph' | 'import' | 'query' | 'runtime' | 'config' | null
   openSeq?: number
+  embedded?: boolean
+  onProjectLoaded?: (result: Result) => void
 }): React.JSX.Element {
   const request = useCallback<Request>((operation, input) => ask(projectId, operation, input), [projectId])
   const t = (en: string, zh: string): string => chinese ? zh : en
@@ -153,9 +158,14 @@ export default function OntologyWorkspace({
     setPending(false)
   }, [request])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (attempt = 0) => {
     const result = await request('project-config')
+    if (!result.ok && result.message === 'Wait for the project operation to finish.' && attempt < 4) {
+      window.setTimeout(() => void load(attempt + 1), 350)
+      return
+    }
     setProject(result)
+    onProjectLoaded?.(result)
     if (initialTab && canSelectTab(initialTab, result)) {
       setActive(initialTab)
     } else if (result.graphAvailable) {
@@ -166,7 +176,7 @@ export default function OntologyWorkspace({
     if (result.graphAvailable) {
       void refresh()
     }
-  }, [request, refresh, initialTab, openSeq])
+  }, [request, refresh, initialTab, openSeq, onProjectLoaded])
 
   useEffect(() => { void load() }, [load])
 
@@ -237,9 +247,9 @@ export default function OntologyWorkspace({
         <div className="border-b border-border px-4">
           <TabsList variant="line" size="header" className="h-9">
             <TabsTrigger value="graph" disabled={!project?.graphAvailable}>{t('Objects and Actions', '对象与动作')}</TabsTrigger>
-            <TabsTrigger value="import" disabled={!project?.ok}>{t('Import', '资料导入')}</TabsTrigger>
+            {!embedded && <TabsTrigger value="import" disabled={!project?.ok}>{t('Import', '资料导入')}</TabsTrigger>}
             <TabsTrigger value="query" disabled={!project?.graphAvailable}>{t('SPARQL', 'SPARQL 查询')}</TabsTrigger>
-            <TabsTrigger value="runtime" disabled={!project?.graphAvailable && !project?.config?.files.server}>{t('Services', '服务管理')}</TabsTrigger>
+            {!embedded && <TabsTrigger value="runtime" disabled={!project?.graphAvailable && !project?.config?.files.server}>{t('Services', '服务管理')}</TabsTrigger>}
             <TabsTrigger value="config">{t('Project configuration', '项目配置')}</TabsTrigger>
           </TabsList>
         </div>

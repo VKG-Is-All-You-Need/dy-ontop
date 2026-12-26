@@ -11,6 +11,7 @@ import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -194,6 +195,8 @@ final class StudioTableImport {
                 while (rows.next()) links.addObject().put("name", rows.getString("FK_NAME"))
                         .put("column", rows.getString("FKCOLUMN_NAME")).put("targetSchema", rows.getString("PKTABLE_SCHEM"))
                         .put("targetTable", rows.getString("PKTABLE_NAME")).put("targetColumn", rows.getString("PKCOLUMN_NAME"));
+            } catch (SQLFeatureNotSupportedException ignored) {
+                // Some embedded JDBC drivers (such as DuckDB) do not implement getImportedKeys.
             }
         }
         return result;

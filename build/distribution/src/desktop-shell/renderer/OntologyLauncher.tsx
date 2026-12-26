@@ -1,6 +1,6 @@
 import { Network } from 'lucide-react'
 import { useIntlLocale } from '@/i18n/use-translate'
-import { openOntologyModal } from './ontology-ui-bridge'
+import { openOntologyWorkbench } from './ontology-ui-bridge'
 
 export function OntologyLauncher({ projectId, projectName }: {
   projectId: string
@@ -19,7 +19,7 @@ export function OntologyLauncher({ projectId, projectName }: {
       onPointerDown={event => event.stopPropagation()}
       onClick={event => {
         event.stopPropagation()
-        openOntologyModal({ projectId, projectName })
+        openOntologyWorkbench({ projectId, projectName })
       }}
       onKeyDown={event => event.stopPropagation()}
     >

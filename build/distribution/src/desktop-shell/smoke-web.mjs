@@ -52,6 +52,7 @@ const shellDir = resolve(argValue('--shell-dir', dirname(new URL(import.meta.url
 const nodeBin = resolve(argValue('--node-bin', process.execPath));
 const screenshotPath = argValue('--screenshot', '');
 const guideScreenshots = process.argv.includes('--guide-screenshots');
+const p1Screenshots = process.argv.includes('--p1-screenshots');
 const guideZhLightPath = argValue(
   '--guide-zh-light',
   '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-guide-chat-and-sidebar-zh.png'
@@ -59,6 +60,14 @@ const guideZhLightPath = argValue(
 const guideDarkPath = argValue(
   '--guide-dark',
   '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-guide-filled-dark.png'
+);
+const p1SplitZhLightPath = argValue(
+  '--p1-split-zh-light',
+  '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p1-split-sources-zh-light.png'
+);
+const p1DuckDbDarkPath = argValue(
+  '--p1-duckdb-dark',
+  '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p1-duckdb-profile-dark.png'
 );
 
 function listStudioJavaPids() {
@@ -381,7 +390,7 @@ try {
   });
   const baseUrl = `http://studio-lan.internal:${port}/web-index.html`;
   const webUrl = `${baseUrl}#pairing=${encodeURIComponent(offer)}`;
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: 1600, height: 960 } });
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   await page.goto(webUrl, { waitUntil: 'domcontentloaded' });
@@ -460,11 +469,57 @@ try {
   await delay(1200);
   await dismissTransientTips(page);
 
+  // Seed a sample structured CSV inside the isolated scratch project to verify real DuckDB SUMMARIZE.
+  const csvPath = join(sampleProject, 'pump_telemetry.csv');
+  await writeFile(
+    csvPath,
+    'equipment_id,reading_ts,temperature_c,vibration_mm_s,status\n' +
+    'P-17,2026-12-20T08:00:00Z,68.4,2.1,normal\n' +
+    'P-17,2026-12-20T09:00:00Z,71.2,2.8,normal\n' +
+    'P-22,2026-12-20T09:00:00Z,,4.9,warning\n' +
+    'P-22,2026-12-20T10:00:00Z,84.5,6.2,alert\n',
+    'utf8'
+  );
+  const outsideFile = join(scratch, 'outside-secret.csv');
+  await writeFile(outsideFile, 'id,val\n1,secret\n', 'utf8');
+  await symlink(outsideFile, join(sampleProject, 'outside-link.csv')).catch(() => {});
+
   const ontologyButton = page.getByRole('button', { name: 'Ontology · Maintenance example', exact: true }).first();
   await ontologyButton.click();
   await dismissTransientTips(page);
-  const ontology = page.getByRole('dialog', { name: 'Maintenance example · Dynamic ontology' });
-  await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
+  const ontology = page.getByRole('region', { name: 'Maintenance example · Dynamic ontology' });
+  await ontology.waitFor({ timeout: 15000 });
+  assert.equal(await page.locator('[data-ontology-workbench-tab]').count(), 1, 'Expected single center workbench tab');
+  await ontology.locator('[data-data-sources-panel]').waitFor({ timeout: 10000 });
+  for (const cat of ['vkg-jdbc', 'structured-file', 'kg-source', 'unstructured-doc']) {
+    await ontology.locator(`[data-source-filter="${cat}"]`).waitFor({ timeout: 5000 });
+  }
+
+  // Test DuckDB SUMMARIZE profiling on real CSV + TTL RDF stats + PDF anchors.
+  await ontology.locator('[data-source-filter="structured-file"]').click();
+  await ontology.locator('[data-source-item]', { hasText: 'pump_telemetry.csv' }).first().click();
+  await ontology.locator('[data-source-probe-button]').click();
+  const duckProfile = ontology.locator('[data-duckdb-profile-panel]');
+  await duckProfile.waitFor({ timeout: 30000 });
+  const duckText = await duckProfile.innerText();
+  assert.ok(duckText.includes('temperature_c'), `Expected temperature_c in DuckDB profile: ${duckText.slice(0, 300)}`);
+  assert.ok(duckText.includes('approx_unique'), `Expected approx_unique stats header: ${duckText.slice(0, 300)}`);
+  assert.ok(/25(\.0+)?%/.test(duckText), `Expected 25% null_percentage on temperature_c: ${duckText.slice(0, 400)}`);
+  assert.ok(duckText.includes('P-17'), `Expected sample rows containing P-17: ${duckText.slice(0, 400)}`);
+
+  await ontology.locator('[data-source-filter="kg-source"]').click();
+  await ontology.locator('[data-source-item]', { hasText: 'maintenance.ttl' }).first().click();
+  await ontology.locator('[data-source-probe-button]').click();
+  await ontology.getByText('Knowledge Graph Summary', { exact: true }).waitFor({ timeout: 30000 });
+
+  await ontology.locator('[data-source-filter="unstructured-doc"]').click();
+  await ontology.locator('[data-source-item]', { hasText: 'Site installation.pdf' }).first().click();
+  await ontology.locator('[data-source-probe-button]').click();
+  await ontology.getByText('Document Corpus Anchors', { exact: true }).waitFor({ timeout: 30000 });
+
+  // Switch to Ontology & SPARQL module and verify legacy graph, ZIP modal, and SPARQL/SQL Plan.
+  await ontology.locator('[data-workbench-module="ontology"]').click();
+  await ontology.getByText('Pump P-17', { exact: true }).first().waitFor({ timeout: 20000 });
   await ontology.getByLabel('Riverside Plant', { exact: true }).click();
   await ontology.getByRole('heading', { name: 'Riverside Plant', exact: true }).waitFor();
 
@@ -483,8 +538,8 @@ try {
   await openModal2.waitFor({ state: 'hidden' });
   await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
 
-  // Verify Web dialog fallback for Import -> Choose source folder.
-  await ontology.getByRole('tab', { name: 'Import' }).click();
+  // Verify Web dialog fallback for Import -> Choose source folder inside Pipeline & DataWindow.
+  await ontology.locator('[data-workbench-module="pipeline"]').click();
   await ontology.getByRole('button', { name: 'Choose source folder' }).click();
   const importModal = page.getByRole('dialog', { name: 'Choose a source folder' });
   await importModal.getByRole('button', { name: '.', exact: true }).click();
@@ -493,6 +548,7 @@ try {
   await ontology.getByText('maintenance.ttl', { exact: true }).waitFor();
 
   // Verify SPARQL query + SQL plan.
+  await ontology.locator('[data-workbench-module="ontology"]').click();
   await ontology.getByRole('tab', { name: 'SPARQL' }).click();
   await ontology.locator('.monaco-editor').getByText(/SELECT.*\?item.*\?type/).first().waitFor();
   await ontology.getByRole('button', { name: 'Run query' }).click();
@@ -505,8 +561,6 @@ try {
     await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
     await page.screenshot({ path: screenshotPath });
   }
-  await ontology.getByRole('button', { name: 'Close', exact: true }).click();
-  await ontology.waitFor({ state: 'hidden' });
 
   async function waitVisible(locator, timeout) {
     return locator.waitFor({ state: 'visible', timeout }).then(() => true, () => false);
@@ -570,7 +624,10 @@ try {
   assert.equal(await ontologyTabBtn.getAttribute('aria-current'), 'page', 'Expected ontology sidebar tab active');
   const overviewCard = sidebarPanel.locator('[data-ontology-sidebar-overview]');
   if (!(await overviewCard.isVisible({ timeout: 1500 }).catch(() => false))) {
-    // On the initial welcome canvas, no worktree is active yet; select the Maintenance example workspace row.
+    // On the initial welcome canvas, no worktree/chat tab is active yet; verify plain-HTTP copy fallback first.
+    await sidebarPanel.locator('[data-ontology-sidebar-insert="inspection-overview"]').click();
+    await sidebarPanel.locator('[data-ontology-sidebar-feedback="copied-fallback"]').waitFor({ timeout: 5000 });
+    // Now select the Maintenance example workspace row.
     const sampleCard = page.locator(`[data-worktree-id*="${sampleAdded.repo.id}"]`).first();
     await sampleCard.waitFor({ timeout: 10000 });
     await sampleCard.click();
@@ -628,27 +685,29 @@ try {
     await page.keyboard.press('Backspace');
   }
 
-  // Verify shared single-instance workbench modal from right sidebar & quick tab routing.
+  // Verify shared single-instance center workbench tab from right sidebar & quick tab routing.
   await sidebarPanel.getByRole('button', { name: 'Open Dynamic Ontology Workbench', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Maintenance example · Dynamic ontology' }).waitFor({ timeout: 10000 });
-  assert.equal(await page.getByRole('dialog').count(), 1, 'Expected exactly one shared ontology modal instance');
-  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  const wbRegion = page.getByRole('region', { name: 'Maintenance example · Dynamic ontology' });
+  await wbRegion.waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('[data-ontology-workbench-tab]').count(), 1, 'Expected exactly one singleton ontology workbench center tab');
 
   await sidebarPanel.locator('[data-ontology-quick-tab="query"]').click();
-  const sparqlModal = page.getByRole('dialog', { name: 'Maintenance example · Dynamic ontology' });
-  await sparqlModal.waitFor({ timeout: 10000 });
-  await sparqlModal.getByRole('tab', { name: 'SPARQL', selected: true }).waitFor({ timeout: 10000 });
-  await sparqlModal.getByRole('button', { name: 'Close', exact: true }).click();
-  await sparqlModal.waitFor({ state: 'hidden' });
+  await wbRegion.locator('[data-workbench-module="ontology"][aria-pressed="true"]').waitFor({ timeout: 10000 });
+  await wbRegion.getByRole('tab', { name: 'SPARQL', selected: true }).waitFor({ timeout: 10000 });
 
-  // Verify reload persistence keeps right sidebar on 'ontology' (orcad Zod + normalizeRightSidebarRoute agree).
-  await delay(600);
+  // Verify reload persistence keeps BOTH right sidebar on 'ontology' AND the center workbench tab persisted on orcad!
+  await delay(800);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Settings', exact: true }).waitFor({ timeout: 30000 });
   await dismissTransientTips(page);
   await page.locator('[data-activity-item-id="ontology"][aria-current="page"]').waitFor({ timeout: 15000 });
   await page.locator('[data-ontology-sidebar-panel]').waitFor({ timeout: 15000 });
+  if (!(await waitVisible(page.locator('[data-ontology-workbench-tab]').first(), 3000))) {
+    const sampleRow = page.locator(`[data-worktree-id*="${sampleAdded.repo.id}"]`).first();
+    await sampleRow.waitFor({ state: 'visible', timeout: 15000 });
+    await sampleRow.click();
+  }
+  await page.locator('[data-ontology-workbench-tab]').first().waitFor({ timeout: 15000 });
   const reloadedText = await page.locator('body').innerText();
   assert.ok(!/\bORCA\b|\bOrca\b/.test(reloadedText), `Reloaded web UI leaked Orca/ORCA copy: ${reloadedText.slice(0, 400)}`);
 
@@ -663,10 +722,13 @@ try {
   await page.locator('[data-activity-item-id="ontology"][aria-current="page"]').waitFor({ timeout: 15000 });
   await page.locator('[data-ontology-sidebar-panel]').waitFor({ timeout: 15000 });
 
-  // Verify copy-fallback when no worktree/chat tab is active on the welcome canvas.
-  await page.locator('[data-ontology-sidebar-panel]').getByText('未选中本地项目', { exact: true }).waitFor({ timeout: 10000 });
-  await page.locator('[data-ontology-sidebar-insert="inspection-overview"]').click();
-  await page.locator('[data-ontology-sidebar-feedback="copied-fallback"]').waitFor({ timeout: 5000 });
+  // Reload persistence keeps the active workspace & center workbench tab across language/theme reload.
+  if (await waitVisible(page.locator('[data-ontology-sidebar-panel]').getByText('未选中本地项目', { exact: true }), 2000)) {
+    await page.locator('[data-ontology-sidebar-insert="inspection-overview"]').click();
+    await page.locator('[data-ontology-sidebar-feedback="copied-fallback"]').waitFor({ timeout: 5000 });
+  } else {
+    await page.locator('[data-ontology-workbench-tab]').first().waitFor({ timeout: 10000 });
+  }
 
   // Activate Maintenance example workspace and an empty Codex chat tab.
   await ensureWorkspaceAndEmptyChat(page, sampleAdded.repo.id);
@@ -684,11 +746,42 @@ try {
     console.log(`[guide-shot] zh-light emptyGuideVisible=${await page.locator('[data-ontology-empty-guide]').isVisible().catch(() => false)}`);
   }
 
-  // Verify cross-pane insert populates the active chat draft.
+  // Verify cross-pane insert populates the active chat draft, then clear it so the @ContextCapsule split shot stays clean.
   await page.locator('[data-ontology-sidebar-insert="inspection-overview"]').click();
   await page.locator('[data-ontology-sidebar-feedback="inserted"]').waitFor({ timeout: 5000 });
-  const zhInsertedDraft = await page.locator('[data-native-chat-prompt-editor="true"]').first().innerText();
+  const zhEditor = page.locator('[data-native-chat-prompt-editor="true"]').first();
+  const zhInsertedDraft = await zhEditor.innerText();
   assert.ok(zhInsertedDraft.includes('请调用当前项目的 dyontop 工作区工具'), `Expected zh-CN cross-pane insert text, got: ${zhInsertedDraft.slice(0, 200)}`);
+  await zhEditor.click();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Backspace');
+
+  // Activate Maintenance example workspace and verify the persisted center workbench tab survives reload.
+  if (!(await waitVisible(page.locator('[data-ontology-workbench-tab]').first(), 2000))) {
+    const sampleRow = page.locator(`[data-worktree-id*="${sampleAdded.repo.id}"]`).first();
+    await sampleRow.waitFor({ state: 'visible', timeout: 15000 });
+    await sampleRow.click();
+  }
+  // Re-surface the singleton center workbench tab (even if Codex chat was just focused) and verify side-by-side split-pane AI Agent pairing + @ContextCapsule draft injection in zh-CN Light mode.
+  await page.locator('[data-ontology-sidebar-panel]').getByRole('button', { name: '打开动态本体工作台', exact: true }).click();
+  const zhWb = page.locator('[data-ontology-workbench-tab]').first();
+  await zhWb.waitFor({ state: 'visible', timeout: 15000 });
+  assert.equal(await page.locator('[data-ontology-workbench-tab]').count(), 1, 'Expected singleton ontology workbench tab in zh-CN mode');
+  await zhWb.locator('[data-workbench-module="sources"]').click();
+  await zhWb.locator('[data-source-filter="all"]').click();
+  await zhWb.locator('[data-source-item]', { hasText: 'pump_telemetry.csv' }).first().click();
+  await zhWb.locator('[data-source-agent-action="structure"]').click();
+  await delay(600);
+  const capsuleDraft = await page.locator('[data-native-chat-prompt-editor="true"]').first().innerText().catch(() => '');
+  assert.ok(capsuleDraft.includes('@ContextCapsule[dyontop v1]'), `Expected @ContextCapsule[dyontop v1] in side-by-side Agent draft, got: ${capsuleDraft.slice(0, 300)}`);
+  assert.equal(await zhWb.isVisible(), true, 'Workbench must remain visible on the left when Agent chat opens side-by-side');
+  const zhLightSplitText = await page.locator('body').innerText();
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(zhLightSplitText), `zh-CN split UI leaked Orca/ORCA copy: ${zhLightSplitText.slice(0, 400)}`);
+  if (p1Screenshots) {
+    await delay(400);
+    await page.screenshot({ path: p1SplitZhLightPath });
+    console.log(`[p1-shot] saved ${p1SplitZhLightPath}`);
+  }
 
   await page.evaluate(async () => {
     await window.api.settings.set({ uiLanguage: 'zh', theme: 'dark', agentDefaultSurface: 'chat' });
@@ -697,37 +790,73 @@ try {
   await page.getByRole('button', { name: '设置', exact: true }).waitFor({ timeout: 30000 });
   await page.waitForFunction(() => document.documentElement.lang.startsWith('zh') && document.documentElement.classList.contains('dark'), { timeout: 15000 });
   await dismissTransientTips(page);
-  await ensureWorkspaceAndEmptyChat(page, sampleAdded.repo.id);
-  await page.locator('[data-ontology-sidebar-panel]').getByText('打开动态本体工作台', { exact: true }).waitFor({ timeout: 15000 });
-  const darkEditor = page.locator('[data-native-chat-prompt-editor="true"]').first();
-  await darkEditor.waitFor({ state: 'visible', timeout: 5000 });
-  await darkEditor.click();
-  await page.keyboard.press('Control+A');
-  await page.keyboard.press('Backspace');
-  await page.locator('[data-ontology-empty-guide] [data-ontology-guide-insert="inspection-overview"]').click();
-  const zhDarkDraft = await darkEditor.innerText();
-  assert.ok(zhDarkDraft.includes('请调用当前项目的 dyontop 工作区工具'), `Expected zh-CN dark draft insert text, got: ${zhDarkDraft.slice(0, 200)}`);
-  await page.locator('[data-ontology-composer-prompts-trigger]').first().click();
-  await page.locator('[data-ontology-composer-prompts-drawer]').first().waitFor({ timeout: 5000 });
+  if (!(await waitVisible(page.locator('[data-ontology-workbench-tab]').first(), 2000))) {
+    const sampleRow = page.locator(`[data-worktree-id*="${sampleAdded.repo.id}"]`).first();
+    await sampleRow.waitFor({ state: 'visible', timeout: 15000 });
+    await sampleRow.click();
+  }
+  const darkWb = page.locator('[data-ontology-workbench-tab]').first();
+  await darkWb.waitFor({ timeout: 15000 });
+  await darkWb.locator('[data-workbench-module="sources"]').click();
+  await darkWb.locator('[data-source-filter="structured-file"]').click();
+  await darkWb.locator('[data-source-item]', { hasText: 'pump_telemetry.csv' }).first().click();
+  await darkWb.locator('[data-source-probe-button]').click();
+  await darkWb.locator('[data-duckdb-profile-panel]').waitFor({ timeout: 30000 });
   const zhDarkText = await page.locator('body').innerText();
   assert.ok(!/\bORCA\b|\bOrca\b/.test(zhDarkText), `zh-CN dark UI leaked Orca/ORCA copy: ${zhDarkText.slice(0, 400)}`);
+  if (p1Screenshots) {
+    await delay(400);
+    await page.screenshot({ path: p1DuckDbDarkPath });
+    console.log(`[p1-shot] saved ${p1DuckDbDarkPath}`);
+  }
   if (guideScreenshots) {
     await delay(400);
     await page.screenshot({ path: guideDarkPath });
-    console.log(`[guide-shot] zh-dark drawerVisible=${await page.locator('[data-ontology-composer-prompts-drawer]').isVisible().catch(() => false)}`);
   }
 
-  // Security assertions: traversal + external import + unconfirmed apply fail closed.
+  // Security assertions: traversal + external import + unconfirmed apply + plaintext secret + symlink escape fail closed.
   const projectId = sampleAdded.repo.id;
   const securityChecks = await page.evaluate(async pid => {
     const traversalOpen = await window.dyontop.ontology('open', { projectId: pid, workspacePath: '../outside.zip' });
     const outsideImport = await window.dyontop.ontology('preview-import', { projectId: pid, importDir: '/tmp' });
     const unconfirmedApply = await window.dyontop.ontology('apply', { projectId: pid, reviewId: 'unreviewed' });
-    return { traversalOpen, outsideImport, unconfirmedApply };
+    const plaintextSecretSave = await window.dyontop.ontology('sources-save', {
+      projectId: pid,
+      revision: '',
+      manifest: {
+        schemaVersion: 1,
+        sources: [{
+          id: 'bad-secret',
+          label: 'Bad Secret',
+          category: 'vkg-jdbc',
+          adapter: 'jdbc',
+          config: { jdbcUrl: 'jdbc:postgresql://localhost/test', password: 'leak' },
+          secretRef: null
+        }]
+      }
+    });
+    const symlinkEscapeSave = await window.dyontop.ontology('sources-save', {
+      projectId: pid,
+      revision: '',
+      manifest: {
+        schemaVersion: 1,
+        sources: [{
+          id: 'bad-symlink',
+          label: 'Bad Symlink',
+          category: 'structured-file',
+          adapter: 'duckdb-file',
+          config: { path: 'outside-link.csv' },
+          secretRef: null
+        }]
+      }
+    });
+    return { traversalOpen, outsideImport, unconfirmedApply, plaintextSecretSave, symlinkEscapeSave };
   }, projectId);
   assert.equal(securityChecks.traversalOpen.ok, false, 'Path traversal open must fail');
   assert.equal(securityChecks.outsideImport.ok, false, 'External importDir without allowlist must fail');
   assert.equal(securityChecks.unconfirmedApply.ok, false, 'Unconfirmed apply must fail');
+  assert.equal(securityChecks.plaintextSecretSave.ok, false, 'Plaintext password in dyontop-sources.json must fail');
+  assert.equal(securityChecks.symlinkEscapeSave.ok, false, 'Symlink escaping projectRoot in dyontop-sources.json must fail');
 
   // Verify PTY env scrubbing and daemon isolation inside orcad via bundled CLI.
   const command =

@@ -41,6 +41,11 @@ final class StudioPortalFiles {
             Files.writeString(ontology, workspace.get("ontology"), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
             result.put("ontology", ontology.toString());
         }
+        if (workspace.has("lenses")) {
+            var lenses = folder.resolve("lenses.json");
+            Files.writeString(lenses, workspace.get("lenses"), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            result.put("lenses", lenses.toString());
+        }
         if (workspace.has("facts")) {
             var facts = folder.resolve("facts.nq");
             Files.writeString(facts, workspace.get("facts"), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);

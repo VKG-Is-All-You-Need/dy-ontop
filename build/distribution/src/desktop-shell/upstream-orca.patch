@@ -5039,6 +5039,30 @@ index 7ea3d2a..df8fceb 100644
        )
      }
      removeOwnerEntry(join(path, entry))
+diff --git a/src/main/persistence/terminal-topology/layout-command-write-behind.ts b/src/main/persistence/terminal-topology/layout-command-write-behind.ts
+index 0b6d40a..f5ac3bd 100644
+--- a/src/main/persistence/terminal-topology/layout-command-write-behind.ts
++++ b/src/main/persistence/terminal-topology/layout-command-write-behind.ts
+@@ -53,6 +53,7 @@ export function isWriteBehindLayoutCommand(command: Pick<LayoutCommand, 'type'>)
+     case 'openAgentSessionTab':
+     case 'openRoomTab':
+     case 'openSimulatorTab':
++    case 'openOntologyWorkbenchTab':
+     case 'replaceTabContent':
+     case 'setBrowserTabProfile':
+     case 'applyDefaultTabs':
+diff --git a/src/main/persistence/terminal-topology/pane-admission/layout-command-slice.ts b/src/main/persistence/terminal-topology/pane-admission/layout-command-slice.ts
+index b0c1e90..1955f87 100644
+--- a/src/main/persistence/terminal-topology/pane-admission/layout-command-slice.ts
++++ b/src/main/persistence/terminal-topology/pane-admission/layout-command-slice.ts
+@@ -154,6 +154,7 @@ export function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds |
+       }
+     case 'openRoomTab':
+     case 'openSimulatorTab':
++    case 'openOntologyWorkbenchTab':
+       return {
+         workspace,
+         tabIds: [command.tabId],
 diff --git a/src/main/plugins/artifacts/plugin-content-hash.ts b/src/main/plugins/artifacts/plugin-content-hash.ts
 index f34e2a6..fc1d5b4 100644
 --- a/src/main/plugins/artifacts/plugin-content-hash.ts
@@ -5520,6 +5544,69 @@ index ef8917f..919c224 100644
  }
  
  function findExecutableOnPath(command: string, pathValue: string | undefined): string | null {
+diff --git a/src/main/runtime/terminal/surface/mobile-session-terminal-persistence-retirement.ts b/src/main/runtime/terminal/surface/mobile-session-terminal-persistence-retirement.ts
+index 97c1f4e..3a3c0b4 100644
+--- a/src/main/runtime/terminal/surface/mobile-session-terminal-persistence-retirement.ts
++++ b/src/main/runtime/terminal/surface/mobile-session-terminal-persistence-retirement.ts
+@@ -27,6 +27,9 @@ function visibleTypeForContentType(
+   if (contentType === 'simulator') {
+     return 'simulator'
+   }
++  if (contentType === 'ontology-workbench') {
++    return 'ontology-workbench'
++  }
+   return contentType ? 'editor' : undefined
+ }
+ 
+diff --git a/src/main/runtime/window-ownership/runtime-split-workspace-layout.ts b/src/main/runtime/window-ownership/runtime-split-workspace-layout.ts
+index f7e5c8e..cc16e18 100644
+--- a/src/main/runtime/window-ownership/runtime-split-workspace-layout.ts
++++ b/src/main/runtime/window-ownership/runtime-split-workspace-layout.ts
+@@ -135,6 +135,7 @@ const OPENS: ReadonlySet<WindowLayoutCommand['type']> = new Set([
+   'createTerminalTab',
+   'openEditorTab',
+   'openSimulatorTab',
++  'openOntologyWorkbenchTab',
+   'openBrowserTab',
+   'openAgentSessionTab',
+   'openRoomTab'
+diff --git a/src/main/runtime/window-ownership/window-hidden-tabs-overview.ts b/src/main/runtime/window-ownership/window-hidden-tabs-overview.ts
+index ea6d1ae..207daed 100644
+--- a/src/main/runtime/window-ownership/window-hidden-tabs-overview.ts
++++ b/src/main/runtime/window-ownership/window-hidden-tabs-overview.ts
+@@ -76,6 +76,9 @@ function resolveTabTitle(
+   if (tab.kind === 'simulator') {
+     return { title: custom || factLabel || 'Mobile Emulator' }
+   }
++  if (tab.kind === 'ontology-workbench') {
++    return { title: custom || factLabel || 'Dynamic Ontology' }
++  }
+   const file = editorTabFile(workspace, tab.entityId)
+   const relativePath = file?.relativePath || file?.filePath
+   const title =
+diff --git a/src/main/runtime/workspace-layout/remote-server-layout-ownership-port.ts b/src/main/runtime/workspace-layout/remote-server-layout-ownership-port.ts
+index acd1f59..fbeb89a 100644
+--- a/src/main/runtime/workspace-layout/remote-server-layout-ownership-port.ts
++++ b/src/main/runtime/workspace-layout/remote-server-layout-ownership-port.ts
+@@ -88,8 +88,16 @@ function publishedTabLabel(tab: PublishedTab, layout: PublishedWorkspaceLayout):
+   if (tab.kind === 'browser') {
+     return layout.browserTabs.find((entry) => entry.id === tab.entityId)?.label?.trim() || 'Browser'
+   }
+-  if (tab.kind === 'agent-session' || tab.kind === 'simulator') {
+-    return tab.kind === 'agent-session' ? 'Chat' : 'Mobile Emulator'
++  if (
++    tab.kind === 'agent-session' ||
++    tab.kind === 'simulator' ||
++    tab.kind === 'ontology-workbench'
++  ) {
++    return tab.kind === 'agent-session'
++      ? 'Chat'
++      : tab.kind === 'ontology-workbench'
++        ? 'Dynamic Ontology'
++        : 'Mobile Emulator'
+   }
+   const file = tab.editorView?.file ?? editorTabFile(layout, tab.entityId)
+   const path = file?.relativePath || file?.filePath
 diff --git a/src/main/runtime/workspaces/removal/worktree-removal-agent-trust-cleanup.ts b/src/main/runtime/workspaces/removal/worktree-removal-agent-trust-cleanup.ts
 index 93cfc74..b5db58b 100644
 --- a/src/main/runtime/workspaces/removal/worktree-removal-agent-trust-cleanup.ts
@@ -7166,6 +7253,21 @@ index 9c60b94..4d09278 100644
                </div>
              </ContextMenuTrigger>
              {hasOpenedAppNameMenu ? (
+diff --git a/src/renderer/src/app-shell/chrome/resolve-zoom-target.ts b/src/renderer/src/app-shell/chrome/resolve-zoom-target.ts
+index 412dbba..5a8d666 100644
+--- a/src/renderer/src/app-shell/chrome/resolve-zoom-target.ts
++++ b/src/renderer/src/app-shell/chrome/resolve-zoom-target.ts
+@@ -70,8 +70,8 @@ export function resolveZoomTarget(args: {
+   if (activeTabType === 'simulator') {
+     return 'simulator'
+   }
+-  // Why: with focus outside the pane, the chord belongs to Orca's own zoom.
+-  if (activeTabType === 'browser') {
++  // Why: with focus outside the pane, the chord belongs to the app's own zoom.
++  if (activeTabType === 'browser' || activeTabType === 'ontology-workbench') {
+     return 'ui'
+   }
+   if (chatFocused) {
 diff --git a/src/renderer/src/assets/main.css b/src/renderer/src/assets/main.css
 index ba74050..7f56204 100644
 --- a/src/renderer/src/assets/main.css
@@ -7257,6 +7359,40 @@ index 0bea236..67c7832 100644
      })
    ]
  }
+diff --git a/src/renderer/src/components/floating-terminal/workspace/floating-workspace-surface-model.ts b/src/renderer/src/components/floating-terminal/workspace/floating-workspace-surface-model.ts
+index d0a9144..39773f6 100644
+--- a/src/renderer/src/components/floating-terminal/workspace/floating-workspace-surface-model.ts
++++ b/src/renderer/src/components/floating-terminal/workspace/floating-workspace-surface-model.ts
+@@ -73,7 +73,11 @@ export function resolveFloatingWorkspaceSurfaceModel(
+       browserIds ??= new Set((browserTabs ?? []).map((entry) => entry.id))
+       return browserIds.has(tab.entityId)
+     }
+-    if (tab.contentType === 'agent-session' || tab.contentType === 'simulator') {
++    if (
++      tab.contentType === 'agent-session' ||
++      tab.contentType === 'simulator' ||
++      tab.contentType === 'ontology-workbench'
++    ) {
+       return true
+     }
+     checkedOpenFiles = true
+diff --git a/src/renderer/src/components/floating-terminal/workspace/floating-workspace-terminal-actions.ts b/src/renderer/src/components/floating-terminal/workspace/floating-workspace-terminal-actions.ts
+index b05c8d7..6fbb69e 100644
+--- a/src/renderer/src/components/floating-terminal/workspace/floating-workspace-terminal-actions.ts
++++ b/src/renderer/src/components/floating-terminal/workspace/floating-workspace-terminal-actions.ts
+@@ -85,7 +85,11 @@ function getFloatingWorkspaceVisibleTabs(
+     new Set(
+       (store.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).map((tab) => tab.id)
+     ),
+-    new Set(groupTabs.filter((tab) => tab.contentType === 'simulator').map((tab) => tab.id))
++    new Set(groupTabs.filter((tab) => tab.contentType === 'simulator').map((tab) => tab.id)),
++    false,
++    new Set(
++      groupTabs.filter((tab) => tab.contentType === 'ontology-workbench').map((tab) => tab.id)
++    )
+   )
+ }
+ 
 diff --git a/src/renderer/src/components/native-chat/NativeChatResolvedView.tsx b/src/renderer/src/components/native-chat/NativeChatResolvedView.tsx
 index bdf680b..1891325 100644
 --- a/src/renderer/src/components/native-chat/NativeChatResolvedView.tsx
@@ -7994,6 +8130,483 @@ index 3344795..917cfe0 100644
 +}): React.JSX.Element | null {
 +  return null
  }
+diff --git a/src/renderer/src/components/tab-bar/editor-tabs/editor-file-tab-mode-icon.ts b/src/renderer/src/components/tab-bar/editor-tabs/editor-file-tab-mode-icon.ts
+index 58dd32a..2dd9cb2 100644
+--- a/src/renderer/src/components/tab-bar/editor-tabs/editor-file-tab-mode-icon.ts
++++ b/src/renderer/src/components/tab-bar/editor-tabs/editor-file-tab-mode-icon.ts
+@@ -4,6 +4,7 @@ import {
+   GitGraph,
+   GitPullRequest,
+   ListChecks,
++  Network,
+   ShieldAlert,
+   Smartphone,
+   type LucideIcon
+@@ -28,5 +29,7 @@ export function getEditorFileTabModeIcon(
+               ? Eye
+               : file.language === 'simulator'
+                 ? Smartphone
+-                : null
++                : file.language === 'ontology-workbench'
++                  ? Network
++                  : null
+ }
+diff --git a/src/renderer/src/components/tab-bar/model/TabBarItemRow.tsx b/src/renderer/src/components/tab-bar/model/TabBarItemRow.tsx
+index 9da7681..5ce4061 100644
+--- a/src/renderer/src/components/tab-bar/model/TabBarItemRow.tsx
++++ b/src/renderer/src/components/tab-bar/model/TabBarItemRow.tsx
+@@ -109,7 +109,10 @@ function TabBarItemRow({
+     item.type === 'terminal' ? item.data.title : ''
+   )
+   const hasLiveLabel =
+-    item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
++    item.type === 'agent-session' ||
++    item.type === 'room' ||
++    item.type === 'simulator' ||
++    item.type === 'ontology-workbench'
+   const liveTabLabel = useLiveTabLabel(
+     hasLiveLabel ? item.unifiedTabId : null,
+     hasLiveLabel ? item.data.label : ''
+@@ -151,7 +154,9 @@ function TabBarItemRow({
+           ? { ...item, data: { ...item.data, label: room.label } }
+           : item.type === 'simulator' && liveTabLabel !== item.data.label
+             ? { ...item, data: { ...item.data, label: liveTabLabel } }
+-            : item
++            : item.type === 'ontology-workbench' && liveTabLabel !== item.data.label
++              ? { ...item, data: { ...item.data, label: liveTabLabel } }
++              : item
+   const ruledHome = useAppStoreKey('workspaceSessionReady') && pinRule !== null && isBotChat
+   const ruledSideChat = useAppStore(
+     (state) =>
+@@ -389,6 +394,24 @@ function TabBarItemRow({
+     }
+     return <EditorFileTab {...fileTabProps} file={simulatorFile} onMakePermanent={() => {}} />
+   }
++  if (effectiveItem.type === 'ontology-workbench') {
++    const workbenchLabel =
++      effectiveItem.data.customLabel ||
++      effectiveItem.data.label ||
++      t('dyontop.workbench.tabLabel', 'Dynamic ontology')
++    const workbenchFile: OpenFile & { tabId: string } = {
++      id: item.id,
++      tabId: item.id,
++      filePath: workbenchLabel,
++      relativePath: workbenchLabel,
++      worktreeId,
++      language: 'ontology-workbench',
++      isPreview: false,
++      isDirty: false,
++      mode: 'edit'
++    }
++    return <EditorFileTab {...fileTabProps} file={workbenchFile} onMakePermanent={() => {}} />
++  }
+   return (
+     <EditorFileTab
+       {...fileTabProps}
+diff --git a/src/renderer/src/components/tab-bar/model/tab-bar-item-label.ts b/src/renderer/src/components/tab-bar/model/tab-bar-item-label.ts
+index ccea75b..b904179 100644
+--- a/src/renderer/src/components/tab-bar/model/tab-bar-item-label.ts
++++ b/src/renderer/src/components/tab-bar/model/tab-bar-item-label.ts
+@@ -51,6 +51,14 @@ export function tabItemLabel(
+   if (item.type === 'simulator') {
+     return formatSimulatorTabLabel(item.data.label, t)
+   }
++  if (item.type === 'ontology-workbench') {
++    return (
++      item.data.customLabel ??
++      item.data.label ??
++      (t?.('dyontop.workbench.tabLabel', 'Dynamic ontology') ??
++        translate('dyontop.workbench.tabLabel', 'Dynamic ontology'))
++    )
++  }
+   return getEditorDisplayLabel(item.data, undefined, t)
+ }
+ 
+diff --git a/src/renderer/src/components/tab-bar/model/tab-bar-item-model.ts b/src/renderer/src/components/tab-bar/model/tab-bar-item-model.ts
+index e9e433f..204755d 100644
+--- a/src/renderer/src/components/tab-bar/model/tab-bar-item-model.ts
++++ b/src/renderer/src/components/tab-bar/model/tab-bar-item-model.ts
+@@ -41,6 +41,7 @@ export type TabBarItem =
+       data: BrowserWorkspace & { tabId?: string }
+     }
+   | { type: 'simulator'; id: string; unifiedTabId: string; isPinned: boolean; data: Tab }
++  | { type: 'ontology-workbench'; id: string; unifiedTabId: string; isPinned: boolean; data: Tab }
+   /** A bot group's room, drawn from its unified tab alone like the simulator. */
+   | { type: 'room'; id: string; unifiedTabId: string; isPinned: boolean; data: Tab }
+   | {
+@@ -98,6 +99,7 @@ export function buildOrderedTabItems({
+   editorFileIds,
+   browserTabIds,
+   simulatorTabIds,
++  ontologyWorkbenchTabIds = [],
+   roomTabIds = [],
+   agentSessionTabIds,
+   terminalMap,
+@@ -111,6 +113,7 @@ export function buildOrderedTabItems({
+   editorFileIds: string[]
+   browserTabIds: string[]
+   simulatorTabIds: string[]
++  ontologyWorkbenchTabIds?: string[]
+   roomTabIds?: string[]
+   agentSessionTabIds: string[]
+   terminalMap: Map<string, TerminalTab & { unifiedTabId?: string }>
+@@ -124,7 +127,7 @@ export function buildOrderedTabItems({
+     terminalIds,
+     editorFileIds,
+     browserTabIds,
+-    [...simulatorTabIds, ...roomTabIds],
++    [...simulatorTabIds, ...ontologyWorkbenchTabIds, ...roomTabIds],
+     agentSessionTabIds
+   )
+   const items: TabBarItem[] = []
+@@ -166,7 +169,11 @@ export function buildOrderedTabItems({
+       continue
+     }
+     const recordless = unifiedTabByVisibleId.get(id)
+-    if (recordless?.contentType === 'simulator' || recordless?.contentType === 'room') {
++    if (
++      recordless?.contentType === 'simulator' ||
++      recordless?.contentType === 'ontology-workbench' ||
++      recordless?.contentType === 'room'
++    ) {
+       items.push({
+         type: recordless.contentType,
+         id,
+@@ -211,6 +218,7 @@ export function findActiveVisibleTabId(
+     activeFileId?: string | null
+     activeBrowserTabId?: string | null
+     activeSimulatorTabId?: string | null
++    activeOntologyWorkbenchTabId?: string | null
+     activeTabType?: WorkspaceVisibleTabType
+   }
+ ): string | null {
+@@ -227,6 +235,12 @@ export function findActiveVisibleTabId(
+     if (item.type === 'simulator') {
+       return active.activeTabType === 'simulator' && item.id === active.activeSimulatorTabId
+     }
++    if (item.type === 'ontology-workbench') {
++      return (
++        active.activeTabType === 'ontology-workbench' &&
++        item.id === active.activeOntologyWorkbenchTabId
++      )
++    }
+     if (item.type === 'agent-session' || item.type === 'room') {
+       // Structured-chat callers pass their unified tab ID; the background terminal’s activeTabId cannot identify this item.
+       return active.activeTabType === 'agent-session' && item.id === active.activeTabId
+diff --git a/src/renderer/src/components/tab-bar/model/tab-bar-item-surface.tsx b/src/renderer/src/components/tab-bar/model/tab-bar-item-surface.tsx
+index 1790dc1..fcf3956 100644
+--- a/src/renderer/src/components/tab-bar/model/tab-bar-item-surface.tsx
++++ b/src/renderer/src/components/tab-bar/model/tab-bar-item-surface.tsx
+@@ -17,6 +17,7 @@ export type TabBarItemSurfaceProps = Pick<
+   | 'activeFileId'
+   | 'activeBrowserTabId'
+   | 'activeSimulatorTabId'
++  | 'activeOntologyWorkbenchTabId'
+   | 'activeTabType'
+   | 'expandedPaneByTabId'
+   | 'onCloseSplitPane'
+@@ -63,6 +64,7 @@ export function renderTabBarItems({
+     activeFileId,
+     activeBrowserTabId,
+     activeSimulatorTabId,
++    activeOntologyWorkbenchTabId,
+     activeTabType,
+     expandedPaneByTabId
+   } = props
+@@ -95,6 +97,11 @@ export function renderTabBarItems({
+     if (item.type === 'simulator') {
+       return activeTabType === 'simulator' && item.id === activeSimulatorTabId
+     }
++    if (item.type === 'ontology-workbench') {
++      return (
++        activeTabType === 'ontology-workbench' && item.id === activeOntologyWorkbenchTabId
++      )
++    }
+     if (item.type === 'agent-session' || item.type === 'room') {
+       return activeTabType === 'agent-session' && item.id === activeTabId
+     }
+diff --git a/src/renderer/src/components/tab-bar/model/use-tab-bar-item-projection.ts b/src/renderer/src/components/tab-bar/model/use-tab-bar-item-projection.ts
+index 01ac383..c08f1fd 100644
+--- a/src/renderer/src/components/tab-bar/model/use-tab-bar-item-projection.ts
++++ b/src/renderer/src/components/tab-bar/model/use-tab-bar-item-projection.ts
+@@ -61,6 +61,7 @@ export function useTabBarItemProjection({
+     activeFileId,
+     activeBrowserTabId,
+     activeSimulatorTabId,
++    activeOntologyWorkbenchTabId,
+     activeTabType,
+     expandedPaneByTabId
+   } = props
+@@ -90,6 +91,15 @@ export function useTabBarItemProjection({
+         .map((tab) => tab.id),
+     [unifiedTabs, resolvedGroupId]
+   )
++  const ontologyWorkbenchTabIds = useMemo(
++    () =>
++      unifiedTabs
++        .filter(
++          (tab) => tab.groupId === resolvedGroupId && tab.contentType === 'ontology-workbench'
++        )
++        .map((tab) => tab.id),
++    [unifiedTabs, resolvedGroupId]
++  )
+   const roomTabIds = useMemo(
+     () =>
+       unifiedTabs
+@@ -109,6 +119,7 @@ export function useTabBarItemProjection({
+         editorFileIds,
+         browserTabIds,
+         simulatorTabIds,
++        ontologyWorkbenchTabIds,
+         roomTabIds,
+         agentSessionTabIds,
+         terminalMap,
+@@ -123,6 +134,7 @@ export function useTabBarItemProjection({
+       editorFileIds,
+       browserTabIds,
+       simulatorTabIds,
++      ontologyWorkbenchTabIds,
+       roomTabIds,
+       agentSessionTabIds,
+       terminalMap,
+@@ -156,11 +168,13 @@ export function useTabBarItemProjection({
+         activeFileId,
+         activeBrowserTabId,
+         activeSimulatorTabId,
++        activeOntologyWorkbenchTabId,
+         activeTabType
+       }),
+     [
+       activeBrowserTabId,
+       activeFileId,
++      activeOntologyWorkbenchTabId,
+       activeSimulatorTabId,
+       activeTabId,
+       activeTabType,
+diff --git a/src/renderer/src/components/tab-bar/strip/TabLeadingIcon.tsx b/src/renderer/src/components/tab-bar/strip/TabLeadingIcon.tsx
+index e7f940a..dec65dd 100644
+--- a/src/renderer/src/components/tab-bar/strip/TabLeadingIcon.tsx
++++ b/src/renderer/src/components/tab-bar/strip/TabLeadingIcon.tsx
+@@ -146,13 +146,22 @@ export function resolveTabDragLeadingIconSpec(drag: TabDragItemData): TabLeading
+       agentDrivingLabel: ''
+     }
+   }
+-  if (drag.tabType === 'editor' || drag.tabType === 'simulator') {
++  if (
++    drag.tabType === 'editor' ||
++    drag.tabType === 'simulator' ||
++    drag.tabType === 'ontology-workbench'
++  ) {
+     return {
+       kind: 'editor',
+       file: {
+         filePath: drag.iconPath ?? drag.label,
+         mode: 'edit',
+-        language: drag.tabType === 'simulator' ? 'simulator' : 'plaintext'
++        language:
++          drag.tabType === 'simulator'
++            ? 'simulator'
++            : drag.tabType === 'ontology-workbench'
++              ? 'ontology-workbench'
++              : 'plaintext'
+       }
+     }
+   }
+diff --git a/src/renderer/src/components/tab-bar/tab-bar-props.ts b/src/renderer/src/components/tab-bar/tab-bar-props.ts
+index 15ba126..a1c0d62 100644
+--- a/src/renderer/src/components/tab-bar/tab-bar-props.ts
++++ b/src/renderer/src/components/tab-bar/tab-bar-props.ts
+@@ -46,6 +46,7 @@ export type TabBarProps = {
+   activeFileId?: string | null
+   activeBrowserTabId?: string | null
+   activeSimulatorTabId?: string | null
++  activeOntologyWorkbenchTabId?: string | null
+   activeTabType?: WorkspaceVisibleTabType
+   onActivateFile?: (fileId: string) => void
+   onCloseFile?: (fileId: string) => void
+diff --git a/src/renderer/src/components/tab-group/drag/tab-drag-data.ts b/src/renderer/src/components/tab-group/drag/tab-drag-data.ts
+index 86558db..012b4cb 100644
+--- a/src/renderer/src/components/tab-group/drag/tab-drag-data.ts
++++ b/src/renderer/src/components/tab-group/drag/tab-drag-data.ts
+@@ -11,7 +11,14 @@ export type TabDragItemData = {
+   groupId: string
+   unifiedTabId: string
+   visibleTabId: string
+-  tabType: 'terminal' | 'editor' | 'agent-session' | 'browser' | 'simulator' | 'room'
++  tabType:
++    | 'terminal'
++    | 'editor'
++    | 'agent-session'
++    | 'browser'
++    | 'simulator'
++    | 'ontology-workbench'
++    | 'room'
+   label: string
+   iconPath?: string
+   color?: string | null
+diff --git a/src/renderer/src/components/tab-group/panel/TabGroupHeaderStrip.tsx b/src/renderer/src/components/tab-group/panel/TabGroupHeaderStrip.tsx
+index 995f5d8..59326ab 100644
+--- a/src/renderer/src/components/tab-group/panel/TabGroupHeaderStrip.tsx
++++ b/src/renderer/src/components/tab-group/panel/TabGroupHeaderStrip.tsx
+@@ -177,6 +177,9 @@ export function TabGroupHeaderStrip({
+               }
+               activeBrowserTabId={activeTab?.contentType === 'browser' ? activeTab.entityId : null}
+               activeSimulatorTabId={activeTab?.contentType === 'simulator' ? activeTab.id : null}
++              activeOntologyWorkbenchTabId={
++                activeTab?.contentType === 'ontology-workbench' ? activeTab.id : null
++              }
+               activeTabType={activeTab ? toVisibleTabType(activeTab.contentType) : 'editor'}
+               onActivateFile={commands.activateEditor}
+               onCloseFile={commands.closeItem}
+diff --git a/src/renderer/src/components/tab-group/workspace-model/useTabGroupActivationCommands.ts b/src/renderer/src/components/tab-group/workspace-model/useTabGroupActivationCommands.ts
+index 9129119..ac4ae48 100644
+--- a/src/renderer/src/components/tab-group/workspace-model/useTabGroupActivationCommands.ts
++++ b/src/renderer/src/components/tab-group/workspace-model/useTabGroupActivationCommands.ts
+@@ -100,6 +100,8 @@ export function useTabGroupActivationCommands({
+       if (item.contentType === 'simulator') {
+         setActiveTabType('simulator', worktreeId)
+         // simulator has no editor file entity
++      } else if (item.contentType === 'ontology-workbench') {
++        setActiveTabType('ontology-workbench', worktreeId)
+       } else {
+         setActiveFile(item.entityId, worktreeId)
+         setActiveTabType('editor', worktreeId)
+diff --git a/src/renderer/src/components/terminal/tab-lifecycle/use-terminal-bulk-close-actions.ts b/src/renderer/src/components/terminal/tab-lifecycle/use-terminal-bulk-close-actions.ts
+index f449988..7fe32e2 100644
+--- a/src/renderer/src/components/terminal/tab-lifecycle/use-terminal-bulk-close-actions.ts
++++ b/src/renderer/src/components/terminal/tab-lifecycle/use-terminal-bulk-close-actions.ts
+@@ -79,7 +79,10 @@ export function useTerminalBulkCloseActions(
+         ) {
+           closeWorkspaceBrowserTab(activeWorktreeId, id)
+           continue
+-        } else if (unifiedTab?.contentType === 'simulator') {
++        } else if (
++          unifiedTab?.contentType === 'simulator' ||
++          unifiedTab?.contentType === 'ontology-workbench'
++        ) {
+           state.closeUnifiedTab(unifiedTab.id)
+         }
+       }
+diff --git a/src/renderer/src/components/terminal/workbench/TerminalLegacyTerminalPanes.tsx b/src/renderer/src/components/terminal/workbench/TerminalLegacyTerminalPanes.tsx
+index 2f536b3..91d7d36 100644
+--- a/src/renderer/src/components/terminal/workbench/TerminalLegacyTerminalPanes.tsx
++++ b/src/renderer/src/components/terminal/workbench/TerminalLegacyTerminalPanes.tsx
+@@ -35,7 +35,8 @@ export function TerminalLegacyTerminalPanes({
+       className={`relative flex-1 min-h-0 overflow-hidden ${
+         (activeTabType === 'editor' && worktreeFiles.length > 0) ||
+         (activeTabType === 'browser' && worktreeBrowserTabs.length > 0) ||
+-        activeTabType === 'simulator'
++        activeTabType === 'simulator' ||
++        activeTabType === 'ontology-workbench'
+           ? 'hidden'
+           : ''
+       }`}
+diff --git a/src/renderer/src/components/terminal/workbench/TerminalTitlebarTabs.tsx b/src/renderer/src/components/terminal/workbench/TerminalTitlebarTabs.tsx
+index 6847b95..7ed5de5 100644
+--- a/src/renderer/src/components/terminal/workbench/TerminalTitlebarTabs.tsx
++++ b/src/renderer/src/components/terminal/workbench/TerminalTitlebarTabs.tsx
+@@ -68,6 +68,11 @@ export function TerminalTitlebarTabs({
+       ? (selectActiveTabForWorktree(state, renderedActiveWorktreeId)?.id ?? null)
+       : null
+   )
++  const activeOntologyWorkbenchTabId = useAppStore((state) =>
++    activeTabType === 'ontology-workbench' && renderedActiveWorktreeId
++      ? (selectActiveTabForWorktree(state, renderedActiveWorktreeId)?.id ?? null)
++      : null
++  )
+   if (!renderedActiveWorktreeId || effectiveActiveLayout || !titlebarTabsTarget) {
+     return null
+   }
+@@ -96,6 +101,7 @@ export function TerminalTitlebarTabs({
+       activeFileId={activeFileId}
+       activeBrowserTabId={activeBrowserTabId}
+       activeSimulatorTabId={activeSimulatorTabId}
++      activeOntologyWorkbenchTabId={activeOntologyWorkbenchTabId}
+       activeTabType={activeTabType}
+       onActivateFile={(fileId) => {
+         const unifiedTabs =
+@@ -106,6 +112,11 @@ export function TerminalTitlebarTabs({
+           setActiveTabType('simulator', renderedActiveWorktreeId)
+           return
+         }
++        if (unifiedTab?.contentType === 'ontology-workbench') {
++          setActiveTab(fileId)
++          setActiveTabType('ontology-workbench', renderedActiveWorktreeId)
++          return
++        }
+         setActiveFile(fileId)
+         setActiveTabType('editor', renderedActiveWorktreeId)
+       }}
+diff --git a/src/renderer/src/components/terminal/workbench/WorkspacePaneOverlayLayers.tsx b/src/renderer/src/components/terminal/workbench/WorkspacePaneOverlayLayers.tsx
+index 5fca781..3d1a3fc 100644
+--- a/src/renderer/src/components/terminal/workbench/WorkspacePaneOverlayLayers.tsx
++++ b/src/renderer/src/components/terminal/workbench/WorkspacePaneOverlayLayers.tsx
+@@ -19,6 +19,9 @@ const LazyEmulatorPaneOverlayLayer = lazy(
+ const LazyStructuredAgentSessionPaneOverlayLayer = lazy(
+   () => import('../../native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer')
+ )
++const LazyOntologyWorkbenchOverlayLayer = lazy(
++  () => import('../../dyontop/workbench/OntologyWorkbenchOverlayLayer')
++)
+ 
+ /** Share retained pane hosts across group-tree hosts so retention, parking and browser paint have one lifecycle owner. */
+ export function WorkspacePaneOverlayLayers({
+@@ -67,6 +70,13 @@ export function WorkspacePaneOverlayLayers({
+     (unifiedTabsByWorktree) =>
+       unifiedTabsByWorktree[worktreeId]?.some((tab) => tab.contentType === 'simulator') ?? false
+   )
++  const hasOntologyWorkbenchTabs = useAppStoreKey(
++    'unifiedTabsByWorktree',
++    (unifiedTabsByWorktree) =>
++      unifiedTabsByWorktree[worktreeId]?.some(
++        (tab) => tab.contentType === 'ontology-workbench'
++      ) ?? false
++  )
+   const hasStructuredOrRoomTabs = useAppStoreKey(
+     'unifiedTabsByWorktree',
+     (unifiedTabsByWorktree) =>
+@@ -104,6 +114,14 @@ export function WorkspacePaneOverlayLayers({
+           <LazyEmulatorPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isVisible} />
+         </Suspense>
+       ) : null}
++      {hasOntologyWorkbenchTabs ? (
++        <Suspense fallback={null}>
++          <LazyOntologyWorkbenchOverlayLayer
++            worktreeId={worktreeId}
++            isWorktreeActive={isVisible}
++          />
++        </Suspense>
++      ) : null}
+       {/* Chat retention bounds itself; its reader position lives only in the mounted view. */}
+       {hasStructuredOrRoomTabs ? (
+         <Suspense fallback={null}>
+diff --git a/src/renderer/src/components/terminal/workbench/released-layout-eligibility.ts b/src/renderer/src/components/terminal/workbench/released-layout-eligibility.ts
+index 487d420..3539c4a 100644
+--- a/src/renderer/src/components/terminal/workbench/released-layout-eligibility.ts
++++ b/src/renderer/src/components/terminal/workbench/released-layout-eligibility.ts
+@@ -22,7 +22,7 @@ export function layoutHoldsOnlyOverlayViews(
+   const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+   const tabById = new Map<string, (typeof tabs)[number]>()
+   for (const tab of tabs) {
+-    if (tab.contentType === 'simulator') {
++    if (tab.contentType === 'simulator' || tab.contentType === 'ontology-workbench') {
+       return false
+     }
+     tabById.set(tab.id, tab)
+diff --git a/src/renderer/src/components/worktree-jump/tabs/other-window-palette-entries.ts b/src/renderer/src/components/worktree-jump/tabs/other-window-palette-entries.ts
+index 5d46b64..38f5582 100644
+--- a/src/renderer/src/components/worktree-jump/tabs/other-window-palette-entries.ts
++++ b/src/renderer/src/components/worktree-jump/tabs/other-window-palette-entries.ts
+@@ -181,6 +181,9 @@ export function buildOtherWindowPaletteEntries({
+       return
+     }
+ 
++    if (entry.contentType === 'ontology-workbench') {
++      return
++    }
+     if (localWorkspaceTabIds.has(tabKey)) {
+       return
+     }
 diff --git a/src/renderer/src/i18n/i18n.ts b/src/renderer/src/i18n/i18n.ts
 index 4128858..11b177a 100644
 --- a/src/renderer/src/i18n/i18n.ts
@@ -8052,6 +8665,24 @@ index 268fd60..63c13c1 100644
  const MARKDOWN_TEMPLATE_MAX_DEPTH = 8
  const MARKDOWN_TEMPLATE_MAX_COUNT = 100
  
+diff --git a/src/renderer/src/lib/keyboard/tab-number-shortcuts.ts b/src/renderer/src/lib/keyboard/tab-number-shortcuts.ts
+index f7eba9d..94e0a88 100644
+--- a/src/renderer/src/lib/keyboard/tab-number-shortcuts.ts
++++ b/src/renderer/src/lib/keyboard/tab-number-shortcuts.ts
+@@ -139,6 +139,13 @@ function selectTabNumberTarget(
+     return
+   }
+ 
++  if (target.contentType === 'ontology-workbench') {
++    store.activateTab(target.id, { worktreeId })
++    store.setActiveTab(target.id)
++    store.setActiveTabType('ontology-workbench', worktreeId)
++    return
++  }
++
+   if (target.contentType === 'agent-session') {
+     activateStructuredAgentSessionTab({ worktreeId, tabId: target.id })
+     return
 diff --git a/src/renderer/src/lib/workspace/creation/new-workspace.ts b/src/renderer/src/lib/workspace/creation/new-workspace.ts
 index c81efce..f8f0b93 100644
 --- a/src/renderer/src/lib/workspace/creation/new-workspace.ts
@@ -8065,6 +8696,217 @@ index c81efce..f8f0b93 100644
  export function renderIssueCommandTemplate(
    template: string,
    vars: { issueNumber: number | null; artifactUrl: string | null }
+diff --git a/src/renderer/src/lib/workspace/search/tabs/workspace-tab-palette-content-type.ts b/src/renderer/src/lib/workspace/search/tabs/workspace-tab-palette-content-type.ts
+index daadcd8..ca7bb9e 100644
+--- a/src/renderer/src/lib/workspace/search/tabs/workspace-tab-palette-content-type.ts
++++ b/src/renderer/src/lib/workspace/search/tabs/workspace-tab-palette-content-type.ts
+@@ -6,5 +6,9 @@ import type { WorkspaceTabContentType } from './workspace-tab-search-types'
+ export function isWorkspaceTabContentType(
+   contentType: TabContentType
+ ): contentType is WorkspaceTabContentType {
+-  return contentType !== 'browser' && contentType !== 'simulator'
++  return (
++    contentType !== 'browser' &&
++    contentType !== 'simulator' &&
++    contentType !== 'ontology-workbench'
++  )
+ }
+diff --git a/src/renderer/src/lib/workspace/search/tabs/workspace-tab-search-types.ts b/src/renderer/src/lib/workspace/search/tabs/workspace-tab-search-types.ts
+index 139bb8a..eb06d4b 100644
+--- a/src/renderer/src/lib/workspace/search/tabs/workspace-tab-search-types.ts
++++ b/src/renderer/src/lib/workspace/search/tabs/workspace-tab-search-types.ts
+@@ -20,7 +20,10 @@ import type { Translate } from '@/i18n/use-translate'
+ import './workspace-tab-palette-entry-builder'
+ import './workspace-tab-palette-results'
+ 
+-export type WorkspaceTabContentType = Exclude<TabContentType, 'browser' | 'simulator'>
++export type WorkspaceTabContentType = Exclude<
++  TabContentType,
++  'browser' | 'simulator' | 'ontology-workbench'
++>
+ 
+ export type SearchableWorkspaceTab = {
+   tab: Tab & { contentType: WorkspaceTabContentType }
+diff --git a/src/renderer/src/lib/workspace/tabs/close/workspace-tab-close-commands.ts b/src/renderer/src/lib/workspace/tabs/close/workspace-tab-close-commands.ts
+index bee0a0d..251a235 100644
+--- a/src/renderer/src/lib/workspace/tabs/close/workspace-tab-close-commands.ts
++++ b/src/renderer/src/lib/workspace/tabs/close/workspace-tab-close-commands.ts
+@@ -145,7 +145,11 @@ export function createWorkspaceTabCloseCommands({
+       if (!plan.closesLocally || plan.localCloseReason === 'cleanup') {
+         return
+       }
+-    } else if (item.contentType === 'simulator' || item.contentType === 'room') {
++    } else if (
++      item.contentType === 'simulator' ||
++      item.contentType === 'ontology-workbench' ||
++      item.contentType === 'room'
++    ) {
+       closeUnifiedTab(item.id)
+     } else {
+       // Why: a custom editor frame may still hold edits the dirty check must see.
+diff --git a/src/renderer/src/lib/workspace/tabs/ipc-tab-switch.ts b/src/renderer/src/lib/workspace/tabs/ipc-tab-switch.ts
+index d0ce376..24e2eb5 100644
+--- a/src/renderer/src/lib/workspace/tabs/ipc-tab-switch.ts
++++ b/src/renderer/src/lib/workspace/tabs/ipc-tab-switch.ts
+@@ -70,6 +70,12 @@ export function activateCyclableTab(store: AppStoreState, next: TypeCyclableTab)
+       store.activateTab?.(next.tabId)
+     }
+     store.setActiveTabType('simulator', worktreeId)
++  } else if (next.type === 'ontology-workbench') {
++    store.setActiveTab(next.tabId ?? next.id)
++    if (next.tabId) {
++      store.activateTab?.(next.tabId)
++    }
++    store.setActiveTabType('ontology-workbench', worktreeId)
+   } else if (next.type === 'agent-session') {
+     if (next.tabId) {
+       store.activateTab?.(next.tabId)
+diff --git a/src/renderer/src/lib/workspace/tabs/order/group-tab-order.ts b/src/renderer/src/lib/workspace/tabs/order/group-tab-order.ts
+index 2d192bd..9755225 100644
+--- a/src/renderer/src/lib/workspace/tabs/order/group-tab-order.ts
++++ b/src/renderer/src/lib/workspace/tabs/order/group-tab-order.ts
+@@ -8,7 +8,7 @@ import type { AppState } from '../../../../store/types'
+ import { reconcileTabOrder } from './reconcile-tab-order'
+ 
+ export type VisibleTabRef = {
+-  type: 'terminal' | 'editor' | 'agent-session' | 'browser' | 'simulator'
++  type: 'terminal' | 'editor' | 'agent-session' | 'browser' | 'simulator' | 'ontology-workbench'
+   id: string
+   tabId?: string
+ }
+@@ -18,6 +18,7 @@ export type ActiveTabNavOrderIds = {
+   editorIds?: string[]
+   browserIds?: string[]
+   simulatorIds?: string[]
++  ontologyWorkbenchIds?: string[]
+   agentSessionIds?: string[]
+ }
+ 
+@@ -29,7 +30,8 @@ export function getGroupVisibleTabOrder(
+   editorEntityIds: ReadonlySet<string>,
+   browserEntityIds: ReadonlySet<string>,
+   simulatorTabIds: ReadonlySet<string> = new Set(),
+-  preserveTypeCollisions = false
++  preserveTypeCollisions = false,
++  ontologyWorkbenchTabIds: ReadonlySet<string> = new Set()
+ ): VisibleTabRef[] {
+   const tabsById = new Map(groupTabs.map((t) => [t.id, t]))
+   const toRef = (tab: Tab): VisibleTabRef | null => {
+@@ -46,6 +48,11 @@ export function getGroupVisibleTabOrder(
+     if (tab.contentType === 'simulator') {
+       return simulatorTabIds.has(tab.id) ? { type: 'simulator', id: tab.id, tabId: tab.id } : null
+     }
++    if (tab.contentType === 'ontology-workbench') {
++      return ontologyWorkbenchTabIds.has(tab.id)
++        ? { type: 'ontology-workbench', id: tab.id, tabId: tab.id }
++        : null
++    }
+     if (tab.contentType === 'agent-session' || tab.contentType === 'room') {
+       // Structured chat and room tabs are self-backed: the unified tab is the entity, so none can be stale.
+       return { type: 'agent-session', id: tab.entityId, tabId: tab.id }
+@@ -69,6 +76,7 @@ export function getGroupVisibleTabOrder(
+       editor: new Set<string>(),
+       browser: new Set<string>(),
+       simulator: new Set<string>(),
++      'ontology-workbench': new Set<string>(),
+       'agent-session': new Set<string>()
+     }
+     const result: VisibleTabRef[] = []
+@@ -97,12 +105,14 @@ export function getGroupVisibleTabOrder(
+   const editorIds: string[] = []
+   const browserIds: string[] = []
+   const simulatorIds: string[] = []
++  const ontologyWorkbenchIds: string[] = []
+   const agentSessionIds: string[] = []
+   const idsByType = {
+     terminal: terminalIds,
+     editor: editorIds,
+     browser: browserIds,
+     simulator: simulatorIds,
++    'ontology-workbench': ontologyWorkbenchIds,
+     'agent-session': agentSessionIds
+   }
+   for (const tab of [...declaredTabs, ...groupTabs]) {
+@@ -119,7 +129,8 @@ export function getGroupVisibleTabOrder(
+         editor: 1,
+         browser: 2,
+         simulator: 3,
+-        'agent-session': 4
++        'ontology-workbench': 4,
++        'agent-session': 5
+       } as const
+       if (priority[ref.type] > priority[existing.type]) {
+         continue
+@@ -136,7 +147,7 @@ export function getGroupVisibleTabOrder(
+     terminalIds,
+     editorIds,
+     browserIds,
+-    simulatorIds,
++    [...simulatorIds, ...ontologyWorkbenchIds],
+     agentSessionIds
+   ).flatMap((visibleId) => {
+     const ref = refByVisibleId.get(visibleId)
+@@ -170,6 +181,11 @@ export function getActiveTabNavOrder(
+     (state.unifiedTabsByWorktree[worktreeId] ?? [])
+       .filter((tab) => tab.contentType === 'simulator')
+       .map((tab) => tab.id)
++  const ontologyWorkbenchIds =
++    ids.ontologyWorkbenchIds ??
++    (state.unifiedTabsByWorktree[worktreeId] ?? [])
++      .filter((tab) => tab.contentType === 'ontology-workbench')
++      .map((tab) => tab.id)
+   const agentSessionIds =
+     ids.agentSessionIds ??
+     (state.unifiedTabsByWorktree[worktreeId] ?? [])
+@@ -196,7 +212,9 @@ export function getActiveTabNavOrder(
+       groupTerminalIds,
+       new Set(editorIds),
+       new Set(browserIds),
+-      new Set(simulatorIds)
++      new Set(simulatorIds),
++      false,
++      new Set(ontologyWorkbenchIds)
+     )
+   }
+ 
+@@ -205,13 +223,14 @@ export function getActiveTabNavOrder(
+     terminalIds,
+     editorIds,
+     browserIds,
+-    simulatorIds,
++    [...simulatorIds, ...ontologyWorkbenchIds],
+     agentSessionIds
+   )
+   const terminalIdSet = new Set(terminalIds)
+   const editorIdSet = new Set(editorIds)
+   const browserIdSet = new Set(browserIds)
+   const simulatorIdSet = new Set(simulatorIds)
++  const ontologyWorkbenchIdSet = new Set(ontologyWorkbenchIds)
+   const agentSessionIdSet = new Set(agentSessionIds)
+   const result: VisibleTabRef[] = []
+   for (const id of visibleIds) {
+@@ -223,6 +242,8 @@ export function getActiveTabNavOrder(
+       result.push({ type: 'browser', id })
+     } else if (simulatorIdSet.has(id)) {
+       result.push({ type: 'simulator', id })
++    } else if (ontologyWorkbenchIdSet.has(id)) {
++      result.push({ type: 'ontology-workbench', id })
+     } else if (agentSessionIdSet.has(id)) {
+       const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
+         (candidate) => candidate.id === id && candidate.contentType === 'agent-session'
+diff --git a/src/renderer/src/lib/workspace/tabs/tab-type-cycle.ts b/src/renderer/src/lib/workspace/tabs/tab-type-cycle.ts
+index 9eeea98..1fb6c6a 100644
+--- a/src/renderer/src/lib/workspace/tabs/tab-type-cycle.ts
++++ b/src/renderer/src/lib/workspace/tabs/tab-type-cycle.ts
+@@ -58,7 +58,7 @@ export function getActiveEntityIdForTabType(
+   if (activeTabType === 'agent-session') {
+     return activeAgentSessionEntityId
+   }
+-  if (activeTabType === 'simulator') {
++  if (activeTabType === 'simulator' || activeTabType === 'ontology-workbench') {
+     return activeTabId
+   }
+   return activeTabId
 diff --git a/src/renderer/src/runtime/files/imports/agent-file-staging.ts b/src/renderer/src/runtime/files/imports/agent-file-staging.ts
 index 9a6153f..afdab86 100644
 --- a/src/renderer/src/runtime/files/imports/agent-file-staging.ts
@@ -8100,6 +8942,172 @@ index 60b6607..cf4a2e5 100644
      nameExtensionlessImages?: boolean
      /** A person dropped these: the first call may wake a host stopped idle. A drop is no user
       *  activation in Chromium, so the recent-gesture default would read it as automatic. */
+diff --git a/src/renderer/src/runtime/web-session-tabs-sync/navigation/web-session-focus-intent.ts b/src/renderer/src/runtime/web-session-tabs-sync/navigation/web-session-focus-intent.ts
+index 73e4389..f42d6bc 100644
+--- a/src/renderer/src/runtime/web-session-tabs-sync/navigation/web-session-focus-intent.ts
++++ b/src/renderer/src/runtime/web-session-tabs-sync/navigation/web-session-focus-intent.ts
+@@ -84,6 +84,9 @@ export function resolveWebSessionVisibleTabId(
+   if (currentType === 'agent-session') {
+     return tabs.find((tab) => tab.contentType === 'agent-session')?.id ?? null
+   }
++  if (currentType === 'ontology-workbench' || currentType === 'simulator') {
++    return tabs.find((tab) => tab.contentType === currentType)?.id ?? null
++  }
+   const entityId =
+     currentType === 'browser'
+       ? state.activeBrowserTabIdByWorktree?.[worktreeId]
+diff --git a/src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-active-state.ts b/src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-active-state.ts
+index 8ec3d18..373da28 100644
+--- a/src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-active-state.ts
++++ b/src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-active-state.ts
+@@ -211,13 +211,21 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
+               toContentVisibleTabType(tab.contentType) === 'agent-session'
+           )
+         ? ('agent-session' as const)
+-        : currentVisibleTabType === 'browser' && currentActiveBrowserStillExists
+-          ? ('browser' as const)
+-          : currentVisibleTabType === 'editor' && currentActiveEditorStillExists
+-            ? ('editor' as const)
+-            : currentVisibleTabType === 'terminal' && currentActiveTerminalStillExists
+-              ? ('terminal' as const)
+-              : null
++        : (currentVisibleTabType === 'ontology-workbench' ||
++              currentVisibleTabType === 'simulator') &&
++            currentVisibleUnifiedTabId &&
++            nextUnifiedTabs?.some(
++              (tab) =>
++                tab.id === currentVisibleUnifiedTabId && tab.contentType === currentVisibleTabType
++            )
++          ? currentVisibleTabType
++          : currentVisibleTabType === 'browser' && currentActiveBrowserStillExists
++            ? ('browser' as const)
++            : currentVisibleTabType === 'editor' && currentActiveEditorStillExists
++              ? ('editor' as const)
++              : currentVisibleTabType === 'terminal' && currentActiveTerminalStillExists
++                ? ('terminal' as const)
++                : null
+   const activeUnifiedTab =
+     nextActiveUnifiedTabId && nextUnifiedTabs
+       ? (nextUnifiedTabs.find((tab) => tab.id === nextActiveUnifiedTabId) ?? null)
+diff --git a/src/renderer/src/runtime/web-session-tabs-sync/snapshots/state-equality-files.ts b/src/renderer/src/runtime/web-session-tabs-sync/snapshots/state-equality-files.ts
+index 27daf3f..cd207f9 100644
+--- a/src/renderer/src/runtime/web-session-tabs-sync/snapshots/state-equality-files.ts
++++ b/src/renderer/src/runtime/web-session-tabs-sync/snapshots/state-equality-files.ts
+@@ -135,7 +135,12 @@ export function toVisibleTabType(tab: Tab): WebSessionTabsSyncState['activeTabTy
+   if (toContentVisibleTabType(tab.contentType) === 'agent-session') {
+     return 'agent-session'
+   }
+-  if (tab.contentType === 'browser' || tab.contentType === 'terminal') {
++  if (
++    tab.contentType === 'browser' ||
++    tab.contentType === 'terminal' ||
++    tab.contentType === 'simulator' ||
++    tab.contentType === 'ontology-workbench'
++  ) {
+     return tab.contentType
+   }
+   return 'editor'
+diff --git a/src/renderer/src/runtime/window-ownership/window-ownership-tab-reveal.ts b/src/renderer/src/runtime/window-ownership/window-ownership-tab-reveal.ts
+index 52933e4..b7ad4b5 100644
+--- a/src/renderer/src/runtime/window-ownership/window-ownership-tab-reveal.ts
++++ b/src/renderer/src/runtime/window-ownership/window-ownership-tab-reveal.ts
+@@ -69,6 +69,8 @@ function trySelectRevealedTab(worktreeId: string, tabId: string): boolean {
+     focusTerminalTabSurface(tab.entityId, activeLeafId)
+   } else if (tab.contentType === 'room') {
+     state.setActiveTabType('agent-session', worktreeId)
++  } else if (tab.contentType === 'ontology-workbench') {
++    state.setActiveTabType('ontology-workbench', worktreeId)
+   }
+   return true
+ }
+diff --git a/src/renderer/src/runtime/workspace-layout/commands/layout-apply-hold-release.ts b/src/renderer/src/runtime/workspace-layout/commands/layout-apply-hold-release.ts
+index 01b76e1..6d674fd 100644
+--- a/src/renderer/src/runtime/workspace-layout/commands/layout-apply-hold-release.ts
++++ b/src/renderer/src/runtime/workspace-layout/commands/layout-apply-hold-release.ts
+@@ -54,6 +54,7 @@ export function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand):
+     case 'setBrowserTabProfile':
+     case 'openAgentSessionTab':
+     case 'openSimulatorTab':
++    case 'openOntologyWorkbenchTab':
+     case 'openRoomTab':
+     case 'openEditorTab':
+     case 'promotePreviewTab':
+diff --git a/src/renderer/src/runtime/workspace-layout/commands/layout-apply-send.ts b/src/renderer/src/runtime/workspace-layout/commands/layout-apply-send.ts
+index 5b06601..3af4ca0 100644
+--- a/src/renderer/src/runtime/workspace-layout/commands/layout-apply-send.ts
++++ b/src/renderer/src/runtime/workspace-layout/commands/layout-apply-send.ts
+@@ -154,6 +154,16 @@ export type WindowLayoutCommand =
+       createdAt?: number
+       split?: NewGroupSplit
+     }
++  | {
++      type: 'openOntologyWorkbenchTab'
++      tabId: string
++      entityId: string
++      groupId: string
++      afterTabId?: string
++      index?: number
++      createdAt?: number
++      split?: NewGroupSplit
++    }
+   | {
+       type: 'moveTabToWorkspace'
+       toWorkspace: string
+diff --git a/src/renderer/src/runtime/workspace-layout/intents/layout-owner-content-tab-open.ts b/src/renderer/src/runtime/workspace-layout/intents/layout-owner-content-tab-open.ts
+index 31bdba2..84a8f62 100644
+--- a/src/renderer/src/runtime/workspace-layout/intents/layout-owner-content-tab-open.ts
++++ b/src/renderer/src/runtime/workspace-layout/intents/layout-owner-content-tab-open.ts
+@@ -6,7 +6,14 @@ import { expectTabFacts, type PendingTabFacts } from './layout-owner-pending-tab
+ 
+ type ContentTabOpenCommand = Extract<
+   WindowLayoutCommand,
+-  { type: 'openBrowserTab' | 'openAgentSessionTab' | 'openSimulatorTab' | 'openRoomTab' }
++  {
++    type:
++      | 'openBrowserTab'
++      | 'openAgentSessionTab'
++      | 'openSimulatorTab'
++      | 'openOntologyWorkbenchTab'
++      | 'openRoomTab'
++  }
+ >
+ 
+ export type ContentTabOpen = {
+diff --git a/src/renderer/src/runtime/workspace-layout/server/server-layout-apply.ts b/src/renderer/src/runtime/workspace-layout/server/server-layout-apply.ts
+index 0522db5..f9d79ad 100644
+--- a/src/renderer/src/runtime/workspace-layout/server/server-layout-apply.ts
++++ b/src/renderer/src/runtime/workspace-layout/server/server-layout-apply.ts
+@@ -47,6 +47,7 @@ export const SERVER_ROUTED_LAYOUT_COMMANDS = [
+   'openBrowserPage',
+   'closeBrowserPage',
+   'openRoomTab',
++  'openOntologyWorkbenchTab',
+   'closeTabs'
+ ] as const satisfies readonly WindowLayoutCommand['type'][]
+ 
+@@ -138,7 +139,8 @@ export function serverLayoutApplyFor(
+     command.type === 'openBrowserTab' ||
+     command.type === 'openBrowserPage' ||
+     command.type === 'closeBrowserPage' ||
+-    command.type === 'openRoomTab'
++    command.type === 'openRoomTab' ||
++    command.type === 'openOntologyWorkbenchTab'
+   ) {
+     // Group ids are the server's own: frames carry them unchanged; the mark names no tab; a browser tab keeps its ids.
+     return { route, command }
+diff --git a/src/renderer/src/runtime/workspace-layout/server/server-rowless-tab-close.ts b/src/renderer/src/runtime/workspace-layout/server/server-rowless-tab-close.ts
+index a15872f..710007c 100644
+--- a/src/renderer/src/runtime/workspace-layout/server/server-rowless-tab-close.ts
++++ b/src/renderer/src/runtime/workspace-layout/server/server-rowless-tab-close.ts
+@@ -20,7 +20,7 @@ export function closesOnServerLayout(
+   if (!layout || !tab) {
+     return false
+   }
+-  if (tab.kind === 'room') {
++  if (tab.kind === 'room' || tab.kind === 'ontology-workbench') {
+     return true
+   }
+   if (
 diff --git a/src/renderer/src/ssh/ssh-host-fixable-unavailable-copy.ts b/src/renderer/src/ssh/ssh-host-fixable-unavailable-copy.ts
 index bf2559a..04a3e5a 100644
 --- a/src/renderer/src/ssh/ssh-host-fixable-unavailable-copy.ts
@@ -8125,6 +9133,60 @@ index ff92d29..2a8b0da 100644
      tab === 'vault' ||
      tab === 'workspaces' ||
      tab === 'pr-checks' ||
+diff --git a/src/renderer/src/store/slices/tabs/content-tab-close-through-layout-owner.ts b/src/renderer/src/store/slices/tabs/content-tab-close-through-layout-owner.ts
+index e4b1263..2cbad1e 100644
+--- a/src/renderer/src/store/slices/tabs/content-tab-close-through-layout-owner.ts
++++ b/src/renderer/src/store/slices/tabs/content-tab-close-through-layout-owner.ts
+@@ -19,7 +19,8 @@ export function closesThroughLayoutOwner(contentType: Tab['contentType']): boole
+     contentType === 'browser' ||
+     contentType === 'agent-session' ||
+     contentType === 'room' ||
+-    contentType === 'simulator'
++    contentType === 'simulator' ||
++    contentType === 'ontology-workbench'
+   )
+ }
+ 
+diff --git a/src/renderer/src/store/slices/tabs/tabs-drag-preview-actions.ts b/src/renderer/src/store/slices/tabs/tabs-drag-preview-actions.ts
+index 38cbda5..dd82dd0 100644
+--- a/src/renderer/src/store/slices/tabs/tabs-drag-preview-actions.ts
++++ b/src/renderer/src/store/slices/tabs/tabs-drag-preview-actions.ts
+@@ -75,6 +75,18 @@ function previewActiveSurfacePatch(
+       activeTabTypeByWorktree: nextActiveTabTypeByWorktree('simulator')
+     }
+   }
++  if (unifiedTab.contentType === 'ontology-workbench') {
++    if (
++      state.activeTabType === 'ontology-workbench' &&
++      state.activeTabTypeByWorktree[worktreeId] === 'ontology-workbench'
++    ) {
++      return {}
++    }
++    return {
++      activeTabType: 'ontology-workbench',
++      activeTabTypeByWorktree: nextActiveTabTypeByWorktree('ontology-workbench')
++    }
++  }
+   if (
+     state.activeTabType === 'editor' &&
+     state.activeTabTypeByWorktree[worktreeId] === 'editor' &&
+diff --git a/src/renderer/src/store/workspaces/floating/floating-workspace-panel-selector.ts b/src/renderer/src/store/workspaces/floating/floating-workspace-panel-selector.ts
+index a4b76d4..88cade3 100644
+--- a/src/renderer/src/store/workspaces/floating/floating-workspace-panel-selector.ts
++++ b/src/renderer/src/store/workspaces/floating/floating-workspace-panel-selector.ts
+@@ -90,7 +90,11 @@ export function selectFloatingVisibleTabCount(state: FloatingVisibleTabCountStat
+         }
+       }
+       count += browserIds.has(tab.entityId) ? 1 : 0
+-    } else if (tab.contentType === 'simulator' || tab.contentType === 'agent-session') {
++    } else if (
++      tab.contentType === 'simulator' ||
++      tab.contentType === 'ontology-workbench' ||
++      tab.contentType === 'agent-session'
++    ) {
+       // Simulator/structured-chat tabs have no backing records; unified tabs are the visible floating items.
+       count += 1
+     } else {
 diff --git a/src/renderer/src/web/main.tsx b/src/renderer/src/web/main.tsx
 index 0c908fa..99f0358 100644
 --- a/src/renderer/src/web/main.tsx
@@ -8352,6 +9414,167 @@ index 2b34ce6..1c170c0 100644
            isDev: false,
            devLabel: null,
            devBranch: null,
+diff --git a/src/renderer/src/web/preload-api/workspaces/web-workspace-session-api.ts b/src/renderer/src/web/preload-api/workspaces/web-workspace-session-api.ts
+index f167de3..57290d4 100644
+--- a/src/renderer/src/web/preload-api/workspaces/web-workspace-session-api.ts
++++ b/src/renderer/src/web/preload-api/workspaces/web-workspace-session-api.ts
+@@ -52,12 +52,12 @@ export function getStoredWorkspaceSession(hostId?: string | null): WorkspaceSess
+     return localSession
+   }
+   const ui = readLocalWebUIState()
+-  // Why: replaying browser-local terminal handles first creates stale remote PTYs; mirror host session-tabs instead.
++  // Why: replaying browser-local terminal handles first creates stale remote PTYs; mirror host session-tabs instead,
++  // while keeping sanitized recordless client-owned workbench tabs from local storage.
+   return sanitizeWebRuntimeWorkspaceSession({
+-    ...getDefaultWorkspaceSession(),
+-    activeRepoId: ui.lastActiveRepoId,
+-    activeWorktreeId: ui.lastActiveWorktreeId,
+-    lastVisitedAtByWorktreeId: localSession.lastVisitedAtByWorktreeId
++    ...localSession,
++    activeRepoId: ui.lastActiveRepoId ?? localSession.activeRepoId,
++    activeWorktreeId: ui.lastActiveWorktreeId ?? localSession.activeWorktreeId
+   })
+ }
+ 
+diff --git a/src/renderer/src/web/preload-api/workspaces/web-workspace-session.ts b/src/renderer/src/web/preload-api/workspaces/web-workspace-session.ts
+index d8dafc2..68f3600 100644
+--- a/src/renderer/src/web/preload-api/workspaces/web-workspace-session.ts
++++ b/src/renderer/src/web/preload-api/workspaces/web-workspace-session.ts
+@@ -1,16 +1,132 @@
+ import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
++import type {
++  Tab,
++  TabGroup,
++  WorkspaceVisibleTabType
++} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+ import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+ 
++function retainClientOntologyWorkbenchTabs(session: WorkspaceSessionState): {
++  unifiedTabs?: Record<string, Tab[]>
++  tabGroups?: Record<string, TabGroup[]>
++  activeGroupIdByWorktree?: Record<string, string>
++  activeTabTypeByWorktree?: Record<string, WorkspaceVisibleTabType>
++} {
++  const sourceTabs = session.unifiedTabs
++  if (!sourceTabs || typeof sourceTabs !== 'object') {
++    return {}
++  }
++
++  const unifiedTabs: Record<string, Tab[]> = {}
++  const tabGroups: Record<string, TabGroup[]> = {}
++  const activeGroupIdByWorktree: Record<string, string> = {}
++  const activeTabTypeByWorktree: Record<string, WorkspaceVisibleTabType> = {}
++
++  for (const [worktreeId, tabs] of Object.entries(sourceTabs)) {
++    if (!Array.isArray(tabs)) {
++      continue
++    }
++    const keptTabs = tabs.filter((tab) => tab && tab.contentType === 'ontology-workbench')
++    if (keptTabs.length === 0) {
++      continue
++    }
++    const validTabIds = new Set(keptTabs.map((tab) => tab.id))
++    const rawGroups = Array.isArray(session.tabGroups?.[worktreeId])
++      ? session.tabGroups[worktreeId]
++      : []
++    const prunedGroups: TabGroup[] = []
++    const groupedTabIds = new Set<string>()
++    for (const group of rawGroups) {
++      if (!group || !Array.isArray(group.tabOrder)) {
++        continue
++      }
++      const tabOrder = group.tabOrder.filter((tabId) => validTabIds.has(tabId))
++      if (tabOrder.length === 0) {
++        continue
++      }
++      for (const tabId of tabOrder) {
++        groupedTabIds.add(tabId)
++      }
++      const recentTabIds = group.recentTabIds?.filter((tabId) => tabOrder.includes(tabId))
++      const activeTabId =
++        group.activeTabId && tabOrder.includes(group.activeTabId)
++          ? group.activeTabId
++          : (tabOrder[0] ?? null)
++      prunedGroups.push({
++        ...group,
++        worktreeId,
++        tabOrder,
++        activeTabId,
++        ...(recentTabIds === undefined ? {} : { recentTabIds })
++      })
++    }
++
++    const grouplessTabs = keptTabs.filter((tab) => !groupedTabIds.has(tab.id))
++    if (grouplessTabs.length > 0) {
++      for (const tab of grouplessTabs) {
++        const targetGroupId = tab.groupId || prunedGroups[0]?.id || `dyontop-workbench-group:${worktreeId}`
++        const existingGroup = prunedGroups.find((group) => group.id === targetGroupId)
++        if (existingGroup) {
++          existingGroup.tabOrder = [...existingGroup.tabOrder, tab.id]
++          if (!existingGroup.activeTabId) {
++            existingGroup.activeTabId = tab.id
++          }
++        } else {
++          prunedGroups.push({
++            id: targetGroupId,
++            worktreeId,
++            tabOrder: [tab.id],
++            activeTabId: tab.id
++          })
++        }
++      }
++    }
++
++    unifiedTabs[worktreeId] = keptTabs
++    tabGroups[worktreeId] = prunedGroups
++    const savedActiveGroupId = session.activeGroupIdByWorktree?.[worktreeId]
++    const fallbackGroupId =
++      prunedGroups.find((group) => group.tabOrder.includes(keptTabs[0].id))?.id ??
++      prunedGroups[0]?.id
++    if (savedActiveGroupId && prunedGroups.some((group) => group.id === savedActiveGroupId)) {
++      activeGroupIdByWorktree[worktreeId] = savedActiveGroupId
++    } else if (fallbackGroupId) {
++      activeGroupIdByWorktree[worktreeId] = fallbackGroupId
++    }
++    if (session.activeTabTypeByWorktree?.[worktreeId] === 'ontology-workbench') {
++      activeTabTypeByWorktree[worktreeId] = 'ontology-workbench'
++    }
++  }
++
++  if (Object.keys(unifiedTabs).length === 0) {
++    return {}
++  }
++  return {
++    unifiedTabs,
++    tabGroups,
++    activeGroupIdByWorktree,
++    ...(Object.keys(activeTabTypeByWorktree).length > 0 ? { activeTabTypeByWorktree } : {})
++  }
++}
++
+ export function sanitizeWebRuntimeWorkspaceSession(
+   session: WorkspaceSessionState
+ ): WorkspaceSessionState {
+   const defaults = getDefaultWorkspaceSession()
++  const workbenchState = retainClientOntologyWorkbenchTabs(session)
+   return {
+     ...defaults,
+-    // Host supplies live tabs; browser-persisted handles replay stale selectors after re-pair or host restart.
++    // Host supplies live handles; retain only recordless client-owned workbench tabs across reloads.
+     activeRepoId: session.activeRepoId ?? null,
+     activeWorktreeId: session.activeWorktreeId ?? null,
++    ...(session.activeWorkspaceKey !== undefined
++      ? { activeWorkspaceKey: session.activeWorkspaceKey }
++      : {}),
++    ...(session.activeWorkspaceExecutionHostId !== undefined
++      ? { activeWorkspaceExecutionHostId: session.activeWorkspaceExecutionHostId }
++      : {}),
+     browserUrlHistory: session.browserUrlHistory ?? defaults.browserUrlHistory,
+-    lastVisitedAtByWorktreeId: session.lastVisitedAtByWorktreeId
++    lastVisitedAtByWorktreeId: session.lastVisitedAtByWorktreeId,
++    ...workbenchState
+   }
+ }
 diff --git a/src/renderer/src/web/runtime/client/web-runtime-client-error.ts b/src/renderer/src/web/runtime/client/web-runtime-client-error.ts
 index 90b60d3..8e0028a 100644
 --- a/src/renderer/src/web/runtime/client/web-runtime-client-error.ts
@@ -9436,6 +10659,36 @@ index dc51aae..f673293 100644
  export const SERVE_COORDINATION_PROTOCOL = 1
  /** orcad restarts its own browser helper; under the serve prefix so older installers park it too. */
  export const ORCAD_BROWSER_PARK_LABEL = `${SERVE_LAUNCHD_LABEL_PREFIX}.orcad-browser`
+diff --git a/src/shared/rpc-contract/workspace-layout/workspace-layout-params.ts b/src/shared/rpc-contract/workspace-layout/workspace-layout-params.ts
+index 12d62a3..b2d53e8 100644
+--- a/src/shared/rpc-contract/workspace-layout/workspace-layout-params.ts
++++ b/src/shared/rpc-contract/workspace-layout/workspace-layout-params.ts
+@@ -180,6 +180,17 @@ function buildWorkspaceLayoutApplySchema() {
+     split: NewGroupSplit
+   })
+ 
++  const OpenOntologyWorkbenchTabCommand = z.object({
++    type: z.literal('openOntologyWorkbenchTab'),
++    ...onTab,
++    entityId: z.string().min(1),
++    groupId: z.string().min(1).optional(),
++    afterTabId: z.string().min(1).optional(),
++    index: z.number().int().nonnegative().optional(),
++    createdAt: z.number().int().nonnegative().optional(),
++    split: NewGroupSplit
++  })
++
+   /** Move restored editor tabs to the window-resolved owning workspace, preserving proposed IDs (F42). */
+   const MoveTabToWorkspaceCommand = z.object({
+     type: z.literal('moveTabToWorkspace'),
+@@ -255,6 +266,7 @@ function buildWorkspaceLayoutApplySchema() {
+       PromotePreviewTabCommand,
+       ClearEditorFileUntitledCommand,
+       OpenSimulatorTabCommand,
++      OpenOntologyWorkbenchTabCommand,
+       OpenRoomTabCommand,
+       MoveTabToWorkspaceCommand,
+       RenameEditorFilesCommand,
 diff --git a/src/shared/skills/bundled/bundled-skill-locations.ts b/src/shared/skills/bundled/bundled-skill-locations.ts
 index 19e22f0..d620601 100644
 --- a/src/shared/skills/bundled/bundled-skill-locations.ts
@@ -9483,6 +10736,242 @@ index b1f22f0..3bc32fd 100644
    if (settings?.checkAgentCliUpdates === false) {
      return 'off'
    }
+diff --git a/src/shared/window-ownership/window-split-selection.ts b/src/shared/window-ownership/window-split-selection.ts
+index f09ab07..0eebda0 100644
+--- a/src/shared/window-ownership/window-split-selection.ts
++++ b/src/shared/window-ownership/window-split-selection.ts
+@@ -29,7 +29,8 @@ const VISIBLE_TAB_TYPES: ReadonlySet<string> = new Set<WorkspaceVisibleTabType>(
+   'editor',
+   'agent-session',
+   'browser',
+-  'simulator'
++  'simulator',
++  'ontology-workbench'
+ ])
+ 
+ export function parseSplitSelection(raw: unknown): WindowSplitSelection | null {
+diff --git a/src/shared/workspace-layout/client-views/workspace-layout-client-command.ts b/src/shared/workspace-layout/client-views/workspace-layout-client-command.ts
+index 71749db..f47de1b 100644
+--- a/src/shared/workspace-layout/client-views/workspace-layout-client-command.ts
++++ b/src/shared/workspace-layout/client-views/workspace-layout-client-command.ts
+@@ -185,6 +185,7 @@ export function clientLayoutCommand(
+     case 'openBrowserTab':
+     case 'openAgentSessionTab':
+     case 'openRoomTab':
++    case 'openOntologyWorkbenchTab':
+       return placement(model.workspaces[command.workspace], command, visible, mintId)
+     case 'movePaneToNewTab': {
+       const workspace = model.workspaces[command.workspace]
+diff --git a/src/shared/workspace-layout/commands/workspace-layout-content-commands.ts b/src/shared/workspace-layout/commands/workspace-layout-content-commands.ts
+index 6c4a517..a145abf 100644
+--- a/src/shared/workspace-layout/commands/workspace-layout-content-commands.ts
++++ b/src/shared/workspace-layout/commands/workspace-layout-content-commands.ts
+@@ -234,6 +234,36 @@ export function openRoomTab(
+   })
+ }
+ 
++/** Singleton Dynamic Ontology Workbench tab per project entityId within the workspace. */
++export function openOntologyWorkbenchTab(
++  model: WorkspaceLayoutModel,
++  command: CommandOf<'openOntologyWorkbenchTab'>,
++  context: LayoutContext
++): Applied {
++  const sameWorkbench = (tab: LayoutTab) =>
++    tab.kind === 'ontology-workbench' && tab.entityId === command.entityId
++  const drawn = drawnTabOpen(model, command.workspace, command.tabId, sameWorkbench)
++  if (drawn) {
++    return drawn
++  }
++  const shown = model.workspaces[command.workspace]?.tabs.find(
++    (tab) => sameWorkbench(tab) && context.visibility?.tab(tab) !== false
++  )
++  if (shown) {
++    return applied(model, { tabId: shown.id })
++  }
++  const tab = contentTab(context, {
++    ...(command.tabId ? { id: command.tabId } : {}),
++    ...(command.createdAt !== undefined ? { createdAt: command.createdAt } : {}),
++    kind: 'ontology-workbench',
++    entityId: command.entityId
++  })
++  const target = withSendersGroup(model, command.workspace, command.groupId)
++  return applied(placeContentTab(target, command.workspace, tab, command, context).model, {
++    tabId: tab.id
++  })
++}
++
+ export function openAgentSessionTab(
+   model: WorkspaceLayoutModel,
+   command: CommandOf<'openAgentSessionTab'>,
+diff --git a/src/shared/workspace-layout/commands/workspace-layout-group-commands.ts b/src/shared/workspace-layout/commands/workspace-layout-group-commands.ts
+index 0ff06b7..e884ed6 100644
+--- a/src/shared/workspace-layout/commands/workspace-layout-group-commands.ts
++++ b/src/shared/workspace-layout/commands/workspace-layout-group-commands.ts
+@@ -223,6 +223,7 @@ type NewGroupOpen = CommandOf<
+   | 'openAgentSessionTab'
+   | 'openSimulatorTab'
+   | 'openRoomTab'
++  | 'openOntologyWorkbenchTab'
+ >
+ 
+ /** Open into the named group or create it beside the split target atomically. A group already held by main takes the open without splitting. */
+diff --git a/src/shared/workspace-layout/old-client/old-client-session-tabs-projection.ts b/src/shared/workspace-layout/old-client/old-client-session-tabs-projection.ts
+index b894dfd..c033e5c 100644
+--- a/src/shared/workspace-layout/old-client/old-client-session-tabs-projection.ts
++++ b/src/shared/workspace-layout/old-client/old-client-session-tabs-projection.ts
+@@ -209,6 +209,8 @@ function projectTab(tab: LayoutTab, scope: Scope): RuntimeMobileSessionSnapshotT
+     // Old clients have no room view; a room reopens from its sidebar row.
+     case 'room':
+       return []
++    case 'ontology-workbench':
++      return []
+   }
+ }
+ 
+diff --git a/src/shared/workspace-layout/published-layout/server-layout-ids.ts b/src/shared/workspace-layout/published-layout/server-layout-ids.ts
+index f8574a8..ecdf2af 100644
+--- a/src/shared/workspace-layout/published-layout/server-layout-ids.ts
++++ b/src/shared/workspace-layout/published-layout/server-layout-ids.ts
+@@ -33,7 +33,8 @@ const TAB_ID_RULES: Record<TabContentType, 'terminal' | 'kept'> = {
+   'agent-session': 'kept',
+   browser: 'kept',
+   simulator: 'kept',
+-  room: 'kept'
++  room: 'kept',
++  'ontology-workbench': 'kept'
+ }
+ 
+ function isKnownServerTabKind(kind: string): kind is TabContentType {
+diff --git a/src/shared/workspace-layout/tab-groups/tab-types.ts b/src/shared/workspace-layout/tab-groups/tab-types.ts
+index c9467d0..c90313c 100644
+--- a/src/shared/workspace-layout/tab-groups/tab-types.ts
++++ b/src/shared/workspace-layout/tab-groups/tab-types.ts
+@@ -28,6 +28,8 @@ export type TabContentType =
+   | 'simulator'
+   /** A bot group's room; its entity is the group id. */
+   | 'room'
++  /** First-class Dynamic Ontology Workbench tab; entity is `dyontop-workbench:<projectId>`. */
++  | 'ontology-workbench'
+ 
+ export type WorkspaceVisibleTabType =
+   | 'terminal'
+@@ -35,6 +37,7 @@ export type WorkspaceVisibleTabType =
+   | 'agent-session'
+   | 'browser'
+   | 'simulator'
++  | 'ontology-workbench'
+ export type CtrlTabOrderMode = 'mru' | 'sequential'
+ 
+ /** What each tab kind is, in one place, so a new kind must state every trait. */
+@@ -58,7 +61,8 @@ export const TAB_CONTENT_TRAITS: Record<
+   browser: { renderableWithoutRecord: false, visibleType: 'browser' },
+   simulator: { renderableWithoutRecord: true, visibleType: 'simulator' },
+   // A room is a chat surface, shown where an agent chat is.
+-  room: { renderableWithoutRecord: true, visibleType: 'agent-session' }
++  room: { renderableWithoutRecord: true, visibleType: 'agent-session' },
++  'ontology-workbench': { renderableWithoutRecord: true, visibleType: 'ontology-workbench' }
+ }
+ 
+ export function toVisibleTabType(contentType: TabContentType): WorkspaceVisibleTabType {
+diff --git a/src/shared/workspace-layout/workspace-layout-command-types.ts b/src/shared/workspace-layout/workspace-layout-command-types.ts
+index 9ba5910..24e792b 100644
+--- a/src/shared/workspace-layout/workspace-layout-command-types.ts
++++ b/src/shared/workspace-layout/workspace-layout-command-types.ts
+@@ -143,7 +143,7 @@ export type LayoutCommand =
+       fileId?: string
+       contentType: Exclude<
+         TabContentType,
+-        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room'
++        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room' | 'ontology-workbench'
+       >
+       /** Present for edit-mode files, which are restored after restart. */
+       file?: LayoutModel.LayoutEditorFile
+@@ -173,6 +173,16 @@ export type LayoutCommand =
+       createdAt?: number
+       split?: NewGroupSplit
+     })
++  | (On & {
++      type: 'openOntologyWorkbenchTab'
++      tabId: string
++      entityId: string
++      groupId?: string
++      afterTabId?: string
++      index?: number
++      createdAt?: number
++      split?: NewGroupSplit
++    })
+   | (On & {
+       type: 'moveTabToWorkspace'
+       /** The workspace that owns the tabs' file, as the window resolved it; same partition. */
+diff --git a/src/shared/workspace-layout/workspace-layout-commands.ts b/src/shared/workspace-layout/workspace-layout-commands.ts
+index 3681625..0adabac 100644
+--- a/src/shared/workspace-layout/workspace-layout-commands.ts
++++ b/src/shared/workspace-layout/workspace-layout-commands.ts
+@@ -16,6 +16,7 @@ import type {
+ } from './workspace-layout-command-types'
+ import {
+   openAgentSessionTab,
++  openOntologyWorkbenchTab,
+   openRoomTab,
+   openBrowserTab,
+   openEditorTab
+@@ -63,7 +64,8 @@ const CREATES_WORKSPACE = new Set<LayoutCommand['type']>([
+   'openBrowserTab',
+   'openAgentSessionTab',
+   'openSimulatorTab',
+-  'openRoomTab'
++  'openRoomTab',
++  'openOntologyWorkbenchTab'
+ ])
+ 
+ export function renameTabCommandsOf(command: RenameTabsCommand): CommandOf<'renameTab'>[] {
+@@ -187,6 +189,10 @@ function applyCommand(
+       return openInNewGroup(model, command, (next) => openAgentSessionTab(next, command, context))
+     case 'openRoomTab':
+       return openInNewGroup(model, command, (next) => openRoomTab(next, command, context))
++    case 'openOntologyWorkbenchTab':
++      return openInNewGroup(model, command, (next) =>
++        openOntologyWorkbenchTab(next, command, context)
++      )
+     case 'startPane':
+       return startPane(model, command, context)
+     case 'restartPane':
+diff --git a/src/shared/workspace-session/workspace-session-tab-type-schema.ts b/src/shared/workspace-session/workspace-session-tab-type-schema.ts
+index 318441a..635e68c 100644
+--- a/src/shared/workspace-session/workspace-session-tab-type-schema.ts
++++ b/src/shared/workspace-session/workspace-session-tab-type-schema.ts
+@@ -13,10 +13,11 @@ export const tabContentTypeSchema = lazyZodSchema(() =>
+     'agent-session',
+     'browser',
+     'simulator',
+-    'room'
++    'room',
++    'ontology-workbench'
+   ])
+ )
+ 
+ export const workspaceVisibleTabTypeSchema = lazyZodSchema(() =>
+-  z.enum(['terminal', 'editor', 'agent-session', 'browser', 'simulator'])
++  z.enum(['terminal', 'editor', 'agent-session', 'browser', 'simulator', 'ontology-workbench'])
+ )
+diff --git a/src/shared/workspace-session/workspace-session-terminal-tab-close.ts b/src/shared/workspace-session/workspace-session-terminal-tab-close.ts
+index bef9fde..9247ef1 100644
+--- a/src/shared/workspace-session/workspace-session-terminal-tab-close.ts
++++ b/src/shared/workspace-session/workspace-session-terminal-tab-close.ts
+@@ -144,7 +144,12 @@ function deriveActiveSurface(
+       terminalTabId: terminalFallback,
+       browserTabId: browserFallback,
+       fileId: activeUnified.entityId,
+-      type: activeUnified.contentType === 'simulator' ? 'simulator' : 'editor'
++      type:
++        activeUnified.contentType === 'simulator'
++          ? 'simulator'
++          : activeUnified.contentType === 'ontology-workbench'
++            ? 'ontology-workbench'
++            : 'editor'
+     }
+   }
+   if (fileFallback) {
 diff --git a/src/shared/worktree/creation/create-preparation.ts b/src/shared/worktree/creation/create-preparation.ts
 index 0ca9cf8..27cabe7 100644
 --- a/src/shared/worktree/creation/create-preparation.ts

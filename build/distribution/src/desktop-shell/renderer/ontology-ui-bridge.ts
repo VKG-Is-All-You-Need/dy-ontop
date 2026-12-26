@@ -2,12 +2,14 @@ import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
 import { selectRightSidebarOwnerWorktreeId } from '@/lib/workspace/creation/worktree-creation-surface'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
+import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import type { NativeChatComposerHandle } from '@/components/native-chat/composer/native-chat-composer-types'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
@@ -18,7 +20,11 @@ import {
   isRepoOnCatalogHost,
   toRuntimeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { projectGroupIdFromRepoId } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  folderWorkspaceToWorktree,
+  projectGroupIdFromRepoId
+} from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import {
   isTerminalLeafId,
   makePaneKey
@@ -26,6 +32,83 @@ import {
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 
 export type OntologyWorkbenchTab = 'graph' | 'import' | 'query' | 'runtime' | 'config'
+export type OntologyWorkbenchModule = 'sources' | 'pipeline' | 'ontology' | 'actions'
+
+export const ONTOLOGY_WORKBENCH_ENTITY_PREFIX = 'dyontop-workbench:'
+
+export function ontologyWorkbenchEntityId(projectId: string): string {
+  return `${ONTOLOGY_WORKBENCH_ENTITY_PREFIX}${projectId}`
+}
+
+export function projectIdFromWorkbenchEntityId(entityId: string): string | null {
+  if (!entityId.startsWith(ONTOLOGY_WORKBENCH_ENTITY_PREFIX)) {
+    return null
+  }
+  const value = entityId.slice(ONTOLOGY_WORKBENCH_ENTITY_PREFIX.length).trim()
+  return value || null
+}
+
+export type OntologyWorkbenchRoute = {
+  module: OntologyWorkbenchModule
+  innerTab: OntologyWorkbenchTab
+  seq: number
+}
+
+const routeByProject = new Map<string, OntologyWorkbenchRoute>()
+const routeListeners = new Set<() => void>()
+let routeSeq = 0
+
+function emitRouteChange(): void {
+  for (const listener of routeListeners) {
+    listener()
+  }
+}
+
+export function mapLegacyTabToModule(tab: OntologyWorkbenchTab | null | undefined): {
+  module: OntologyWorkbenchModule
+  innerTab: OntologyWorkbenchTab
+} {
+  if (tab === 'import') {
+    return { module: 'pipeline', innerTab: 'import' }
+  }
+  if (tab === 'runtime') {
+    return { module: 'actions', innerTab: 'runtime' }
+  }
+  if (tab === 'query') {
+    return { module: 'ontology', innerTab: 'query' }
+  }
+  if (tab === 'config') {
+    return { module: 'ontology', innerTab: 'config' }
+  }
+  if (tab === 'graph') {
+    return { module: 'ontology', innerTab: 'graph' }
+  }
+  return { module: 'sources', innerTab: 'graph' }
+}
+
+export function setOntologyWorkbenchRoute(
+  projectId: string,
+  next: { module?: OntologyWorkbenchModule; innerTab?: OntologyWorkbenchTab }
+): void {
+  const prev = routeByProject.get(projectId)
+  const module = next.module ?? prev?.module ?? 'sources'
+  const innerTab = next.innerTab ?? prev?.innerTab ?? 'graph'
+  routeByProject.set(projectId, { module, innerTab, seq: ++routeSeq })
+  emitRouteChange()
+}
+
+export function useOntologyWorkbenchRoute(projectId: string): OntologyWorkbenchRoute | undefined {
+  return useSyncExternalStore(
+    (listener) => {
+      routeListeners.add(listener)
+      return () => {
+        routeListeners.delete(listener)
+      }
+    },
+    () => routeByProject.get(projectId),
+    () => routeByProject.get(projectId)
+  )
+}
 
 export type OntologyModalState = {
   open: boolean
@@ -96,6 +179,142 @@ export function closeOntologyModal(): void {
 
 export function useOntologyModalState(): OntologyModalState {
   return useSyncExternalStore(subscribeModalState, getModalStateSnapshot, getModalStateSnapshot)
+}
+
+function resolveWorkbenchWorktreeId(
+  state: ReturnType<typeof useAppStore.getState>,
+  projectId: string
+): string | null {
+  const candidates = [
+    ...(state.allWorktrees?.() ?? []),
+    ...(selectFolderWorkspaces(state) ?? []).map(folderWorkspaceToWorktree)
+  ]
+  const activeId = selectRightSidebarOwnerWorktreeId(state) ?? state.activeWorktreeId
+  const matching = candidates.filter(
+    (wt) => wt.repoId === projectId || projectGroupIdFromRepoId(wt.repoId) === projectId
+  )
+  const activeMatch = activeId ? matching.find((wt) => wt.id === activeId) : undefined
+  if (activeMatch) {
+    return activeMatch.id
+  }
+  if (matching.length > 0) {
+    return matching[0].id
+  }
+  return activeId ?? null
+}
+
+function findExistingWorkbenchTab(
+  state: ReturnType<typeof useAppStore.getState>,
+  worktreeId: string,
+  entityId: string
+): Tab | null {
+  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  return (
+    tabs.find((tab) => tab.contentType === 'ontology-workbench' && tab.entityId === entityId) ??
+    null
+  )
+}
+
+function surfaceWorkbenchTab(worktreeId: string, tabId: string): void {
+  const store = useAppStore.getState()
+  store.activateTab(tabId, { worktreeId })
+  store.setActiveTab(tabId)
+  store.setActiveTabType('ontology-workbench', worktreeId)
+  const groupId = store.getTab(tabId)?.groupId
+  if (groupId) {
+    store.focusGroup(worktreeId, groupId)
+  }
+}
+
+export function openOntologyWorkbench(args: {
+  projectId: string
+  projectName: string
+  initialTab?: OntologyWorkbenchTab
+  module?: OntologyWorkbenchModule
+}): void {
+  if (typeof window === 'undefined' || !window.dyontop) {
+    return
+  }
+  const route =
+    args.module !== undefined
+      ? { module: args.module, innerTab: args.initialTab ?? 'graph' }
+      : args.initialTab
+        ? mapLegacyTabToModule(args.initialTab)
+        : { module: 'sources' as const, innerTab: 'graph' as const }
+  setOntologyWorkbenchRoute(args.projectId, route)
+
+  const state = useAppStore.getState()
+  const worktreeId = resolveWorkbenchWorktreeId(state, args.projectId)
+  if (!worktreeId) {
+    openOntologyModal(args)
+    return
+  }
+  if (state.activeWorktreeId !== worktreeId) {
+    const wt = state.getKnownWorktreeById(worktreeId)
+    state.setActiveWorktree(worktreeId, wt?.hostId)
+  }
+
+  const nextState = useAppStore.getState()
+  const entityId = ontologyWorkbenchEntityId(args.projectId)
+  const existing = findExistingWorkbenchTab(nextState, worktreeId, entityId)
+  if (existing) {
+    surfaceWorkbenchTab(worktreeId, existing.id)
+    return
+  }
+
+  const groupId =
+    nextState.activeGroupIdByWorktree[worktreeId] ??
+    nextState.groupsByWorktree[worktreeId]?.[0]?.id ??
+    nextState.ensureWorktreeRootGroup(worktreeId)
+  if (!groupId) {
+    openOntologyModal(args)
+    return
+  }
+
+  const chinese =
+    typeof document !== 'undefined' && document.documentElement.lang.toLowerCase().startsWith('zh')
+  const label = `${args.projectName} · ${chinese ? '动态本体' : 'Dynamic ontology'}`
+  const tabId = createBrowserUuid()
+
+  const drawHere = (proposedId = tabId): string | null => {
+    const store = useAppStore.getState()
+    const created = findExistingWorkbenchTab(store, worktreeId, entityId)
+    if (created) {
+      surfaceWorkbenchTab(worktreeId, created.id)
+      return created.id
+    }
+    const wt = store.getKnownWorktreeById(worktreeId)
+    store.createUnifiedTab(worktreeId, 'ontology-workbench', {
+      id: proposedId,
+      entityId,
+      label,
+      targetGroupId: groupId,
+      activate: true,
+      ...(wt?.hostId ? { executionHostId: wt.hostId } : {})
+    })
+    surfaceWorkbenchTab(worktreeId, proposedId)
+    return proposedId
+  }
+
+  const sent = openContentTabThroughLayoutOwner(nextState, {
+    worktreeId,
+    entityId,
+    command: {
+      type: 'openOntologyWorkbenchTab',
+      tabId,
+      entityId,
+      groupId,
+      createdAt: Date.now()
+    },
+    facts: { label },
+    shown: (shownId) => {
+      surfaceWorkbenchTab(worktreeId, shownId)
+    },
+    drawHere: () => drawHere(tabId)
+  })
+  if (!sent) {
+    drawHere(tabId)
+  }
 }
 
 export type HostScopedProject = {
@@ -223,13 +442,13 @@ export function insertPromptIntoComposerHandle(
   return true
 }
 
-type ResolvedChatTab = {
+export type ResolvedChatTab = {
   tab: Tab
   scopeKey: string
   chatLeafId?: string
 }
 
-function resolveChatTabTarget(
+export function resolveChatTabTarget(
   state: ReturnType<typeof useAppStore.getState>,
   tab: Tab | undefined
 ): ResolvedChatTab | null {
@@ -248,9 +467,10 @@ function resolveChatTabTarget(
   return null
 }
 
-function findActiveWorktreeChatTab(
+export function findActiveWorktreeChatTab(
   state: ReturnType<typeof useAppStore.getState>,
-  worktreeId: string
+  worktreeId: string,
+  excludeGroupId?: string
 ): ResolvedChatTab | null {
   const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   if (tabs.length === 0) {
@@ -259,7 +479,7 @@ function findActiveWorktreeChatTab(
   const groups = state.groupsByWorktree[worktreeId] ?? []
   const focusedGroupId = state.activeGroupIdByWorktree[worktreeId]
   const focusedGroup = focusedGroupId
-    ? groups.find((group) => group.id === focusedGroupId)
+    ? groups.find((group) => group.id === focusedGroupId && group.id !== excludeGroupId)
     : undefined
   if (focusedGroup?.activeTabId) {
     const focusedTab = resolveChatTabTarget(
@@ -271,7 +491,7 @@ function findActiveWorktreeChatTab(
     }
   }
   for (const group of groups) {
-    if (!group.activeTabId) {
+    if (group.id === excludeGroupId || !group.activeTabId) {
       continue
     }
     const candidate = resolveChatTabTarget(
@@ -283,6 +503,9 @@ function findActiveWorktreeChatTab(
     }
   }
   for (let index = tabs.length - 1; index >= 0; index -= 1) {
+    if (excludeGroupId && tabs[index].groupId === excludeGroupId) {
+      continue
+    }
     const candidate = resolveChatTabTarget(state, tabs[index])
     if (candidate) {
       return candidate
@@ -291,16 +514,12 @@ function findActiveWorktreeChatTab(
   return null
 }
 
-export async function insertPromptIntoActiveWorkspaceChat(
+export function focusAndAppendToChatTarget(
+  worktreeId: string,
+  target: ResolvedChatTab,
   prompt: string
-): Promise<'inserted' | 'copied-fallback' | 'failed'> {
+): void {
   const state = useAppStore.getState()
-  const worktreeId = selectRightSidebarOwnerWorktreeId(state) ?? state.activeWorktreeId
-  const target = worktreeId ? findActiveWorktreeChatTab(state, worktreeId) : null
-  if (!worktreeId || !target) {
-    const copied = await copyTextWithFallback(prompt)
-    return copied ? 'copied-fallback' : 'failed'
-  }
   appendQuoteToChatDraft(target.scopeKey, prompt)
   glowNativeChatComposer(target.scopeKey)
   if (target.chatLeafId) {
@@ -313,5 +532,18 @@ export async function insertPromptIntoActiveWorkspaceChat(
     activateStructuredAgentSessionTab({ worktreeId, tabId: target.tab.id })
     requestNativeChatComposerFocus(target.tab.id, { revealDraft: true })
   }
+}
+
+export async function insertPromptIntoActiveWorkspaceChat(
+  prompt: string
+): Promise<'inserted' | 'copied-fallback' | 'failed'> {
+  const state = useAppStore.getState()
+  const worktreeId = selectRightSidebarOwnerWorktreeId(state) ?? state.activeWorktreeId
+  const target = worktreeId ? findActiveWorktreeChatTab(state, worktreeId) : null
+  if (!worktreeId || !target) {
+    const copied = await copyTextWithFallback(prompt)
+    return copied ? 'copied-fallback' : 'failed'
+  }
+  focusAndAppendToChatTarget(worktreeId, target, prompt)
   return 'inserted'
 }

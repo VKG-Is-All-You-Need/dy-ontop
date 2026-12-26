@@ -1,6 +1,7 @@
+const { createHash } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { existsSync } = require('node:fs');
-const { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } = require('node:fs/promises');
+const { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } = require('node:fs/promises');
 const { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } = require('node:path');
 const { promisify } = require('node:util');
 const { deploymentKey, launch } = require('./runtime.cjs');
@@ -15,8 +16,20 @@ const LIST_MAX_ITEMS = 200;
 const LIST_MAX_ROLE_FILES = 20;
 const LIST_MAX_SCANNED_FILES = 2000;
 const MANIFEST_MAX_BYTES = 16384;
+const SOURCES_MANIFEST = 'dyontop-sources.json';
+const SOURCES_MANIFEST_MAX_BYTES = 65536;
+const FORBIDDEN_SECRET_KEY_RE = /(?:password|passwd|pwd|secret|token|apikey|api_key|hmac|credential|private_key)/i;
+const SECRET_IN_URL_RE = /[?&;](?:password|pwd|sslpassword|token)=|\/\/[^/?#;]*@/i;
+const SOURCE_CATEGORIES = ['vkg-jdbc', 'structured-file', 'kg-source', 'unstructured-doc'];
+const SKIP_SOURCE_JSON_FILES = new Set([
+  'dyontop.json', 'dyontop-sources.json', 'business.json',
+  'package.json', 'package-lock.json', 'tsconfig.json'
+]);
+const STRUCTURED_SOURCE_EXTS = new Set(['.csv', '.tsv', '.parquet', '.json', '.jsonl', '.ndjson']);
+const KG_SOURCE_EXTS = new Set(['.ttl', '.owl', '.rdf', '.nt', '.nq', '.trig', '.jsonld']);
+const DOC_SOURCE_EXTS = new Set(['.pdf', '.docx', '.doc', '.md', '.txt']);
 const SKIP_LIST_DIRS = new Set([
-  '.git', 'node_modules', '.dyontop-studio',
+  '.git', 'node_modules', '.dyontop-studio', '.dyontop',
   'target', 'build', 'dist', '.venv', 'venv', '__pycache__'
 ]);
 const ROLE_EXTENSIONS = [
@@ -25,11 +38,11 @@ const ROLE_EXTENSIONS = [
   ['queries', new Set(['.rq', '.sparql'])],
   ['archives', new Set(['.zip'])],
   ['configs', new Set(['.yaml', '.yml', '.properties'])],
-  ['documents', new Set(['.pdf', '.docx', '.doc', '.csv', '.json', '.jsonl', '.ndjson'])]
+  ['documents', new Set(['.pdf', '.docx', '.doc', '.md', '.txt', '.csv', '.tsv', '.parquet', '.json', '.jsonl', '.ndjson'])]
 ];
 
 function classifyProjectFileRole(nameLower) {
-  if (nameLower === 'dyontop.json') return 'configs';
+  if (nameLower === 'dyontop.json' || nameLower === SOURCES_MANIFEST) return 'configs';
   const dot = nameLower.lastIndexOf('.');
   if (dot < 0) return null;
   const ext = nameLower.slice(dot);
@@ -346,6 +359,7 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
       session.projects.set(root, {
         root,
         jdbcPassword: undefined,
+        sourceSecrets: new Map(),
         service: null,
         review: null,
         reads: new Map(),
@@ -368,7 +382,10 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
       sp.reads.clear();
       sp.service = null;
       sp.review = null;
-      if (clearPasswords) sp.jdbcPassword = undefined;
+      if (clearPasswords) {
+        sp.jdbcPassword = undefined;
+        sp.sourceSecrets.clear();
+      }
     }
   }
 
@@ -395,6 +412,35 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
     for (const ps of projects.values()) resetProjectRuntime(ps, { clearPasswords: true });
     sessions.clear();
     projects.clear();
+  }
+
+  async function invokeProjectSources(execState, input, sourceSecret) {
+    const argv = [
+      `-Ddyontop.home=${engine}`, `-Ddyontop.data=${join(profile, 'engine-data')}`,
+      `-Dlogback.configurationFile=${join(engine, 'log', 'logback.xml')}`, '-jar', launcher,
+      'workspace', 'project-sources', '--project', execState.root
+    ];
+    const env = cleanStudioSubprocessEnv();
+    delete env.DYONTOP_ACTION_TOKEN;
+    delete env.DYONTOP_JDBC_PASSWORD;
+    delete env.DYONTOP_SOURCE_SECRET;
+    if (execState.jdbcPassword !== undefined) env.DYONTOP_JDBC_PASSWORD = execState.jdbcPassword;
+    if (typeof sourceSecret === 'string' && sourceSecret.length > 0) env.DYONTOP_SOURCE_SECRET = sourceSecret;
+    try {
+      const processResult = runProcess(java, argv, {
+        cwd: execState.root, env, windowsHide: true, timeout: 45000, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8'
+      });
+      processResult.child.stdin.on('error', () => {});
+      processResult.child.stdin.end(JSON.stringify(input));
+      const { stdout } = await processResult;
+      return JSON.parse(stdout);
+    } catch (error) {
+      try {
+        return JSON.parse(error.stdout);
+      } catch {
+        return { ok: false, message: 'The Dynamic Ontop engine could not inspect this data source.' };
+      }
+    }
   }
 
   async function workspace(execState, command, options = [], service = null, signal, input) {
@@ -483,6 +529,57 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
 
     const projectState = projectStateFor(root);
     const sessionProject = sessionProjectFor(sessionKey, root);
+
+    if (operation === 'sources-list') {
+      return listProjectSourcesFast(root, sessionProject);
+    }
+    if (operation === 'source-secret') {
+      const alias = typeof input.alias === 'string' ? input.alias.trim() : '';
+      const secret = input.secret;
+      if (!/^[A-Za-z0-9._-]{1,64}$/.test(alias)) {
+        return { ok: false, message: 'Provide a valid secret alias.' };
+      }
+      if (secret === null || secret === '') {
+        sessionProject.sourceSecrets.delete(alias);
+        return { ok: true, alias, stored: false };
+      }
+      if (typeof secret !== 'string' || secret.length > 4096 || secret.includes('\0')) {
+        return { ok: false, message: 'Enter a valid credential value.' };
+      }
+      sessionProject.sourceSecrets.set(alias, secret);
+      return { ok: true, alias, stored: true };
+    }
+    if (operation === 'sources-save') {
+      return saveProjectSourcesFast(root, input, sessionProject);
+    }
+    if (['source-probe', 'source-catalog', 'source-sample'].includes(operation)) {
+      const sourceId = typeof input.sourceId === 'string' ? input.sourceId.trim() : '';
+      if (!sourceId || sourceId.length > 128) {
+        return { ok: false, message: 'Select a valid data source.' };
+      }
+      const listed = await listProjectSourcesFast(root, sessionProject);
+      const selected = listed.ok ? listed.sources.find(item => item.id === sourceId) : null;
+      let resolvedSecret;
+      if (selected?.secretRef?.kind === 'session') {
+        resolvedSecret = sessionProject.sourceSecrets.get(selected.secretRef.alias)
+          ?? (selected.secretRef.alias === 'project-jdbc' ? sessionProject.jdbcPassword : undefined);
+      } else if (selected?.secretRef?.kind === 'env') {
+        const envKey = selected.secretRef.alias;
+        if (!FOREIGN_ENV_KEY_RE.test(envKey) && /^[A-Z0-9_]{1,64}$/.test(envKey)) {
+          resolvedSecret = process.env[envKey];
+        }
+      } else if (selected?.category === 'vkg-jdbc' && sessionProject.jdbcPassword !== undefined) {
+        resolvedSecret = sessionProject.jdbcPassword;
+      }
+      const opName = operation.slice('source-'.length);
+      const payload = {
+        operation: opName,
+        sourceId,
+        ...(typeof input.table === 'string' ? { table: input.table.slice(0, 256) } : {}),
+        ...(Number.isInteger(input.limit) ? { limit: Math.max(1, Math.min(input.limit, 50)) } : {})
+      };
+      return invokeProjectSources(sessionProject, payload, resolvedSecret);
+    }
 
     if (projectState.applying || projectState.configUpdate || projectState.editing) {
       return { ok: false, message: 'Wait for the project operation to finish.' };
@@ -635,6 +732,7 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
             'endpoint', '--host', '127.0.0.1', '--port', '0', '--disable-portal-page',
             '--mapping', files.mapping, '--properties', files.properties];
           if (files.ontology) args.push('--ontology', files.ontology);
+          if (files.lenses) args.push('--lenses', files.lenses);
           if (files.facts) args.push('--facts', files.facts);
           projectState.sparql = launch(java, args, {
             env: cleanStudioSubprocessEnv(),
@@ -773,6 +871,290 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
   }
 
   return { handle, disposeSession, disposeAll };
+}
+
+function rejectPlaintextSourceSecrets(node) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const child of node) rejectPlaintextSourceSecrets(child);
+    return;
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'secretRef') continue;
+    if (FORBIDDEN_SECRET_KEY_RE.test(key)) {
+      throw new Error(`Plaintext credentials are prohibited in ${SOURCES_MANIFEST} (key '${key}'); use secretRef.`);
+    }
+    rejectPlaintextSourceSecrets(value);
+  }
+}
+
+function shortSourceHash(relPath) {
+  return createHash('sha256').update(relPath, 'utf8').digest('hex').slice(0, 12);
+}
+
+function normalizeSourceRel(relPath) {
+  let clean = relPath.replace(/\\/g, '/');
+  while (clean.startsWith('./')) clean = clean.slice(2);
+  return clean;
+}
+
+function classifyDiscoveredSource(rel) {
+  const name = basename(rel);
+  const nameLower = name.toLowerCase();
+  const dot = nameLower.lastIndexOf('.');
+  if (dot < 0) return null;
+  const ext = nameLower.slice(dot);
+  if (ext === '.json' && SKIP_SOURCE_JSON_FILES.has(nameLower)) return null;
+  if (nameLower.endsWith('.r2rml.ttl')) return null;
+  const hash = shortSourceHash(rel);
+  if (ext === '.duckdb') {
+    return {
+      id: `auto-vkg-${hash}`,
+      label: name,
+      category: 'vkg-jdbc',
+      adapter: 'jdbc',
+      enabled: true,
+      autoDiscovered: true,
+      pushdownCapable: true,
+      origin: 'auto-discovered',
+      status: 'untested',
+      config: { driver: 'duckdb', jdbcUrl: `jdbc:duckdb:${rel}`, path: rel },
+      secretRef: null
+    };
+  }
+  if (STRUCTURED_SOURCE_EXTS.has(ext)) {
+    return {
+      id: `auto-file-${hash}`,
+      label: name,
+      category: 'structured-file',
+      adapter: 'duckdb-file',
+      enabled: true,
+      autoDiscovered: true,
+      pushdownCapable: true,
+      origin: 'auto-discovered',
+      status: 'untested',
+      config: { path: rel, format: ext === '.ndjson' ? 'jsonl' : ext.slice(1), header: true },
+      secretRef: null
+    };
+  }
+  if (KG_SOURCE_EXTS.has(ext)) {
+    return {
+      id: `auto-kg-${hash}`,
+      label: name,
+      category: 'kg-source',
+      adapter: 'rdf-file',
+      enabled: true,
+      autoDiscovered: true,
+      pushdownCapable: false,
+      origin: 'auto-discovered',
+      status: 'untested',
+      config: { kind: 'file', path: rel, format: ext.slice(1) },
+      secretRef: null
+    };
+  }
+  if (DOC_SOURCE_EXTS.has(ext)) {
+    return {
+      id: `auto-doc-${hash}`,
+      label: name,
+      category: 'unstructured-doc',
+      adapter: 'document-text',
+      enabled: true,
+      autoDiscovered: true,
+      pushdownCapable: false,
+      origin: 'auto-discovered',
+      status: 'untested',
+      config: { path: rel, format: ext.slice(1) },
+      secretRef: null
+    };
+  }
+  return null;
+}
+
+async function readSourcesManifestRaw(root) {
+  const manifestPath = join(root, SOURCES_MANIFEST);
+  try {
+    const info = await lstat(manifestPath);
+    if (info.isSymbolicLink() || !info.isFile()) {
+      throw new Error(`${SOURCES_MANIFEST} must be a regular file inside the project.`);
+    }
+    if (info.size > SOURCES_MANIFEST_MAX_BYTES) {
+      throw new Error(`${SOURCES_MANIFEST} exceeds 64 KiB.`);
+    }
+    const bytes = await readFile(manifestPath);
+    const revision = createHash('sha256').update(bytes).digest('base64');
+    const parsed = JSON.parse(bytes.toString('utf8'));
+    if (!parsed || typeof parsed !== 'object' || parsed.schemaVersion !== 1 || !Array.isArray(parsed.sources)) {
+      throw new Error(`${SOURCES_MANIFEST} requires schemaVersion 1 and a sources array.`);
+    }
+    return { exists: true, revision, sources: parsed.sources };
+  } catch (error) {
+    if (error && error.code === 'ENOENT') {
+      return { exists: false, revision: '', sources: [] };
+    }
+    throw error;
+  }
+}
+
+async function listProjectSourcesFast(root, sessionProject) {
+  let manifest;
+  try {
+    manifest = await readSourcesManifestRaw(root);
+  } catch (error) {
+    return { ok: false, message: error.message };
+  }
+  const sources = [];
+  const coveredPaths = new Set();
+  const seenIds = new Set();
+  for (const item of manifest.sources) {
+    if (!item || typeof item !== 'object') continue;
+    const category = SOURCE_CATEGORIES.includes(item.category) ? item.category : 'structured-file';
+    const relPath = item.config && typeof item.config.path === 'string' ? normalizeSourceRel(item.config.path) : '';
+    if (relPath) coveredPaths.add(relPath);
+    if (typeof item.id === 'string') seenIds.add(item.id);
+    const alias = item.secretRef && typeof item.secretRef.alias === 'string' ? item.secretRef.alias : '';
+    sources.push({
+      ...item,
+      category,
+      autoDiscovered: false,
+      pushdownCapable: category === 'vkg-jdbc' || category === 'structured-file',
+      origin: 'manifest',
+      status: item.status || 'untested',
+      hasSessionSecret: Boolean(alias && sessionProject?.sourceSecrets?.has(alias))
+    });
+  }
+
+  // Synthesize auto-discovered entries from disk without spawning Java.
+  const queue = [{ dir: root, depth: 0 }];
+  const foundFiles = [];
+  const seenFiles = new Set();
+  while (queue.length > 0 && foundFiles.length < 200) {
+    const { dir, depth } = queue.shift();
+    let entries;
+    try { entries = await readdir(dir, { withFileTypes: true }); } catch { continue; }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (foundFiles.length >= 200) break;
+      const lower = entry.name.toLowerCase();
+      if (SKIP_LIST_DIRS.has(lower) || entry.isSymbolicLink()) continue;
+      const full = join(dir, entry.name);
+      let real;
+      try { real = await realpath(full); } catch { continue; }
+      if (!isWithinRoot(root, real)) continue;
+      let rel;
+      try { rel = relativeProjectFile(root, real); } catch { continue; }
+      let info;
+      try { info = await stat(real); } catch { continue; }
+      if (info.isDirectory() && depth + 1 < LIST_MAX_DEPTH) {
+        queue.push({ dir: real, depth: depth + 1 });
+      } else if (info.isFile() && !seenFiles.has(rel)) {
+        seenFiles.add(rel);
+        foundFiles.push(rel);
+      }
+    }
+  }
+  foundFiles.sort((a, b) => a.localeCompare(b));
+  for (const rel of foundFiles) {
+    if (coveredPaths.has(rel)) continue;
+    const discovered = classifyDiscoveredSource(rel);
+    if (discovered && !seenIds.has(discovered.id)) {
+      seenIds.add(discovered.id);
+      sources.push({ ...discovered, hasSessionSecret: false });
+    }
+  }
+
+  const counts = { 'vkg-jdbc': 0, 'structured-file': 0, 'kg-source': 0, 'unstructured-doc': 0 };
+  for (const src of sources) {
+    if (Object.hasOwn(counts, src.category)) counts[src.category]++;
+  }
+  return {
+    ok: true,
+    manifestExists: manifest.exists,
+    revision: manifest.revision,
+    counts,
+    sources
+  };
+}
+
+async function saveProjectSourcesFast(root, input, sessionProject) {
+  let current;
+  try {
+    current = await readSourcesManifestRaw(root);
+  } catch (error) {
+    return { ok: false, message: error.message };
+  }
+  const expected = typeof input.revision === 'string' ? input.revision : '';
+  if (current.revision !== expected) {
+    return { ok: false, message: `${SOURCES_MANIFEST} changed on disk. Reload before saving.` };
+  }
+  const manifestInput = input.manifest && typeof input.manifest === 'object' ? input.manifest : null;
+  if (!manifestInput || manifestInput.schemaVersion !== 1 || !Array.isArray(manifestInput.sources)) {
+    return { ok: false, message: `${SOURCES_MANIFEST} requires schemaVersion 1 and a sources array.` };
+  }
+  const cleanSources = [];
+  const ids = new Set();
+  try {
+    for (const raw of manifestInput.sources) {
+      if (!raw || typeof raw !== 'object') throw new Error('Each source entry must be an object.');
+      rejectPlaintextSourceSecrets(raw);
+      const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+      const label = typeof raw.label === 'string' ? raw.label.trim() : '';
+      const category = typeof raw.category === 'string' ? raw.category.trim() : '';
+      const adapter = typeof raw.adapter === 'string' ? raw.adapter.trim() : '';
+      if (!/^[A-Za-z0-9._:-]{1,128}$/.test(id)) throw new Error('Invalid source id.');
+      if (ids.has(id)) throw new Error(`Duplicate source id: ${id}`);
+      if (!label || label.length > 160) throw new Error('Provide a source label up to 160 characters.');
+      if (!SOURCE_CATEGORIES.includes(category)) throw new Error(`Unsupported source category: ${category}`);
+      if (!/^[a-z0-9-]{2,48}$/.test(adapter)) throw new Error('Invalid source adapter.');
+      const config = raw.config && typeof raw.config === 'object' && !Array.isArray(raw.config) ? { ...raw.config } : {};
+      if (typeof config.jdbcUrl === 'string' && SECRET_IN_URL_RE.test(config.jdbcUrl)) {
+        throw new Error('Do not embed passwords or tokens in jdbcUrl; use secretRef.');
+      }
+      if (typeof config.path === 'string' && config.path.trim()) {
+        const candidate = resolve(root, config.path.trim());
+        const target = await realpath(candidate).catch(() => {
+          throw new Error(`Source file is unavailable inside this project: ${config.path}`);
+        });
+        if (!isWithinRoot(root, target)) {
+          throw new Error('Choose a source file within this project.');
+        }
+        config.path = relativeProjectFile(root, target);
+      }
+      let secretRef = null;
+      if (raw.secretRef !== null && raw.secretRef !== undefined) {
+        if (typeof raw.secretRef !== 'object' || !['session', 'env', 'profile'].includes(raw.secretRef.kind)
+          || !/^[A-Za-z0-9._-]{1,64}$/.test(raw.secretRef.alias || '')) {
+          throw new Error('secretRef must specify kind (session|env|profile) and a safe alias.');
+        }
+        secretRef = { kind: raw.secretRef.kind, alias: raw.secretRef.alias };
+      }
+      ids.add(id);
+      cleanSources.push({
+        id,
+        label,
+        category,
+        adapter,
+        enabled: raw.enabled !== false,
+        status: typeof raw.status === 'string' ? raw.status : 'untested',
+        config,
+        secretRef
+      });
+    }
+    const serialized = Buffer.from(JSON.stringify({ schemaVersion: 1, sources: cleanSources }, null, 2) + '\n', 'utf8');
+    if (serialized.length > SOURCES_MANIFEST_MAX_BYTES) {
+      throw new Error(`${SOURCES_MANIFEST} exceeds 64 KiB.`);
+    }
+    const target = join(root, SOURCES_MANIFEST);
+    const tmp = join(root, `.dyontop-sources-${process.pid}-${Date.now()}.tmp`);
+    try {
+      await writeFile(tmp, serialized, { mode: 0o600, flag: 'wx' });
+      await rename(tmp, target);
+    } finally {
+      await rm(tmp, { force: true }).catch(() => {});
+    }
+    return await listProjectSourcesFast(root, sessionProject);
+  } catch (error) {
+    return { ok: false, message: error.message };
+  }
 }
 
 module.exports = { createOntologyWorkbenchService, cleanStudioSubprocessEnv, relativeProjectFile };

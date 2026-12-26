@@ -63,8 +63,8 @@ final class StudioQuery implements AutoCloseable {
                 return null;
             });
         }
-        List<String> draft = List.of(workspace.get("ontology"), workspace.get("mapping"), workspace.get("facts"), jdbc.toString(),
-                workspace.isR2rml() ? "r2rml" : "obda");
+        List<String> draft = List.of(workspace.get("ontology"), workspace.get("mapping"), workspace.get("lenses"),
+                workspace.get("facts"), jdbc.toString(), workspace.isR2rml() ? "r2rml" : "obda");
         boolean validate = mode.equals("validate");
         if (validate || !draft.equals(compiledDraft)) {
             var configuration = trace.step("model", "Load ontology and mapping", () -> configuration(workspace, jdbc));
@@ -118,6 +118,7 @@ final class StudioQuery implements AutoCloseable {
     private static OntopSQLOWLAPIConfiguration configuration(StudioWorkspace workspace, Properties jdbc) {
         var builder = OntopSQLOWLAPIConfiguration.defaultBuilder().properties(jdbc);
         if (workspace.has("ontology")) builder.ontologyReader(workspace.reader("ontology"));
+        if (workspace.has("lenses")) builder.lensesReader(workspace.reader("lenses"));
         if (workspace.has("facts")) builder.factsReader(workspace.reader("facts")).factFormat("facts.nq");
         if (workspace.isR2rml()) builder.r2rmlMappingReader(workspace.reader("mapping"));
         else builder.nativeOntopMappingReader(workspace.reader("mapping"));

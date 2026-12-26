@@ -70,6 +70,13 @@ public final class StudioAgentCli {
             if (request.length > 2 * StudioWorkspace.MAX_BYTES) throw new IOException("The ontology request is too large");
             return print(output, StudioProjectOntology.command(Path.of(required(input, "project")), JSON.readTree(request)));
         }
+        if (command.equals("project-sources")) {
+            var input = options(args, Set.of("project"));
+            byte[] request = System.in.readNBytes(256 * 1024 + 1);
+            if (request.length > 256 * 1024) throw new IOException("The data sources request is too large");
+            var registry = it.unibz.inf.ontop.studio.source.DataSourceRegistry.createDefault(StudioMain.dataDirectory());
+            return print(output, registry.handleCommand(Path.of(required(input, "project")), JSON.readTree(request)));
+        }
         var tool = StudioWorkspaceTools.Tool.command(command);
         var allowed = new HashSet<>(CONTEXT);
         allowed.addAll(tool.arguments);
@@ -240,7 +247,9 @@ public final class StudioAgentCli {
                 : saved != null ? StudioWorkspaceTools.withPassword(saved, password)
                 : archive == null ? null : StudioWorkspaceTools.withPassword(StudioWorkspace.openArchive(archive), password);
         String endpoint = input.path("endpoint").asText("");
-        return new StudioWorkspaceTools(draft, endpoint, System.getenv("DYONTOP_ACTION_TOKEN"), bundle(), importDirectory, password);
+        Path sourcesRoot = input.has("project") ? project(input) : importDirectory;
+        return new StudioWorkspaceTools(draft, endpoint, System.getenv("DYONTOP_ACTION_TOKEN"), bundle(),
+                importDirectory, password, StudioMain.dataDirectory(), sourcesRoot);
     }
 
     private static Path bundle() throws java.net.URISyntaxException {

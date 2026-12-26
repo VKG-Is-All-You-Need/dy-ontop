@@ -22,7 +22,7 @@ import {
 import {
   copyTextWithFallback,
   insertPromptIntoActiveWorkspaceChat,
-  openOntologyModal,
+  openOntologyWorkbench,
   useActiveOntologyProject,
   useOntologyModalState,
   type OntologyWorkbenchTab
@@ -177,7 +177,7 @@ export default function OntologySidebarPanel({
               size="sm"
               className="w-full justify-center gap-1.5 text-xs"
               onClick={() =>
-                openOntologyModal({ projectId: activeProject.projectId, projectName })
+                openOntologyWorkbench({ projectId: activeProject.projectId, projectName })
               }
             >
               <Network size={13} aria-hidden />
@@ -191,7 +191,7 @@ export default function OntologySidebarPanel({
                   type="button"
                   data-ontology-quick-tab={tab}
                   onClick={() =>
-                    openOntologyModal({
+                    openOntologyWorkbench({
                       projectId: activeProject.projectId,
                       projectName,
                       initialTab: tab

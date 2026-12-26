@@ -68,7 +68,10 @@ final class StudioWorkspaceTools implements AutoCloseable {
         RECEIPT("Read an execution receipt", true, "id"),
         AGENT_PLAN("Prepare a published Agent's reviewed plan", true, "agent", "parameters", "inputs"),
         AGENT_CONFIRM("Confirm a previously reviewed Agent plan", false, "agent", "id", "confirm"),
-        AUTOMATION_RUNS("Read authorized automation history", true, "limit");
+        AUTOMATION_RUNS("Read authorized automation history", true, "limit"),
+        SOURCES_LIST("List registered and auto-discovered project data sources across all four categories", true),
+        SOURCE_CATALOG("Inspect schema, column statistics, RDF vocabulary or document anchors for a project data source", true, "source-id"),
+        SOURCE_SAMPLE("Preview bounded sample records, triples or anchored sections for a project data source", true, "source-id", "table", "limit");
 
         final String description;
         final boolean mcp;
@@ -85,7 +88,8 @@ final class StudioWorkspaceTools implements AutoCloseable {
         boolean writesDraft() { return arguments.contains("save-as"); }
         boolean needsImportScope() { return writesDraft() || this == IMPORT_PREVIEW; }
         boolean canStartUnbound() {
-            return this == IMPORT_PREVIEW || this == IMPORT || this == GRAPH_SOURCE || this == DRIVERS || this == INSTALL_DRIVER;
+            return this == IMPORT_PREVIEW || this == IMPORT || this == GRAPH_SOURCE || this == DRIVERS || this == INSTALL_DRIVER
+                    || this == SOURCES_LIST || this == SOURCE_CATALOG || this == SOURCE_SAMPLE;
         }
         boolean availableInMcp(boolean importScope) { return mcp && (!needsImportScope() || importScope); }
         boolean readOnlyInMcp() { return !writesDraft() && this != AGENT_PLAN; }
@@ -115,6 +119,7 @@ final class StudioWorkspaceTools implements AutoCloseable {
                 case EDIT_MODEL: required.add("kind").add("name"); break;
                 case CONFIGURE: required.add("class"); break;
                 case AGENT_PLAN: required.add("agent").add("parameters"); break;
+                case SOURCE_CATALOG: case SOURCE_SAMPLE: required.add("source-id"); break;
                 default: break;
             }
             if (writesDraft()) required.add("save-as");
@@ -129,6 +134,8 @@ final class StudioWorkspaceTools implements AutoCloseable {
     private final StudioRuntime runtime;
     private final boolean ownsRuntime;
     private final Path importDirectory;
+    private final Path projectDirectory;
+    private final Path applicationDataDirectory;
     private final String databasePassword;
     private final StudioQuery query;
     private final StudioObjectReader objects;
@@ -143,20 +150,28 @@ final class StudioWorkspaceTools implements AutoCloseable {
 
     StudioWorkspaceTools(ObjectNode workspace, String endpoint, String actionToken, Path bundle, Path importDirectory,
                          String databasePassword, Path applicationData) {
+        this(workspace, endpoint, actionToken, bundle, importDirectory, databasePassword, applicationData, importDirectory);
+    }
+
+    StudioWorkspaceTools(ObjectNode workspace, String endpoint, String actionToken, Path bundle, Path importDirectory,
+                         String databasePassword, Path applicationData, Path projectDirectory) {
         this(workspace, endpoint, actionToken, new StudioRuntime(8090, workspace == null ? emptyWorkspace() : workspace,
-                "", bundle, applicationData), true, importDirectory, databasePassword);
+                "", bundle, applicationData), true, importDirectory, databasePassword, applicationData, projectDirectory);
     }
 
     StudioWorkspaceTools(ObjectNode workspace, String endpoint, String actionToken, StudioRuntime runtime, Path importDirectory) {
-        this(workspace, endpoint, actionToken, runtime, false, importDirectory, null);
+        this(workspace, endpoint, actionToken, runtime, false, importDirectory, null, runtime.applicationData(), importDirectory);
     }
 
     private StudioWorkspaceTools(ObjectNode workspace, String endpoint, String actionToken, StudioRuntime runtime,
-                                 boolean ownsRuntime, Path importDirectory, String databasePassword) {
+                                 boolean ownsRuntime, Path importDirectory, String databasePassword,
+                                 Path applicationData, Path projectDirectory) {
         this.workspace = workspace;
         this.runtime = runtime;
         this.ownsRuntime = ownsRuntime;
         this.importDirectory = importDirectory;
+        this.projectDirectory = projectDirectory;
+        this.applicationDataDirectory = applicationData;
         this.databasePassword = databasePassword;
         query = runtime.openWorkspaceQuery();
         objects = new StudioObjectReader(runtime, query);
@@ -201,6 +216,14 @@ final class StudioWorkspaceTools implements AutoCloseable {
         if (tool == Tool.INSTALL_DRIVER) {
             confirmed(input);
             return runtime.run(StudioRuntime.Operation.DRIVER, JSON.createObjectNode().put("id", required(input, "driver")), trace);
+        }
+        if (tool == Tool.SOURCES_LIST || tool == Tool.SOURCE_CATALOG || tool == Tool.SOURCE_SAMPLE) {
+            Path root = projectDirectory != null ? projectDirectory : importDirectory;
+            if (root == null) throw new IllegalArgumentException("Start with --project or --import-dir to inspect data sources.");
+            var registry = it.unibz.inf.ontop.studio.source.DataSourceRegistry.createDefault(applicationDataDirectory);
+            var req = input.deepCopy();
+            req.put("operation", tool == Tool.SOURCES_LIST ? "list" : tool == Tool.SOURCE_CATALOG ? "catalog" : "sample");
+            return registry.handleCommand(root, req);
         }
         if (tool == Tool.BUILD_VKG) {
             var draft = buildDraft(input);

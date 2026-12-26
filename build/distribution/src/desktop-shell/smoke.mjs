@@ -567,7 +567,9 @@ try {
   }
   const ontologyButton = desktop.page.getByRole('button', { name: 'Ontology · Maintenance example', exact: true }).first();
   await ontologyButton.click();
-  const ontology = desktop.page.getByRole('dialog', { name: 'Maintenance example · Dynamic ontology' });
+  const ontology = desktop.page.getByRole('region', { name: 'Maintenance example · Dynamic ontology' });
+  await ontology.locator('[data-workbench-module="sources"]').waitFor();
+  await ontology.locator('[data-workbench-module="ontology"]').click();
   await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
   await ontology.getByLabel('Riverside Plant', { exact: true }).click();
   await ontology.getByRole('heading', { name: 'Riverside Plant', exact: true }).waitFor();
@@ -584,7 +586,7 @@ try {
   await ontology.getByRole('columnheader', { name: 'item' }).waitFor();
   await ontology.getByRole('button', { name: 'SQL plan' }).click();
   await ontology.getByLabel('Query result').locator('pre').waitFor();
-  await ontology.getByRole('tab', { name: 'Services' }).click();
+  await ontology.locator('[data-workbench-module="actions"]').click();
   await ontology.getByRole('button', { name: 'Start SPARQL endpoint' }).click();
   const address = ontology.getByLabel('SPARQL endpoint URL');
   const startupError = ontology.getByRole('alert').filter({ hasText: /\S/ });
@@ -607,10 +609,10 @@ try {
     await delay(250);
   }
   console.log('The Studio editor ran a real Ontop query and SQL plan, then started and stopped its local endpoint.');
-  await ontology.getByRole('button', { name: 'Close', exact: true }).click();
   const secondButton = desktop.page.getByRole('button', { name: 'Ontology · Second project', exact: true }).first();
   await secondButton.click();
-  const second = desktop.page.getByRole('dialog', { name: 'Second project · Dynamic ontology' });
+  const second = desktop.page.getByRole('region', { name: 'Second project · Dynamic ontology' });
+  await second.locator('[data-workbench-module="ontology"]').click();
   await second.getByRole('tab', { name: 'Project configuration' }).waitFor();
   assert.equal(await second.getByRole('tab', { name: 'Objects and Actions' }).isDisabled(), true);
   assert.equal(await second.getByText('Pump P-17', { exact: true }).count(), 0);
@@ -623,10 +625,9 @@ try {
   await second.getByText('Saved in this project.', { exact: true }).waitFor();
   assert.equal(await readFile(join(unconfiguredProject, 'ontology', 'project.rq'), 'utf8'), 'ASK { <urn:second> ?p ?o }');
   assert.equal(JSON.parse(await readFile(join(sampleProject, 'dyontop.json'), 'utf8')).workspace, 'Maintenance graph.zip');
-  await second.getByRole('button', { name: 'Close', exact: true }).click();
   await ontologyButton.click();
+  await ontology.locator('[data-workbench-module="ontology"]').click();
   await ontology.getByText('Pump P-17', { exact: true }).first().waitFor();
-  await ontology.getByRole('button', { name: 'Close', exact: true }).click();
   console.log('Two project rows opened separate ontologies and saved changes only in the second project.');
 
   const composer = desktop.page.locator('[data-native-chat-prompt-editor="true"]');
@@ -683,7 +684,7 @@ try {
   desktop = await openDesktop();
   await desktop.page.getByText('Dynamic Ontop test bot', { exact: true }).first().waitFor();
   await desktop.page.getByRole('button', { name: 'Ontology · Second project', exact: true }).first().click();
-  await desktop.page.getByRole('dialog', { name: 'Second project · Dynamic ontology' }).getByText('dyontop.json', { exact: true }).first().waitFor();
+  await desktop.page.getByRole('region', { name: 'Second project · Dynamic ontology' }).getByText('dyontop.json', { exact: true }).first().waitFor();
   assert.equal(await readFile(registry, 'utf8'), initialRegistry);
   await closeDesktop(desktop);
   desktop = undefined;

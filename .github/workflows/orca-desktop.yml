@@ -79,7 +79,7 @@ jobs:
           git -C "$RUNNER_TEMP/orca-source" apply "$PWD/$DESKTOP_SOURCE/upstream-orca.patch"
           cp build/distribution/src/desktop/studio-icon.png "$RUNNER_TEMP/orca-source/resources/dyontop-studio.png"
           mkdir -p "$RUNNER_TEMP/orca-source/src/renderer/src/components/dyontop"
-          find "$DESKTOP_SOURCE/renderer" -maxdepth 1 \( -name '*.ts' -o -name '*.tsx' \) -exec cp {} "$RUNNER_TEMP/orca-source/src/renderer/src/components/dyontop/" \;
+          (cd "$DESKTOP_SOURCE/renderer" && find . -type f \( -name '*.ts' -o -name '*.tsx' \) -exec install -D -m 0644 {} "$RUNNER_TEMP/orca-source/src/renderer/src/components/dyontop/{}" \;)
           npm ci --prefix "$DESKTOP_SOURCE" --ignore-scripts
           cd "$RUNNER_TEMP/orca-source"
           npm exec --yes --package=pnpm@12.18.0 -- pnpm install --frozen-lockfile --ignore-scripts
