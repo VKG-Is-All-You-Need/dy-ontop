@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Save, ShieldCheck, Trash2, TriangleAlert, X } from 'lucide-react'
+import { ChevronDown, Plus, Save, ShieldCheck, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -239,23 +239,26 @@ export function ActionUpdateMatrixEditor({
             <span className="font-medium text-muted-foreground">
               {t('Update Properties · Optimistic Concurrency', 'Update Properties · 并发锁策略')}
             </span>
-            <select
-              data-action-concurrency-mode=""
-              disabled={busy}
-              value={action.concurrencyMode}
-              onChange={e => void onChangeConcurrencyMode(e.target.value as UpdateConcurrencyMode)}
-              className="h-8 w-full min-w-0 max-w-full truncate rounded-md border border-input bg-background px-2 font-mono text-xs"
-            >
-              <option value="KEY_AND_MODIFIED_ORIGINALS">
-                {t('Key & Modified Originals (IS NOT DISTINCT FROM)', '键 + 改前原值 (IS NOT DISTINCT FROM)')}
-              </option>
-              <option value="KEY_AND_ROW_VERSION">
-                {t('Key & Row Version (row_version = ?)', '键 + 行版本 (row_version = ?)')}
-              </option>
-              <option value="KEY_ONLY">
-                {t('Key Only (Weak concurrency)', '仅主键 (弱并发)')}
-              </option>
-            </select>
+            <div className="relative min-w-0 max-w-full">
+              <select
+                data-action-concurrency-mode=""
+                disabled={busy}
+                value={action.concurrencyMode}
+                onChange={e => void onChangeConcurrencyMode(e.target.value as UpdateConcurrencyMode)}
+                className="h-8 w-full min-w-0 max-w-full appearance-none truncate rounded-md border border-input bg-background pl-2.5 pr-8 font-mono text-xs"
+              >
+                <option value="KEY_AND_MODIFIED_ORIGINALS">
+                  {t('Key & Modified Originals (IS NOT DISTINCT FROM)', '键 + 改前原值 (IS NOT DISTINCT FROM)')}
+                </option>
+                <option value="KEY_AND_ROW_VERSION">
+                  {t('Key & Row Version (row_version = ?)', '键 + 行版本 (row_version = ?)')}
+                </option>
+                <option value="KEY_ONLY">
+                  {t('Key Only (Weak concurrency)', '仅主键 (弱并发)')}
+                </option>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            </div>
           </label>
           {onRemoveAction ? (
             <Button
@@ -416,27 +419,33 @@ export function ActionUpdateMatrixEditor({
                   <td className="px-2 py-1.5 align-middle">
                     {canEdit && !lockedKeyCol ? (
                       <div className="flex flex-col gap-1">
-                        <select
-                          className="h-6 w-full max-w-36 rounded border border-border bg-background px-1 font-mono text-[10px]"
-                          value={row.propertyIri || ''}
-                          onChange={e => updateRow(idx, { propertyIri: e.target.value })}
-                        >
-                          {row.propertyIri && !propertyOptions.some(p => p.iri === row.propertyIri) ? (
-                            <option value={row.propertyIri}>{shortIriName(row.propertyIri)}</option>
-                          ) : null}
-                          {propertyOptions.map(p => (
-                            <option key={p.iri} value={p.iri}>{p.label}</option>
-                          ))}
-                        </select>
-                        <select
-                          className="h-5 w-24 rounded border border-border bg-background px-1 font-mono text-[9px] text-muted-foreground"
-                          value={row.datatypeIri || ACTION_XSD_DATATYPES[0].value}
-                          onChange={e => updateRow(idx, { datatypeIri: e.target.value })}
-                        >
-                          {ACTION_XSD_DATATYPES.map(dt => (
-                            <option key={dt.value} value={dt.value}>{dt.label}</option>
-                          ))}
-                        </select>
+                        <div className="relative w-full min-w-[12.5rem] max-w-[17.5rem]">
+                          <select
+                            className="h-6 w-full appearance-none truncate rounded border border-border bg-background pl-1.5 pr-7 font-mono text-[10px]"
+                            value={row.propertyIri || ''}
+                            onChange={e => updateRow(idx, { propertyIri: e.target.value })}
+                          >
+                            {row.propertyIri && !propertyOptions.some(p => p.iri === row.propertyIri) ? (
+                              <option value={row.propertyIri}>{shortIriName(row.propertyIri)}</option>
+                            ) : null}
+                            {propertyOptions.map(p => (
+                              <option key={p.iri} value={p.iri}>{p.label}</option>
+                            ))}
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 size-3 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                        </div>
+                        <div className="relative w-32">
+                          <select
+                            className="h-5 w-full appearance-none truncate rounded border border-border bg-background pl-1.5 pr-6 font-mono text-[9px] text-muted-foreground"
+                            value={row.datatypeIri || ACTION_XSD_DATATYPES[0].value}
+                            onChange={e => updateRow(idx, { datatypeIri: e.target.value })}
+                          >
+                            {ACTION_XSD_DATATYPES.map(dt => (
+                              <option key={dt.value} value={dt.value}>{dt.label}</option>
+                            ))}
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 size-2.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                        </div>
                       </div>
                     ) : (
                       <span className="font-mono text-[10px] text-muted-foreground">
@@ -549,18 +558,21 @@ export function ActionUpdateMatrixEditor({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {availableAddCols.length > 0 ? (
-              <select
-                className="h-7 rounded border border-border bg-background px-2 font-mono text-[11px]"
-                value=""
-                onChange={e => {
-                  if (e.target.value) addColumn(e.target.value)
-                }}
-              >
-                <option value="">{t('+ Pick table column…', '+ 添加表列…')}</option>
-                {availableAddCols.map(c => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  className="h-7 appearance-none truncate rounded border border-border bg-background pl-2 pr-7 font-mono text-[11px]"
+                  value=""
+                  onChange={e => {
+                    if (e.target.value) addColumn(e.target.value)
+                  }}
+                >
+                  <option value="">{t('+ Pick table column…', '+ 添加表列…')}</option>
+                  {availableAddCols.map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-3 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              </div>
             ) : null}
             <Input
               className="h-7 w-40 font-mono text-[11px]"

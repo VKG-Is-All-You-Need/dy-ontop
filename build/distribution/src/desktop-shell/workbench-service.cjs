@@ -40,33 +40,61 @@ const SOURCES_MANIFEST_MAX_BYTES = 65536;
 const FORBIDDEN_SECRET_KEY_RE = /(?:password|passwd|pwd|secret|token|apikey|api_key|hmac|credential|private_key)/i;
 const SECRET_IN_URL_RE = /[?&;](?:password|pwd|sslpassword|token)=|\/\/[^/?#;]*@/i;
 const SOURCE_CATEGORIES = ['vkg-jdbc', 'structured-file', 'kg-source', 'unstructured-doc'];
-const SKIP_SOURCE_JSON_FILES = new Set([
-  'dyontop.json', 'dyontop-sources.json', 'business.json',
+const STUDIO_CONFIG_JSON_NAMES = new Set([
+  'dyontop.json', 'dyontop-sources.json', 'lenses.json', 'business.json',
+  'functions.json', 'testsuite.json', 'workflows.json', 'identities.json',
+  'pipelines.json', 'overrides.json', 'session.json',
   'package.json', 'package-lock.json', 'tsconfig.json'
 ]);
+const STUDIO_CONFIG_JSON_SUFFIXES = [
+  '.pipeline.json', '.pipeline.draft.json',
+  '.overrides.json',
+  '.testsuite.json', '.testsuite.draft.json',
+  '.functions.json', '.functions.draft.json',
+  '.lenses.json', '.lenses.draft.json',
+  '.draft.json'
+];
+
+function isStudioConfigJsonFile(nameLower, relLower = '', manifestConfigPaths = null) {
+  if (!nameLower.endsWith('.json')) return false;
+  if (STUDIO_CONFIG_JSON_NAMES.has(nameLower)) return true;
+  if (STUDIO_CONFIG_JSON_SUFFIXES.some(suffix => nameLower.endsWith(suffix))) return true;
+  if (manifestConfigPaths && relLower && manifestConfigPaths.has(relLower)) return true;
+  return false;
+}
+
 const STRUCTURED_SOURCE_EXTS = new Set(['.csv', '.tsv', '.parquet', '.json', '.jsonl', '.ndjson']);
 const KG_SOURCE_EXTS = new Set(['.ttl', '.owl', '.rdf', '.nt', '.nq', '.trig', '.jsonld']);
 const DOC_SOURCE_EXTS = new Set(['.pdf', '.docx', '.doc', '.md', '.txt']);
 const DB_SOURCE_EXTS = new Set(['.duckdb', '.db', '.sqlite']);
 const SKIP_LIST_DIRS = new Set([
   '.git', 'node_modules', '.dyontop-studio', '.dyontop',
+  '.orca', '.claude', '.agents', '.codex', '.cursor', '.gemini',
   'target', 'build', 'dist', '.venv', 'venv', '__pycache__'
 ]);
+
+function shouldSkipProjectDirEntry(entryName) {
+  if (!entryName) return true;
+  const lower = entryName.toLowerCase();
+  return entryName.startsWith('.') || SKIP_LIST_DIRS.has(lower) || lower.endsWith('.part');
+}
+
 const ROLE_EXTENSIONS = [
   ['ontology', new Set(['.ttl', '.owl', '.rdf', '.nt', '.nq', '.trig', '.jsonld'])],
   ['mappings', new Set(['.obda', '.r2rml', '.mapping'])],
   ['queries', new Set(['.rq', '.sparql'])],
   ['archives', new Set(['.zip'])],
   ['databases', new Set(['.duckdb', '.db', '.sqlite'])],
-  ['configs', new Set(['.yaml', '.yml', '.properties', '.json', '.duckdb', '.db', '.sqlite'])],
-  ['documents', new Set(['.pdf', '.docx', '.doc', '.md', '.txt', '.csv', '.tsv', '.parquet', '.json', '.jsonl', '.ndjson', '.duckdb', '.db', '.sqlite'])]
+  ['configs', new Set(['.yaml', '.yml', '.properties'])],
+  ['documents', new Set(['.pdf', '.docx', '.doc', '.md', '.txt', '.csv', '.tsv', '.parquet', '.jsonl', '.ndjson'])]
 ];
 
 function classifyProjectFileRole(nameLower) {
-  if (nameLower === 'dyontop.json' || nameLower === SOURCES_MANIFEST) return 'configs';
+  if (isStudioConfigJsonFile(nameLower)) return 'configs';
   const dot = nameLower.lastIndexOf('.');
   if (dot < 0) return null;
   const ext = nameLower.slice(dot);
+  if (ext === '.json') return 'documents';
   for (const [role, exts] of ROLE_EXTENSIONS) {
     if (exts.has(ext)) return role;
   }
@@ -330,7 +358,29 @@ async function resolveOutputZip(root, rawOutput) {
   return { archive, workspacePath };
 }
 
+async function readManifestConfigJsonPaths(root) {
+  const paths = new Set();
+  const manifestPath = join(root, 'dyontop.json');
+  try {
+    const info = await lstat(manifestPath);
+    if (info.isSymbolicLink() || !info.isFile() || info.size > MANIFEST_MAX_BYTES) return paths;
+    const parsed = JSON.parse(await readFile(manifestPath, 'utf8'));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.files && typeof parsed.files === 'object') {
+      for (const value of Object.values(parsed.files)) {
+        if (typeof value === 'string' && value.trim()) {
+          const norm = value.trim().replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+          if (norm.endsWith('.json')) paths.add(norm);
+        }
+      }
+    }
+  } catch {
+    // Ignore missing or invalid manifest here; inspectProjectManifest reports status.
+  }
+  return paths;
+}
+
 async function listProjectFiles(root, projectState = null) {
+  const manifestJsonPaths = await readManifestConfigJsonPaths(root);
   const archives = [];
   const directories = ['.'];
   const seenDirs = new Set(['.']);
@@ -368,7 +418,7 @@ async function listProjectFiles(root, projectState = null) {
     for (const entry of entries) {
       if ((archives.length + directories.length) >= LIST_MAX_ITEMS || scannedFiles >= LIST_MAX_SCANNED_FILES) break;
       const nameLower = entry.name.toLowerCase();
-      if (SKIP_LIST_DIRS.has(nameLower)) continue;
+      if (shouldSkipProjectDirEntry(entry.name)) continue;
       const fullPath = join(dir, entry.name);
       let real;
       try {
@@ -383,6 +433,7 @@ async function listProjectFiles(root, projectState = null) {
       } catch {
         continue;
       }
+      if (rel.split('/').some(part => shouldSkipProjectDirEntry(part))) continue;
       let info;
       try {
         info = await stat(real);
@@ -390,6 +441,7 @@ async function listProjectFiles(root, projectState = null) {
         continue;
       }
       if (info.isDirectory()) {
+        if (shouldSkipProjectDirEntry(entry.name)) continue;
         if (!seenDirs.has(rel)) {
           seenDirs.add(rel);
           directories.push(rel);
@@ -409,13 +461,15 @@ async function listProjectFiles(root, projectState = null) {
         if (ext) {
           for (const [role, exts] of ROLE_EXTENSIONS) {
             if (exts.has(ext)) {
-              counts[role]++;
               collectedByRole[role].push(rel);
             }
           }
-          if (nameLower === 'dyontop.json' || nameLower === SOURCES_MANIFEST) {
-            counts.configs++;
-            collectedByRole.configs.push(rel);
+          if (ext === '.json') {
+            if (isStudioConfigJsonFile(nameLower, rel.toLowerCase(), manifestJsonPaths)) {
+              collectedByRole.configs.push(rel);
+            } else {
+              collectedByRole.documents.push(rel);
+            }
           }
         }
       }
@@ -425,8 +479,9 @@ async function listProjectFiles(root, projectState = null) {
   const subdirs = directories.slice(1).sort((a, b) => a.localeCompare(b));
   const filesByRole = {};
   for (const role of Object.keys(collectedByRole)) {
-    collectedByRole[role].sort((a, b) => a.localeCompare(b));
-    filesByRole[role] = collectedByRole[role].slice(0, LIST_MAX_ROLE_FILES);
+    const unique = Array.from(new Set(collectedByRole[role])).sort((a, b) => a.localeCompare(b));
+    counts[role] = unique.length;
+    filesByRole[role] = unique.slice(0, LIST_MAX_ROLE_FILES);
   }
   const manifest = await inspectProjectManifest(root);
   const services = {
@@ -1456,7 +1511,7 @@ function classifyDiscoveredSource(rel) {
   const dot = nameLower.lastIndexOf('.');
   if (dot < 0) return null;
   const ext = nameLower.slice(dot);
-  if (ext === '.json' && SKIP_SOURCE_JSON_FILES.has(nameLower)) return null;
+  if (ext === '.json' && isStudioConfigJsonFile(nameLower, rel.toLowerCase())) return null;
   if (nameLower.endsWith('.r2rml.ttl')) return null;
   const hash = shortSourceHash(rel);
   if (ext === '.duckdb') {
@@ -1593,14 +1648,14 @@ async function listProjectSourcesFast(root, sessionProject) {
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
       if (foundFiles.length >= 200) break;
-      const lower = entry.name.toLowerCase();
-      if (SKIP_LIST_DIRS.has(lower) || entry.isSymbolicLink()) continue;
+      if (shouldSkipProjectDirEntry(entry.name) || entry.isSymbolicLink()) continue;
       const full = join(dir, entry.name);
       let real;
       try { real = await realpath(full); } catch { continue; }
       if (!isWithinRoot(root, real)) continue;
       let rel;
       try { rel = relativeProjectFile(root, real); } catch { continue; }
+      if (rel.split('/').some(part => shouldSkipProjectDirEntry(part))) continue;
       let info;
       try { info = await stat(real); } catch { continue; }
       if (info.isDirectory() && depth + 1 < LIST_MAX_DEPTH) {

@@ -288,14 +288,23 @@ export default function OntologySidebarPanel({
                   {totalMatches > 0 ? (
                     <div className="space-y-1.5 pt-0.5">
                       {ROLE_META.map(({ role, zh, en }) => {
-                        const items = overview.filesByRole[role] ?? []
-                        if (items.length === 0) {
+                        const rawItems = overview.filesByRole[role] ?? []
+                        if (rawItems.length === 0) {
                           return null
                         }
-                        const preview = items.slice(0, 4)
-                        const remaining = (overview.counts[role] ?? items.length) - preview.length
+                        const normalized = rawItems
+                          .map((file) => file.trim().replace(/\\/g, '/').replace(/^\.\//, ''))
+                          .filter(Boolean)
+                        const uniqueItems = Array.from(new Set(normalized))
+                        const duplicateDelta = rawItems.length - uniqueItems.length
+                        const effectiveTotal = Math.max(
+                          uniqueItems.length,
+                          (overview.counts[role] ?? uniqueItems.length) - duplicateDelta
+                        )
+                        const preview = uniqueItems.slice(0, 4)
+                        const remaining = Math.max(0, effectiveTotal - preview.length)
                         return (
-                          <div key={role} className="space-y-1">
+                          <div key={role} data-ontology-role-group={role} className="space-y-1">
                             <p className="text-[10px] font-medium text-muted-foreground">
                               {t(en, zh)}
                             </p>
@@ -303,6 +312,7 @@ export default function OntologySidebarPanel({
                               {preview.map((file) => (
                                 <span
                                   key={file}
+                                  data-ontology-file-chip={file}
                                   title={file}
                                   className="max-w-full truncate rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] text-foreground"
                                 >

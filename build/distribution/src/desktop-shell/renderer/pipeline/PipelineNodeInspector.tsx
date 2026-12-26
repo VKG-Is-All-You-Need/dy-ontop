@@ -250,7 +250,7 @@ export function PipelineNodeInspector({
   return (
     <aside
       data-pipeline-node-inspector={node.id}
-      className="flex h-full w-80 shrink-0 flex-col gap-2.5 overflow-y-auto border-l border-border bg-card/90 p-3 text-xs"
+      className="flex h-full w-[22rem] shrink-0 flex-col gap-2.5 overflow-y-auto border-l border-border bg-card/90 p-3 text-xs"
     >
       <div className="flex items-start justify-between gap-2 border-b border-border pb-2">
         <div className="min-w-0">

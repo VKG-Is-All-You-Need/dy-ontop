@@ -490,6 +490,8 @@ export function PipelineBuilderPane({
   async function inspectImportFolder(selection?: Record<string, string>, chosenDir?: string): Promise<void> {
     if (!selection && !chosenDir && !nativeDialogs) {
       setImportError('')
+      setImportDir('.')
+      setUploadedImportFile('')
       setFolderDialog(true)
       const listing = await request('list-project-files')
       if (listing.ok && listing.directories) setProjectDirs(listing.directories)
@@ -914,7 +916,7 @@ export function PipelineBuilderPane({
       ) : null}
 
       {/* Upper canvas + optional node inspector */}
-      <div className="flex h-[200px] min-h-[180px] shrink-0 overflow-hidden">
+      <div className={`flex shrink-0 overflow-hidden ${inspectorOpen && selectedNode ? 'h-[380px] min-h-[340px]' : 'h-[200px] min-h-[180px]'}`}>
         <div className="relative h-full min-w-0 flex-1">
           {pipeline ? (
             <ReactFlow
@@ -1006,7 +1008,7 @@ export function PipelineBuilderPane({
 
       {/* Exact folder import dialog preserved for web smoke coverage */}
       <Dialog open={folderDialog} onOpenChange={setFolderDialog}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md" onOpenAutoFocus={(event) => event.preventDefault()}>
           <DialogHeader>
             <DialogTitle>{t('Choose a source folder', '选择资料文件夹')}</DialogTitle>
             <DialogDescription>
@@ -1015,6 +1017,7 @@ export function PipelineBuilderPane({
           </DialogHeader>
           <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void inspectImportFolder(undefined, importDir) }}>
             <Input
+              className="font-mono"
               value={importDir}
               onChange={(event) => setImportDir(event.target.value)}
               aria-label={t('Source folder path', '资料文件夹路径')}

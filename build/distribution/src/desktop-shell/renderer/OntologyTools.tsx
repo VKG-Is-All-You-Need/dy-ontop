@@ -495,6 +495,7 @@ export function ImportPanel({
   async function inspect(selection?: Record<string, string>, chosenDir?: string): Promise<void> {
     if (!selection && !chosenDir && !nativeDialogs) {
       setFailure('')
+      setImportDir('.')
       setFolderDialog(true)
       const listing = await request('list-project-files')
       if (listing.ok && listing.directories) setProjectDirs(listing.directories)
@@ -610,13 +611,14 @@ export function ImportPanel({
         </CardContent>
       </Card>
       <Dialog open={folderDialog} onOpenChange={setFolderDialog}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md" onOpenAutoFocus={event => event.preventDefault()}>
           <DialogHeader>
             <DialogTitle>{t('Choose a source folder', '选择资料文件夹')}</DialogTitle>
             <DialogDescription>{t('Pick a directory inside this project.', '从当前项目目录中选择。')}</DialogDescription>
           </DialogHeader>
           <form className="space-y-3" onSubmit={event => { event.preventDefault(); void inspect(undefined, importDir) }}>
             <Input
+              className="font-mono"
               value={importDir}
               onChange={event => setImportDir(event.target.value)}
               aria-label={t('Source folder path', '资料文件夹路径')}

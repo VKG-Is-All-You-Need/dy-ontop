@@ -1548,6 +1548,21 @@ try {
   const p5SuiteUiText = await p5Wb.locator('[data-action-suite-table]').innerText();
   assert.ok(p5SuiteUiText.includes('2 / 2 PASS') && p5SuiteUiText.includes('last_note'),
     `Expected 2 / 2 PASS with last_note conflict column in visual suite runner, got: ${p5SuiteUiText.slice(0, 400)}`);
+  const configJsonRe = /(?:^|\/)(?:dyontop\.json|dyontop-sources\.json|lenses\.json|business\.json|functions\.json|.*\.(?:pipeline|overrides|testsuite|functions|draft)\.json)$/i;
+  async function assertCleanSidebarOverview(label) {
+    const ov = page.locator('[data-ontology-sidebar-overview]');
+    await ov.locator('[data-ontology-role-group="configs"]').waitFor({ state: 'visible', timeout: 10000 });
+    const cfgChips = (await ov.locator('[data-ontology-role-group="configs"] [data-ontology-file-chip]').allTextContents()).map(s => s.trim());
+    assert.ok(cfgChips.length > 0 && cfgChips.length === new Set(cfgChips).size,
+      `Duplicate or missing config badges on ${label}: ${JSON.stringify(cfgChips)}`);
+    const docChips = (await ov.locator('[data-ontology-role-group="documents"] [data-ontology-file-chip]').allTextContents()).map(s => s.trim());
+    assert.equal(docChips.length, new Set(docChips).size,
+      `Duplicate document badges on ${label}: ${JSON.stringify(docChips)}`);
+    assert.deepEqual(docChips.filter(c => configJsonRe.test(c)), [],
+      `Config JSON leaked into Documents on ${label}: ${JSON.stringify(docChips)}`);
+  }
+  await assertCleanSidebarOverview('Second project');
+
   const p5LightBody = await page.locator('body').innerText();
   assert.ok(!/\bORCA\b|\bOrca\b/.test(p5LightBody), `Phase 5 light UI leaked Orca/ORCA copy: ${p5LightBody.slice(0, 400)}`);
   if (p5Screenshots) {
@@ -1617,15 +1632,34 @@ try {
   await p5DarkWb.locator('[data-workbench-module="pipeline"]').click();
   await p5DarkWb.locator('[data-pipeline-builder]').waitFor({ timeout: 15000 });
   await p5DarkWb.locator('[data-pipeline-node]').first().waitFor({ timeout: 15000 });
-  const ruleNode = p5DarkWb.locator('[data-pipeline-node]').nth(1);
+  // Verify Choose source folder dialog opens cleanly with '.' (no '!' artifact) and closes before screenshot.
+  await p5DarkWb.getByRole('button', { name: '选择资料文件夹' }).click();
+  const darkFolderDlg = page.getByRole('dialog', { name: '选择资料文件夹' });
+  await page.locator('[data-file-picker-trigger="pipeline-folder-upload"]').waitFor({ timeout: 10000 });
+  const darkFolderVal = await darkFolderDlg.getByRole('textbox', { name: '资料文件夹路径' }).inputValue();
+  assert.equal(darkFolderVal, '.', `Expected folder input default '.', got: ${JSON.stringify(darkFolderVal)}`);
+  await darkFolderDlg.getByRole('button', { name: '取消', exact: true }).first().click();
+  await darkFolderDlg.waitFor({ state: 'hidden', timeout: 5000 });
+
+  // Run preview so Dual-Track DAG shows Ontop Lenses badge + populated Primary DataWindow, then open visual inspector unobstructed.
+  await p5DarkWb.locator('[data-pipeline-run-preview]').click();
+  await p5DarkWb.locator('[data-pipeline-ontop-badge="validated"]').waitFor({ timeout: 45000 });
+  await p5DarkWb.locator('[data-dw-tab="primary"]').click();
+  await p5DarkWb.locator('[data-dw-panel="primary"]').waitFor({ timeout: 10000 });
+  const ruleNode = p5DarkWb.locator('[data-pipeline-node]').filter({ hasText: /Filter Alert|rule_clean/ }).first();
   if (await ruleNode.isVisible().catch(() => false)) {
     await ruleNode.click();
   } else {
-    await p5DarkWb.locator('[data-pipeline-node]').first().click();
+    const fallbackRule = p5DarkWb.locator('[data-pipeline-node]').nth(1);
+    if (await fallbackRule.isVisible().catch(() => false)) {
+      await fallbackRule.click();
+    } else {
+      await p5DarkWb.locator('[data-pipeline-node]').first().click();
+    }
   }
   await p5DarkWb.locator('[data-pipeline-node-inspector]').waitFor({ timeout: 10000 });
-  await p5DarkWb.getByRole('button', { name: '选择资料文件夹' }).click();
-  await page.locator('[data-file-picker-trigger="pipeline-folder-upload"]').waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('[role="dialog"]').count(), 0, 'Expected no open modal backdrop during dark pipeline screenshot');
+  await assertCleanSidebarOverview('Maintenance example');
   const p5DarkBody = await page.locator('body').innerText();
   assert.ok(!/\bORCA\b|\bOrca\b/.test(p5DarkBody), `Phase 5 dark UI leaked Orca/ORCA copy: ${p5DarkBody.slice(0, 400)}`);
   if (p5Screenshots) {
@@ -1633,7 +1667,6 @@ try {
     await page.screenshot({ path: p5DarkPath });
     console.log(`[p5-shot] saved ${p5DarkPath}`);
   }
-  await page.getByRole('button', { name: '取消', exact: true }).first().click().catch(() => {});
   if (p5OrigSize) await page.setViewportSize(p5OrigSize);
 
   // Security assertions: traversal + external import + unconfirmed apply + plaintext secret + symlink escape fail closed.
