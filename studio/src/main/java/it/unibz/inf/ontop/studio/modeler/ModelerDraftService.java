@@ -773,6 +773,14 @@ public final class ModelerDraftService {
                 spec.maxCount = a.has("maxCount") && a.path("maxCount").isIntegralNumber() ? a.path("maxCount").asInt() : null;
                 spec.minInclusive = a.has("minInclusive") && a.path("minInclusive").isNumber() ? a.path("minInclusive").asDouble() : null;
                 spec.maxInclusive = a.has("maxInclusive") && a.path("maxInclusive").isNumber() ? a.path("maxInclusive").asDouble() : null;
+                spec.minLength = a.has("minLength") && a.path("minLength").isIntegralNumber() ? a.path("minLength").asInt() : null;
+                spec.maxLength = a.has("maxLength") && a.path("maxLength").isIntegralNumber() ? a.path("maxLength").asInt() : null;
+                if (a.path("inValues").isArray()) {
+                    for (JsonNode iv : a.path("inValues")) {
+                        if (iv.isTextual() && !iv.asText().isBlank()) spec.inValues.add(iv.asText().strip());
+                    }
+                }
+                spec.message = a.path("message").asText("");
                 spec.pattern = a.path("pattern").asText("");
                 op.attributes.add(spec);
             }
@@ -804,6 +812,9 @@ public final class ModelerDraftService {
         for (OntologyTurtleCodec.AttributeSpec attr : classOp.attributes) {
             if (attr.minCount == null && attr.maxCount == null
                     && attr.minInclusive == null && attr.maxInclusive == null
+                    && attr.minLength == null && attr.maxLength == null
+                    && (attr.inValues == null || attr.inValues.isEmpty())
+                    && (attr.message == null || attr.message.isBlank())
                     && (attr.pattern == null || attr.pattern.isBlank())) {
                 continue;
             }
@@ -814,6 +825,10 @@ public final class ModelerDraftService {
             sp.maxCount = attr.maxCount;
             sp.minInclusive = attr.minInclusive;
             sp.maxInclusive = attr.maxInclusive;
+            sp.minLength = attr.minLength;
+            sp.maxLength = attr.maxLength;
+            if (attr.inValues != null) sp.inValues.addAll(attr.inValues);
+            sp.message = attr.message;
             sp.pattern = attr.pattern;
             sop.properties.add(sp);
         }
@@ -843,6 +858,14 @@ public final class ModelerDraftService {
             sp.maxCount = p.has("maxCount") && p.path("maxCount").isIntegralNumber() ? p.path("maxCount").asInt() : null;
             sp.minInclusive = p.has("minInclusive") && p.path("minInclusive").isNumber() ? p.path("minInclusive").asDouble() : null;
             sp.maxInclusive = p.has("maxInclusive") && p.path("maxInclusive").isNumber() ? p.path("maxInclusive").asDouble() : null;
+            sp.minLength = p.has("minLength") && p.path("minLength").isIntegralNumber() ? p.path("minLength").asInt() : null;
+            sp.maxLength = p.has("maxLength") && p.path("maxLength").isIntegralNumber() ? p.path("maxLength").asInt() : null;
+            if (p.path("inValues").isArray()) {
+                for (JsonNode iv : p.path("inValues")) {
+                    if (iv.isTextual() && !iv.asText().isBlank()) sp.inValues.add(iv.asText().strip());
+                }
+            }
+            sp.message = p.path("message").asText("");
             sp.pattern = p.path("pattern").asText("");
             op.properties.add(sp);
         }

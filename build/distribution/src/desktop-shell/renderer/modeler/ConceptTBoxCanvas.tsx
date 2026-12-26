@@ -6,9 +6,11 @@ import {
   EdgeLabelRenderer,
   Handle,
   MarkerType,
+  Panel,
   Position,
   ReactFlow,
   useReactFlow,
+  type Connection,
   type Edge,
   type EdgeProps,
   type Node,
@@ -114,7 +116,7 @@ function EntityClassNode({ data, selected }: NodeProps<ConceptFlowNode>): React.
       data-diff-status={concept.diffStatus}
       className={`relative flex h-full w-full flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm ${cardBorderClass(concept.diffStatus, Boolean(selected), false)}`}
     >
-      <Handle type="target" position={Position.Left} isConnectable={false} className="!h-2 !w-2 !border-background !bg-muted-foreground" />
+      <Handle type="target" position={Position.Left} isConnectable={true} className="!h-2.5 !w-2.5 !border-background !bg-muted-foreground hover:!bg-primary" />
       <div className="border-b border-border/70 bg-muted/40 px-3 py-1.5">
         <div className="truncate font-mono text-[9px] text-muted-foreground">{concept.prefixedName}</div>
         <div className={`truncate text-[13px] font-semibold leading-tight ${concept.diffStatus === 'REMOVED' ? 'line-through' : ''}`}>
@@ -149,7 +151,7 @@ function EntityClassNode({ data, selected }: NodeProps<ConceptFlowNode>): React.
         )}
         <NodeHeaderBadges concept={concept} chinese={chinese} />
       </div>
-      <Handle type="source" position={Position.Right} isConnectable={false} className="!h-2 !w-2 !border-background !bg-primary" />
+      <Handle type="source" position={Position.Right} isConnectable={true} className="!h-2.5 !w-2.5 !border-background !bg-primary hover:!scale-125" />
     </div>
   )
 }
@@ -165,7 +167,7 @@ function ReifiedRelationNode({ data, selected }: NodeProps<ConceptFlowNode>): Re
       data-diff-status={concept.diffStatus}
       className={`relative flex h-full w-full flex-col overflow-hidden rounded-lg bg-card p-[2px] text-card-foreground shadow-sm border ${cardBorderClass(concept.diffStatus, Boolean(selected), true)}`}
     >
-      <Handle type="target" position={Position.Left} isConnectable={false} className="!h-2.5 !w-2.5 !border-background !bg-indigo-500" />
+      <Handle type="target" position={Position.Left} isConnectable={true} className="!h-2.5 !w-2.5 !border-background !bg-indigo-500 hover:!scale-125" />
       <div className="flex h-full w-full flex-col overflow-hidden rounded-md border border-indigo-500/35">
         <div className="flex items-center gap-1.5 border-b border-indigo-500/25 bg-indigo-500/12 px-2.5 py-1.5">
           <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-indigo-500/50 bg-background text-indigo-600 dark:text-indigo-300">
@@ -202,7 +204,7 @@ function ReifiedRelationNode({ data, selected }: NodeProps<ConceptFlowNode>): Re
           <NodeHeaderBadges concept={concept} chinese={chinese} />
         </div>
       </div>
-      <Handle type="source" position={Position.Right} isConnectable={false} className="!h-2.5 !w-2.5 !border-background !bg-indigo-500" />
+      <Handle type="source" position={Position.Right} isConnectable={true} className="!h-2.5 !w-2.5 !border-background !bg-indigo-500 hover:!scale-125" />
     </div>
   )
 }
@@ -339,7 +341,9 @@ export function ConceptTBoxCanvas({
   layoutSeq,
   onSelectNode,
   onSelectEdge,
-  onNodeMoved
+  onNodeMoved,
+  onConnectRequest,
+  onDeleteSelected
 }: {
   nodes: ConceptNode[]
   edges: ConceptEdge[]
@@ -352,8 +356,39 @@ export function ConceptTBoxCanvas({
   onSelectNode: (iri: string) => void
   onSelectEdge: (edgeId: string) => void
   onNodeMoved: (iri: string, pos: { x: number; y: number }) => void
+  onConnectRequest?: (sourceIri: string, targetIri: string) => void
+  onDeleteSelected?: () => void
 }): React.JSX.Element {
   const dark = useDocumentDarkTheme()
+
+  useEffect(() => {
+    if (!onDeleteSelected) return
+    const handleKeyDown = (ev: KeyboardEvent): void => {
+      if (ev.key !== 'Delete' && ev.key !== 'Backspace') return
+      if (!selectedNodeIri && !selectedEdgeId) return
+      const target = ev.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          target.closest('.monaco-editor') ||
+          target.closest('[role="dialog"]'))
+      ) {
+        return
+      }
+      ev.preventDefault()
+      onDeleteSelected()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onDeleteSelected, selectedEdgeId, selectedNodeIri])
+
+  const handleConnect = (conn: Connection): void => {
+    if (!onConnectRequest || !conn.source || !conn.target || conn.source === conn.target) return
+    onConnectRequest(conn.source, conn.target)
+  }
 
   const visibleNodes = useMemo(
     () => (showRemoved ? conceptNodes : conceptNodes.filter(n => n.diffStatus !== 'REMOVED')),
@@ -422,7 +457,8 @@ export function ConceptTBoxCanvas({
         fitView
         fitViewOptions={{ minZoom: 0.25, maxZoom: 1.05, padding: 0.16 }}
         minZoom={0.25}
-        nodesConnectable={false}
+        nodesConnectable={Boolean(onConnectRequest)}
+        onConnect={handleConnect}
         onNodeClick={(_ev, node) => onSelectNode(node.id)}
         onEdgeClick={(_ev, edge) => onSelectEdge(edge.id)}
         onNodeDragStop={(_ev, node) => onNodeMoved(node.id, { x: Math.round(node.position.x), y: Math.round(node.position.y) })}
@@ -432,6 +468,9 @@ export function ConceptTBoxCanvas({
         <FitOnLayoutChange triggerKey={`${visibleNodes.length}:${visibleEdges.length}:${layoutSeq}`} />
         <Background gap={20} size={1} color="var(--muted-foreground)" className="opacity-25" />
         <Controls showInteractive={false} position="bottom-left" />
+        <Panel position="bottom-right" className="pointer-events-none rounded border border-border/70 bg-card/85 px-2 py-0.5 text-[10px] text-muted-foreground backdrop-blur-xs">
+          {chinese ? '拖拽圆点连接建关系 · Delete 删除选中' : 'Drag handle to connect · Delete removes selected'}
+        </Panel>
       </ReactFlow>
       {visibleNodes.length === 0 ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted-foreground">

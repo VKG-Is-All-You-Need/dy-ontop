@@ -130,6 +130,10 @@ public final class OntologyTurtleCodec {
         public Integer maxCount;
         public Double minInclusive;
         public Double maxInclusive;
+        public Integer minLength;
+        public Integer maxLength;
+        public List<String> inValues = new ArrayList<>();
+        public String message;
         public String pattern;
     }
 
@@ -175,6 +179,10 @@ public final class OntologyTurtleCodec {
         public Integer maxCount;
         public Double minInclusive;
         public Double maxInclusive;
+        public Integer minLength;
+        public Integer maxLength;
+        public List<String> inValues = new ArrayList<>();
+        public String message;
         public String pattern;
     }
 
@@ -603,6 +611,28 @@ public final class OntologyTurtleCodec {
                     if (prop.pattern != null && !prop.pattern.isBlank()) {
                         model.add(pNode, SHACL.PATTERN, VF.createLiteral(prop.pattern));
                     }
+                    if (prop.minLength != null && prop.minLength >= 0) {
+                        model.add(pNode, SHACL.MIN_LENGTH, VF.createLiteral(Integer.toString(prop.minLength.intValue()), XSD.INTEGER));
+                    }
+                    if (prop.maxLength != null && prop.maxLength >= 0) {
+                        model.add(pNode, SHACL.MAX_LENGTH, VF.createLiteral(Integer.toString(prop.maxLength.intValue()), XSD.INTEGER));
+                    }
+                    if (prop.inValues != null && !prop.inValues.isEmpty()) {
+                        List<Value> items = new ArrayList<>();
+                        for (String raw : prop.inValues) {
+                            if (raw != null && !raw.isBlank()) {
+                                items.add(VF.createLiteral(raw.strip()));
+                            }
+                        }
+                        if (!items.isEmpty()) {
+                            BNode head = VF.createBNode("in_" + Math.abs(shapeIriStr.hashCode()) + "_" + i + "_0_" + System.nanoTime());
+                            org.eclipse.rdf4j.model.util.RDFCollections.asRDF(items, head, model);
+                            model.add(pNode, SHACL.IN, head);
+                        }
+                    }
+                    if (prop.message != null && !prop.message.isBlank()) {
+                        model.add(pNode, SHACL.MESSAGE, VF.createLiteral(prop.message.strip()));
+                    }
                 }
             }
             touchedShapes.add(shapeIriStr);
@@ -804,6 +834,17 @@ public final class OntologyTurtleCodec {
             BNode bn = (BNode) val;
             if (!visited.add(bn) || depth > 5) {
                 return "_:" + bn.getID();
+            }
+            if (model.contains(bn, RDF.FIRST, null) && model.contains(bn, RDF.REST, null)) {
+                List<Value> listVals = new ArrayList<>();
+                org.eclipse.rdf4j.model.util.RDFCollections.asValues(model, bn, listVals);
+                StringBuilder listSb = new StringBuilder("( ");
+                for (int i = 0; i < listVals.size(); i++) {
+                    if (i > 0) listSb.append(' ');
+                    listSb.append(formatValue(listVals.get(i), model, prefixes, new HashSet<>(visited), depth + 1));
+                }
+                listSb.append(" )");
+                return listSb.toString();
             }
             List<Statement> inner = new ArrayList<>();
             for (Statement st : model.filter(bn, null, null)) {

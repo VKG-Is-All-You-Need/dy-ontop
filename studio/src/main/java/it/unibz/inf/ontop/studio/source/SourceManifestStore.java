@@ -54,11 +54,13 @@ public final class SourceManifestStore {
 
     public static final class LoadedManifest {
         public final List<SourceDescriptor> sources;
+        public final List<String> ignoredPaths;
         public final String revision;
         public final boolean exists;
 
-        LoadedManifest(List<SourceDescriptor> sources, String revision, boolean exists) {
+        LoadedManifest(List<SourceDescriptor> sources, List<String> ignoredPaths, String revision, boolean exists) {
             this.sources = sources;
+            this.ignoredPaths = ignoredPaths == null ? List.of() : List.copyOf(ignoredPaths);
             this.revision = revision;
             this.exists = exists;
         }
@@ -67,20 +69,21 @@ public final class SourceManifestStore {
     public static LoadedManifest load(Path projectRoot, ObjectMapper mapper) throws Exception {
         Path file = StudioSourceSupport.projectLocalFile(projectRoot, MANIFEST);
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
-            return new LoadedManifest(List.of(), "", false);
+            return new LoadedManifest(List.of(), List.of(), "", false);
         }
         byte[] bytes = StudioSourceSupport.readProjectBytes(file, MAX_MANIFEST_BYTES);
         String rev = sha256Base64(bytes);
         String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         JsonNode root = mapper.readTree(text);
         List<SourceDescriptor> parsed = parseManifest(projectRoot, root, mapper);
-        return new LoadedManifest(parsed, rev, true);
+        List<String> ignored = parseIgnoredPaths(projectRoot, root);
+        return new LoadedManifest(parsed, ignored, rev, true);
     }
 
     public static List<SourceDescriptor> listMerged(Path projectRoot, ObjectMapper mapper) throws Exception {
         LoadedManifest manifest = load(projectRoot, mapper);
         List<SourceDescriptor> merged = new ArrayList<>(manifest.sources);
-        Set<String> coveredPaths = new HashSet<>();
+        Set<String> coveredPaths = new HashSet<>(manifest.ignoredPaths);
         Set<String> coveredJdbcUrls = new HashSet<>();
         Set<String> seenIds = new HashSet<>();
 
@@ -152,6 +155,10 @@ public final class SourceManifestStore {
                 .put("ok", true)
                 .put("manifestExists", manifest.exists)
                 .put("revision", manifest.revision);
+        ArrayNode ignoredArr = out.putArray("ignoredPaths");
+        for (String p : manifest.ignoredPaths) {
+            ignoredArr.add(p);
+        }
         ObjectNode counts = out.putObject("counts");
         for (SourceKind kind : SourceKind.values()) {
             counts.put(kind.wireId(), 0);
@@ -225,6 +232,9 @@ public final class SourceManifestStore {
         }
         JsonNode manifestNode = request.has("manifest") ? request.path("manifest") : request;
         List<SourceDescriptor> descriptors = parseManifest(projectRoot, manifestNode, mapper);
+        List<String> ignoredPaths = manifestNode.has("ignoredPaths")
+                ? parseIgnoredPaths(projectRoot, manifestNode)
+                : current.ignoredPaths;
         for (SourceDescriptor descriptor : descriptors) {
             registry.validate(projectRoot, descriptor);
         }
@@ -232,6 +242,12 @@ public final class SourceManifestStore {
         ArrayNode sources = payload.putArray("sources");
         for (SourceDescriptor descriptor : descriptors) {
             sources.add(descriptor.toManifestJson(mapper));
+        }
+        if (!ignoredPaths.isEmpty()) {
+            ArrayNode ignoredArr = payload.putArray("ignoredPaths");
+            for (String p : ignoredPaths) {
+                ignoredArr.add(p);
+            }
         }
         byte[] bytes = mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(payload);
         if (bytes.length > MAX_MANIFEST_BYTES) {
@@ -299,6 +315,24 @@ public final class SourceManifestStore {
             list.add(descriptor);
         }
         return list;
+    }
+
+    private static List<String> parseIgnoredPaths(Path projectRoot, JsonNode root) throws IOException {
+        if (root == null || !root.has("ignoredPaths")) return List.of();
+        JsonNode node = root.path("ignoredPaths");
+        if (!node.isArray()) {
+            throw new IllegalArgumentException("dyontop-sources.json ignoredPaths must be an array.");
+        }
+        List<String> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (JsonNode item : node) {
+            if (!item.isTextual() || item.asText().isBlank()) continue;
+            String rel = normalizeRel(item.asText());
+            StudioSourceSupport.projectLocalFile(projectRoot, rel);
+            if (seen.add(rel)) out.add(rel);
+        }
+        Collections.sort(out);
+        return out;
     }
 
     static void rejectPlaintextSecrets(JsonNode node, String parentKey) {

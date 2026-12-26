@@ -306,7 +306,10 @@ public final class ObdaDocumentCodec {
 
         if (!insertedStanzas.isEmpty()) {
             StringBuilder appendBlock = new StringBuilder();
-            if (index.endCollectionOffset > 0 && source.charAt(index.endCollectionOffset - 1) != '\n') {
+            String beforeEnd = source.substring(0, index.endCollectionOffset);
+            if (!beforeEnd.endsWith("\n")) {
+                appendBlock.append("\n\n");
+            } else if (!beforeEnd.endsWith("\n\n") && !beforeEnd.stripTrailing().endsWith("[[")) {
                 appendBlock.append('\n');
             }
             for (String s : insertedStanzas) {
@@ -362,7 +365,8 @@ public final class ObdaDocumentCodec {
                 } else {
                     rawTarget.append('{').append(b.column.strip()).append('}');
                     if (b.datatypeIri != null && !b.datatypeIri.isBlank()
-                            && !"http://www.w3.org/2001/XMLSchema#string".equals(b.datatypeIri.strip())) {
+                            && !"http://www.w3.org/2001/XMLSchema#string".equals(b.datatypeIri.strip())
+                            && !"http://www.w3.org/2000/01/rdf-schema#Literal".equals(b.datatypeIri.strip())) {
                         rawTarget.append("^^<").append(b.datatypeIri.strip()).append('>');
                     }
                 }

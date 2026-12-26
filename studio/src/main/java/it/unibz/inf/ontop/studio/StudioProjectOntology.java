@@ -103,6 +103,7 @@ final class StudioProjectOntology {
             case "save": return project.save(input.path("config"), input.path("revision").asText());
             case "read-file": return project.readFile(input.path("role").asText());
             case "save-file": return project.saveFile(input);
+            case "save-role-file": return project.saveRoleFile(input);
             case "prepare-deployment": return project.prepareDeployment(Path.of(input.path("directory").asText()));
             default: throw new IllegalArgumentException("Unknown project ontology configuration operation.");
         }
@@ -155,6 +156,71 @@ final class StudioProjectOntology {
         Files.createDirectories(file.getParent());
         replace(fileFor(role), next);
         return readFile(role);
+    }
+
+    private ObjectNode saveRoleFile(JsonNode input) throws Exception {
+        checkRevision(manifest, input.path("configRevision").asText(""));
+        String role = input.path("role").asText("");
+        if (!ROLES.contains(role)) throw new IllegalArgumentException("Choose a supported configuration file.");
+        String requestedPath = input.has("path") && input.get("path").isTextual()
+                ? input.get("path").asText("").trim() : "";
+        String existingPath = configuration.path("files").path(role).asText("");
+        String targetRel = requestedPath.isEmpty() ? existingPath : requestedPath.replace('\\', '/');
+        if (targetRel.isEmpty()) {
+            throw new IllegalArgumentException("Set a project-relative path for this configuration file first.");
+        }
+        Path targetFile = projectFile(root, targetRel);
+        // Validate path uniqueness against workspace ZIP and other roles before writing any bytes.
+        ObjectNode nextConfig = configuration.deepCopy();
+        nextConfig.withObjectProperty("files").put(role, targetRel);
+        parse(root, nextConfig);
+
+        byte[] existingBytes = bytes(targetFile, StudioWorkspace.MAX_BYTES);
+        if (input.has("revision") && existingBytes != null && !input.path("ignoreFileRevision").asBoolean(false)) {
+            checkRevision(existingBytes, input.path("revision").asText(""));
+        }
+
+        byte[] next;
+        if (input.has("content") && input.get("content").isTextual()) {
+            next = input.get("content").asText().getBytes(StandardCharsets.UTF_8);
+        } else if (existingBytes != null && !input.path("useInherited").asBoolean(false)) {
+            next = existingBytes;
+        } else {
+            var draft = archive();
+            var inherited = role.equals("business") ? draft.path("business") : draft.path("documents").path(role);
+            String inheritedText = inherited.isObject()
+                    ? JSON.writerWithDefaultPrettyPrinter().writeValueAsString(inherited)
+                    : inherited.asText("");
+            next = inheritedText.getBytes(StandardCharsets.UTF_8);
+        }
+        if (next.length > StudioWorkspace.MAX_BYTES) throw new IOException("The project file exceeds 1 MiB");
+        if (role.equals("business") && next.length > 0) {
+            String text = decode(next).trim();
+            if (!text.isEmpty()) {
+                StudioProject.cleanSettings(JSON.readTree(text));
+            }
+        }
+        // Write file atomically FIRST so dyontop.json never points to a missing role file.
+        Files.createDirectories(targetFile.getParent());
+        replace(targetFile, next);
+
+        if (!targetRel.equals(existingPath)) {
+            byte[] manifestBytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(nextConfig);
+            if (manifestBytes.length > MAX_MANIFEST) throw new IOException("The ontology manifest is too large");
+            replace(StudioAgentProject.local(root, MANIFEST), manifestBytes);
+        }
+
+        var reloaded = open(root);
+        ObjectNode out = JSON.createObjectNode()
+                .put("ok", true)
+                .put("role", role)
+                .put("path", targetRel)
+                .put("fileRevision", revision(next))
+                .put("revision", revision(next))
+                .put("content", decode(next))
+                .put("inherited", false);
+        out.set("status", reloaded.status());
+        return out;
     }
 
     private ObjectNode prepareDeployment(Path directory) throws Exception {

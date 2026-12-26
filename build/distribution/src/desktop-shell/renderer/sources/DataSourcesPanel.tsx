@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
+  ChevronDown,
+  ChevronRight,
   Database,
+  EyeOff,
   FileSpreadsheet,
   FileText,
   KeyRound,
   Network,
   Plus,
   RefreshCw,
+  RotateCcw,
   Send,
   ShieldAlert,
   Sparkles,
   Trash2
 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   Dialog,
   DialogContent,
@@ -30,11 +36,25 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { JdbcConnectionForm, type JdbcFormValue } from '../common/JdbcConnectionForm'
+import { ProjectFilePicker } from '../common/ProjectFilePicker'
 import type { Request } from '../OntologyWorkspace'
 import type { WorkbenchContextCapsule } from '../context-bus/workbench-context-bus'
 
 export type SourceCategory = 'vkg-jdbc' | 'structured-file' | 'kg-source' | 'unstructured-doc'
-export type SecretRefKind = 'session' | 'env' | 'profile'
+export type SecretRefKind = 'session' | 'env'
+
+function slugifySourceId(input: string, fallback = 'source'): string {
+  const cleaned = (input || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^[-._]+|[-._]+$/g, '')
+    .slice(0, 60)
+  return cleaned || fallback
+}
 
 export type SourceSecretRef = {
   kind: SecretRefKind
@@ -199,6 +219,8 @@ export function DataSourcesPanel({
 }): React.JSX.Element {
   const t = (en: string, zh: string): string => (chinese ? zh : en)
   const [sources, setSources] = useState<DataSourceEntry[]>([])
+  const [ignoredPaths, setIgnoredPaths] = useState<string[]>([])
+  const [ignoredOpen, setIgnoredOpen] = useState(false)
   const [counts, setCounts] = useState<Record<SourceCategory, number>>({
     'vkg-jdbc': 0,
     'structured-file': 0,
@@ -225,11 +247,14 @@ export function DataSourcesPanel({
   const [formAdapter, setFormAdapter] = useState('duckdb-file')
   const [formPath, setFormPath] = useState('')
   const [formJdbcUrl, setFormJdbcUrl] = useState('')
+  const [formJdbcDriver, setFormJdbcDriver] = useState('')
   const [formEndpoint, setFormEndpoint] = useState('')
   const [formUsername, setFormUsername] = useState('')
   const [formSecretKind, setFormSecretKind] = useState<SecretRefKind>('session')
   const [formSecretAlias, setFormSecretAlias] = useState('')
   const [formSessionSecret, setFormSessionSecret] = useState('')
+  const [formIdManual, setFormIdManual] = useState(false)
+  const [formAdvancedOpen, setFormAdvancedOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -256,6 +281,7 @@ export function DataSourcesPanel({
         ok: boolean
         manifestExists?: boolean
         revision?: string
+        ignoredPaths?: string[]
         counts?: Record<SourceCategory, number>
         sources?: DataSourceEntry[]
         message?: string
@@ -266,6 +292,7 @@ export function DataSourcesPanel({
       }
       const nextSources = res.sources ?? []
       setSources(nextSources)
+      setIgnoredPaths(res.ignoredPaths ?? [])
       setManifestExists(Boolean(res.manifestExists))
       setRevision(res.revision ?? '')
       if (res.counts) {
@@ -349,30 +376,119 @@ export function DataSourcesPanel({
     setFormAdapter('duckdb-file')
     setFormPath('')
     setFormJdbcUrl('')
+    setFormJdbcDriver('')
     setFormEndpoint('')
     setFormUsername('')
     setFormSecretKind('session')
     setFormSecretAlias('')
     setFormSessionSecret('')
+    setFormIdManual(false)
+    setFormAdvancedOpen(false)
     setFormError('')
     setEditorOpen(true)
   }
 
   function openEditDialog(source: DataSourceEntry): void {
-    setEditingOriginalId(source.autoDiscovered ? null : source.id)
-    setFormId(source.id)
+    const isAuto = source.autoDiscovered
+    setEditingOriginalId(isAuto ? null : source.id)
+    const derivedAutoId = isAuto
+      ? slugifySourceId(String(source.config.path ?? source.label).replace(/\.[^.]+$/, ''), 'data-source')
+      : source.id
+    setFormId(derivedAutoId)
     setFormLabel(source.label)
     setFormCategory(source.category)
     setFormAdapter(source.adapter)
     setFormPath(String(source.config.path ?? ''))
     setFormJdbcUrl(String(source.config.jdbcUrl ?? ''))
+    setFormJdbcDriver(String(source.config.driver ?? ''))
     setFormEndpoint(String(source.config.endpointUrl ?? source.config.endpoint ?? ''))
     setFormUsername(String(source.config.username ?? ''))
-    setFormSecretKind(source.secretRef?.kind ?? 'session')
+    const safeKind: SecretRefKind = source.secretRef?.kind === 'env' ? 'env' : 'session'
+    setFormSecretKind(safeKind)
     setFormSecretAlias(source.secretRef?.alias ?? '')
     setFormSessionSecret('')
+    setFormIdManual(!isAuto)
+    setFormAdvancedOpen(false)
     setFormError('')
     setEditorOpen(true)
+  }
+
+  async function saveManifestState(
+    nextSources: DataSourceEntry[],
+    nextIgnored: string[],
+    successMsg?: string
+  ): Promise<boolean> {
+    const manifestSources = nextSources
+      .filter((item) => !item.autoDiscovered)
+      .map((item) => ({
+        id: item.id,
+        label: item.label,
+        category: item.category,
+        adapter: item.adapter,
+        enabled: item.enabled !== false,
+        status: item.status,
+        config: item.config,
+        secretRef: item.secretRef
+      }))
+    const res = (await request('sources-save' as never, {
+      revision,
+      manifest: { schemaVersion: 1, sources: manifestSources, ignoredPaths: nextIgnored }
+    })) as unknown as {
+      ok: boolean
+      revision?: string
+      ignoredPaths?: string[]
+      sources?: DataSourceEntry[]
+      counts?: Record<SourceCategory, number>
+      manifestExists?: boolean
+      message?: string
+    }
+    if (!res.ok) {
+      setError(res.message ?? t('Could not update dyontop-sources.json.', '更新 dyontop-sources.json 失败。'))
+      return false
+    }
+    setSources(res.sources ?? [])
+    setIgnoredPaths(res.ignoredPaths ?? nextIgnored)
+    setRevision(res.revision ?? '')
+    setManifestExists(Boolean(res.manifestExists))
+    if (res.counts) setCounts(res.counts)
+    onCountChanged?.((res.sources ?? []).length)
+    if (successMsg) setNotice(successMsg)
+    return true
+  }
+
+  async function toggleSourceEnabled(source: DataSourceEntry, enabled: boolean): Promise<void> {
+    if (source.autoDiscovered) {
+      const rel = String(source.config.path ?? '').trim()
+      if (!enabled && rel) {
+        await muteAutoDiscovered(rel)
+      }
+      return
+    }
+    const nextList = sources.map((item) => (item.id === source.id ? { ...item, enabled } : item))
+    await saveManifestState(
+      nextList,
+      ignoredPaths,
+      enabled ? t(`Enabled ${source.label}.`, `已启用「${source.label}」。`) : t(`Disabled ${source.label}.`, `已停用「${source.label}」。`)
+    )
+  }
+
+  async function muteAutoDiscovered(relPath: string): Promise<void> {
+    if (!relPath) return
+    const nextIgnored = [...new Set([...ignoredPaths, relPath])].sort()
+    await saveManifestState(
+      sources,
+      nextIgnored,
+      t(`Ignored auto-discovered file: ${relPath}`, `已忽略自动发现文件：${relPath}`)
+    )
+  }
+
+  async function unmuteIgnoredPath(relPath: string): Promise<void> {
+    const nextIgnored = ignoredPaths.filter((p) => p !== relPath)
+    await saveManifestState(
+      sources,
+      nextIgnored,
+      t(`Restored auto-discovered file: ${relPath}`, `已恢复自动发现文件：${relPath}`)
+    )
   }
 
   async function saveSourceForm(event: React.FormEvent): Promise<void> {
@@ -393,6 +509,7 @@ export function DataSourcesPanel({
           return
         }
         config.jdbcUrl = formJdbcUrl.trim()
+        if (formJdbcDriver.trim()) config.driver = formJdbcDriver.trim()
         if (formUsername.trim()) config.username = formUsername.trim()
       } else {
         if (!formEndpoint.trim()) {
@@ -403,11 +520,12 @@ export function DataSourcesPanel({
         if (formUsername.trim()) config.username = formUsername.trim()
       }
 
-      const trimmedAlias = formSecretAlias.trim()
+      const effectiveId = formId.trim() || slugifySourceId(formLabel || formPath || formJdbcUrl, 'source')
+      const trimmedAlias = formSecretAlias.trim() || (formSessionSecret ? effectiveId : '')
       const secretRef = trimmedAlias ? { kind: formSecretKind, alias: trimmedAlias } : null
       const entry = {
-        id: formId.trim(),
-        label: formLabel.trim(),
+        id: effectiveId,
+        label: formLabel.trim() || effectiveId,
         category: formCategory,
         adapter: formAdapter,
         enabled: true,
@@ -431,10 +549,11 @@ export function DataSourcesPanel({
 
       const res = (await request('sources-save' as never, {
         revision,
-        manifest: { schemaVersion: 1, sources: [...existingManifest, entry] }
+        manifest: { schemaVersion: 1, sources: [...existingManifest, entry], ignoredPaths }
       })) as unknown as {
         ok: boolean
         revision?: string
+        ignoredPaths?: string[]
         sources?: DataSourceEntry[]
         counts?: Record<SourceCategory, number>
         manifestExists?: boolean
@@ -457,6 +576,7 @@ export function DataSourcesPanel({
       }
 
       setSources(res.sources ?? [])
+      setIgnoredPaths(res.ignoredPaths ?? ignoredPaths)
       setManifestExists(Boolean(res.manifestExists))
       setRevision(res.revision ?? '')
       if (res.counts) setCounts(res.counts)
@@ -491,10 +611,11 @@ export function DataSourcesPanel({
       }))
     const res = (await request('sources-save' as never, {
       revision,
-      manifest: { schemaVersion: 1, sources: remaining }
+      manifest: { schemaVersion: 1, sources: remaining, ignoredPaths }
     })) as unknown as {
       ok: boolean
       revision?: string
+      ignoredPaths?: string[]
       sources?: DataSourceEntry[]
       counts?: Record<SourceCategory, number>
       manifestExists?: boolean
@@ -505,6 +626,7 @@ export function DataSourcesPanel({
       return
     }
     setSources(res.sources ?? [])
+    setIgnoredPaths(res.ignoredPaths ?? ignoredPaths)
     setRevision(res.revision ?? '')
     setManifestExists(Boolean(res.manifestExists))
     if (res.counts) setCounts(res.counts)
@@ -685,6 +807,34 @@ export function DataSourcesPanel({
               })}
             </ul>
           )}
+          {ignoredPaths.length > 0 && (
+            <Collapsible open={ignoredOpen} onOpenChange={setIgnoredOpen} className="mt-2 border-t border-border pt-2">
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-1 px-1 text-[11px] text-muted-foreground hover:text-foreground"
+                >
+                  {ignoredOpen ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+                  {t(`Ignored files (${ignoredPaths.length})`, `已忽略文件 (${ignoredPaths.length})`)}
+                </button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="mt-1.5 space-y-1">
+                {ignoredPaths.map((rel) => (
+                  <div key={rel} className="flex items-center justify-between gap-1 rounded border bg-muted/30 px-2 py-1 text-[10px]">
+                    <span className="truncate font-mono text-muted-foreground" title={rel}>{rel}</span>
+                    <button
+                      type="button"
+                      className="shrink-0 text-primary hover:underline"
+                      onClick={() => void unmuteIgnoredPath(rel)}
+                      title={t('Restore auto-discovered file', '恢复显示该文件')}
+                    >
+                      <RotateCcw className="size-3" />
+                    </button>
+                  </div>
+                ))}
+              </CollapsibleContent>
+            </Collapsible>
+          )}
         </aside>
 
         <section className="min-w-0 space-y-4 overflow-y-auto p-3">
@@ -718,6 +868,15 @@ export function DataSourcesPanel({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {!selected.autoDiscovered && (
+                    <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <Switch
+                        checked={selected.enabled !== false}
+                        onCheckedChange={(checked) => void toggleSourceEnabled(selected, checked)}
+                      />
+                      {selected.enabled !== false ? t('Enabled', '已启用') : t('Disabled', '已停用')}
+                    </label>
+                  )}
                   <Button
                     type="button"
                     size="sm"
@@ -731,6 +890,17 @@ export function DataSourcesPanel({
                   <Button type="button" size="sm" variant="outline" onClick={() => openEditDialog(selected)}>
                     {selected.autoDiscovered ? t('Register', '纳入清单') : t('Edit', '编辑')}
                   </Button>
+                  {selected.autoDiscovered && Boolean(selected.config.path) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      title={t('Ignore auto-discovered file', '忽略此自动发现文件')}
+                      onClick={() => void muteAutoDiscovered(String(selected.config.path))}
+                    >
+                      <EyeOff size={14} />
+                    </Button>
+                  )}
                   {!selected.autoDiscovered && (
                     <Button
                       type="button"
@@ -1009,16 +1179,21 @@ export function DataSourcesPanel({
             </DialogDescription>
           </DialogHeader>
           <form className="space-y-3" onSubmit={(event) => void saveSourceForm(event)}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block space-y-1 text-xs">
-                {t('Source ID', '数据源 ID')}
-                <Input required value={formId} onChange={(e) => setFormId(e.target.value)} placeholder="csv-pump-telemetry" />
-              </label>
-              <label className="block space-y-1 text-xs">
-                {t('Display label', '显示名称')}
-                <Input required value={formLabel} onChange={(e) => setFormLabel(e.target.value)} placeholder="Pump telemetry CSV" />
-              </label>
-            </div>
+            <label className="block space-y-1 text-xs">
+              {t('Display label', '显示名称')}
+              <Input
+                required
+                value={formLabel}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setFormLabel(val)
+                  if (!formIdManual) {
+                    setFormId(slugifySourceId(val, 'data-source'))
+                  }
+                }}
+                placeholder={t('Pump telemetry CSV', '泵站遥测 CSV')}
+              />
+            </label>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1 text-xs">
                 {t('Category', '数据源分类')}
@@ -1051,47 +1226,64 @@ export function DataSourcesPanel({
               </label>
             </div>
             {(formAdapter === 'duckdb-file' || formAdapter === 'rdf-file' || formAdapter === 'document-text') && (
-              <label className="block space-y-1 text-xs">
-                {t('Project-relative file path', '项目内相对路径')}
-                <Input required value={formPath} onChange={(e) => setFormPath(e.target.value)} placeholder="data/telemetry.csv" />
-              </label>
+              <div className="space-y-1 text-xs">
+                <span className="font-medium">{t('Project file (pick or upload)', '项目文件（选择或上传）')}</span>
+                <ProjectFilePicker
+                  projectId={projectId}
+                  request={request}
+                  value={formPath}
+                  chinese={chinese}
+                  role={formAdapter === 'rdf-file' ? 'ontology' : 'documents'}
+                  extensions={
+                    formAdapter === 'duckdb-file'
+                      ? ['.csv', '.tsv', '.parquet', '.json', '.jsonl', '.ndjson']
+                      : formAdapter === 'rdf-file'
+                        ? ['.ttl', '.owl', '.rdf', '.nt', '.nq', '.trig', '.jsonld']
+                        : ['.pdf', '.docx', '.md', '.txt']
+                  }
+                  onChange={(rel) => setFormPath(rel)}
+                  onUploaded={(meta) => {
+                    if (!formLabel && meta.suggestedLabel) {
+                      setFormLabel(meta.suggestedLabel)
+                      if (!formIdManual) setFormId(slugifySourceId(meta.suggestedLabel, 'data-source'))
+                    }
+                  }}
+                />
+              </div>
             )}
             {formAdapter === 'jdbc' && (
-              <label className="block space-y-1 text-xs">
-                {t('JDBC URL', 'JDBC 连接串')}
-                <Input required value={formJdbcUrl} onChange={(e) => setFormJdbcUrl(e.target.value)} placeholder="jdbc:postgresql://localhost:5432/app" />
-              </label>
+              <JdbcConnectionForm
+                projectId={projectId}
+                request={request}
+                chinese={chinese}
+                secretAlias={formSecretAlias.trim() || formId.trim() || 'project-jdbc'}
+                sourceIdForProbe={editingOriginalId || undefined}
+                value={{
+                  jdbcUrl: formJdbcUrl,
+                  driver: formJdbcDriver,
+                  username: formUsername,
+                  extraProperties: {}
+                } as JdbcFormValue}
+                onChange={(next) => {
+                  setFormJdbcUrl(next.jdbcUrl)
+                  setFormJdbcDriver(next.driver)
+                  setFormUsername(next.username)
+                }}
+              />
             )}
             {(formAdapter === 'sparql-http' || formAdapter === 'neo4j-http') && (
-              <label className="block space-y-1 text-xs">
-                {t('Endpoint URL', '端点 URL')}
-                <Input required type="url" value={formEndpoint} onChange={(e) => setFormEndpoint(e.target.value)} placeholder="https://..." />
-              </label>
+              <>
+                <label className="block space-y-1 text-xs">
+                  {t('Endpoint URL', '端点 URL')}
+                  <Input required type="url" value={formEndpoint} onChange={(e) => setFormEndpoint(e.target.value)} placeholder="https://..." />
+                </label>
+                <label className="block space-y-1 text-xs">
+                  {t('Username (optional)', '用户名（可选）')}
+                  <Input value={formUsername} onChange={(e) => setFormUsername(e.target.value)} />
+                </label>
+              </>
             )}
-            {(formAdapter === 'jdbc' || formAdapter === 'sparql-http' || formAdapter === 'neo4j-http') && (
-              <label className="block space-y-1 text-xs">
-                {t('Username (optional)', '用户名（可选）')}
-                <Input value={formUsername} onChange={(e) => setFormUsername(e.target.value)} />
-              </label>
-            )}
-            <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
-              <label className="block space-y-1 text-xs">
-                {t('secretRef kind', '凭据引用类型')}
-                <Select value={formSecretKind} onValueChange={(v) => setFormSecretKind(v as SecretRefKind)}>
-                  <SelectTrigger aria-label={t('secretRef kind', '凭据引用类型')}><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="session">{t('Session memory', '会话内存')}</SelectItem>
-                    <SelectItem value="env">{t('Environment variable', '环境变量')}</SelectItem>
-                    <SelectItem value="profile">{t('Profile reference', '本地 Profile 引用')}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </label>
-              <label className="block space-y-1 text-xs">
-                {t('secretRef alias (optional)', '凭据别名（可选）')}
-                <Input value={formSecretAlias} onChange={(e) => setFormSecretAlias(e.target.value)} placeholder="prod-db-pass" />
-              </label>
-            </div>
-            {formSecretKind === 'session' && formSecretAlias.trim() && (
+            {formAdapter !== 'jdbc' && (formAdapter === 'sparql-http' || formAdapter === 'neo4j-http') && (
               <label className="block space-y-1 text-xs">
                 {t('Session password / token (memory only)', '会话密码 / 令牌（仅内存保存）')}
                 <Input
@@ -1102,6 +1294,50 @@ export function DataSourcesPanel({
                 />
               </label>
             )}
+            <Collapsible open={formAdvancedOpen} onOpenChange={setFormAdvancedOpen} className="border-t border-border pt-2">
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                >
+                  {formAdvancedOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                  {t('Advanced ID & Credentials', '高级标识与凭据')}
+                  <Badge variant="outline" className="ml-1 font-mono text-[10px]">
+                    {formId || 'auto'}
+                  </Badge>
+                </button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-2.5 pt-2.5">
+                <label className="block space-y-1 text-xs">
+                  {t('Source ID (auto-derived)', '数据源 ID（自动生成）')}
+                  <Input
+                    value={formId}
+                    onChange={(e) => {
+                      setFormIdManual(true)
+                      setFormId(e.target.value)
+                    }}
+                    placeholder="pump-telemetry"
+                    className="font-mono text-xs"
+                  />
+                </label>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block space-y-1 text-xs">
+                    {t('secretRef kind', '凭据引用类型')}
+                    <Select value={formSecretKind} onValueChange={(v) => setFormSecretKind(v as SecretRefKind)}>
+                      <SelectTrigger aria-label={t('secretRef kind', '凭据引用类型')}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="session">{t('Session memory', '会话内存')}</SelectItem>
+                        <SelectItem value="env">{t('Environment variable', '环境变量')}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </label>
+                  <label className="block space-y-1 text-xs">
+                    {t('secretRef alias (optional)', '凭据别名（可选）')}
+                    <Input value={formSecretAlias} onChange={(e) => setFormSecretAlias(e.target.value)} placeholder="prod-db-pass" className="font-mono text-xs" />
+                  </label>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
             {formError && <p role="alert" className="text-xs text-destructive">{formError}</p>}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEditorOpen(false)}>

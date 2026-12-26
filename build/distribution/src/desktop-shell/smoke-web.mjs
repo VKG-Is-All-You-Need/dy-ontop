@@ -56,6 +56,7 @@ const p1Screenshots = process.argv.includes('--p1-screenshots');
 const p2Screenshots = process.argv.includes('--p2-screenshots');
 const p3Screenshots = process.argv.includes('--p3-screenshots');
 const p4Screenshots = process.argv.includes('--p4-screenshots');
+const p5Screenshots = process.argv.includes('--p5-screenshots');
 const guideZhLightPath = argValue(
   '--guide-zh-light',
   '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-guide-chat-and-sidebar-zh.png'
@@ -95,6 +96,14 @@ const p4ZhLightPath = argValue(
 const p4DarkPath = argValue(
   '--p4-dark',
   '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p4-functions-diff-dark.png'
+);
+const p5ZhLightPath = argValue(
+  '--p5-zh-light',
+  '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p5-visual-action-suite-zh-light.png'
+);
+const p5DarkPath = argValue(
+  '--p5-dark',
+  '/mnt/data1/home/renlin/.local/share/dyontop-studio/web-verified-p5-pipeline-filepicker-dark.png'
 );
 
 function listStudioJavaPids() {
@@ -813,6 +822,7 @@ try {
   // Phase 2 E2E (zh-CN Light): dual-track @xyflow/react DAG + 4-buffer Semantic DataWindow + inline edit/re-pipe + @ContextCapsule diagnostic handoff.
   await zhWb.locator('[data-workbench-module="pipeline"]').click();
   await zhWb.locator('[data-pipeline-builder]').waitFor({ timeout: 15000 });
+  await zhWb.locator('[data-pipeline-node]').first().waitFor({ timeout: 15000 });
   const dagNodeCount = await zhWb.locator('[data-pipeline-node]').count();
   assert.ok(dagNodeCount >= 5, `Expected multi-node dual-track DAG (>=5 nodes), got ${dagNodeCount}`);
   await zhWb.locator('[data-pipeline-run-preview]').click();
@@ -1122,6 +1132,509 @@ try {
   assert.ok(existsSync(join(secondProject, 'ontology', 'functions.json')), 'Expected ontology/functions.json on disk');
   assert.ok(existsSync(join(secondProject, 'ontology', 'actions.ttl')), 'Expected ontology/actions.ttl on disk');
   assert.ok(existsSync(join(secondProject, 'ontology', 'writes.yaml')), 'Expected ontology/writes.yaml on disk');
+
+  // Phase 5 E2E: Human No-Code Visual Editors, Chunked E2EE Upload, Atomic save-role-file,
+  // FlattenLens & Track B facts.nq, OBDA ObjectProperty preservation, Real Visual Action & DuckDB Seed Grid.
+  const p5RpcChecks = await page.evaluate(async pid => {
+    // 5.1 Multi-chunk upload (>300 KiB CSV split into 256 KiB binary chunks) + flatten_items.csv + FILE_EXISTS + .html/.svg reject
+    const row = 'id,label,val\n';
+    const body = 'P-1,Alpha,10\n'.repeat(24000); // ~312 KiB
+    const raw = new TextEncoder().encode(row + body);
+    const CHUNK = 256 * 1024;
+    const toB64 = bytes => {
+      let s = '';
+      for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+      return btoa(s);
+    };
+    const begin1 = await window.dyontop.ontology('upload-project-file-begin', {
+      projectId: pid,
+      targetDir: 'data',
+      fileName: 'sensor_bulk.csv',
+      totalBytes: raw.length,
+      overwrite: false
+    });
+    if (!begin1.ok) return { step: 'upload-begin1', begin1 };
+    let idx = 0;
+    for (let off = 0; off < raw.length; off += CHUNK) {
+      const slice = raw.subarray(off, Math.min(off + CHUNK, raw.length));
+      const ch = await window.dyontop.ontology('upload-project-file-chunk', {
+        projectId: pid,
+        uploadId: begin1.uploadId,
+        index: idx++,
+        dataBase64: toB64(slice)
+      });
+      if (!ch.ok) return { step: 'upload-chunk', ch };
+    }
+    const commit1 = await window.dyontop.ontology('upload-project-file-commit', {
+      projectId: pid,
+      uploadId: begin1.uploadId
+    });
+
+    const flatBytes = new TextEncoder().encode('id,tags\n1,"[""a"",""b""]"\n');
+    const fb = await window.dyontop.ontology('upload-project-file-begin', {
+      projectId: pid,
+      targetDir: 'data',
+      fileName: 'flatten_items.csv',
+      totalBytes: flatBytes.length,
+      overwrite: true
+    });
+    const fc = fb.ok
+      ? await window.dyontop.ontology('upload-project-file-chunk', {
+          projectId: pid,
+          uploadId: fb.uploadId,
+          index: 0,
+          dataBase64: toB64(flatBytes)
+        })
+      : fb;
+    const fcommit = fc.ok
+      ? await window.dyontop.ontology('upload-project-file-commit', { projectId: pid, uploadId: fb.uploadId })
+      : fc;
+
+    const conflict = await window.dyontop.ontology('upload-project-file-begin', {
+      projectId: pid,
+      targetDir: 'data',
+      fileName: 'sensor_bulk.csv',
+      totalBytes: 10,
+      overwrite: false
+    });
+    const badHtml = await window.dyontop.ontology('upload-project-file-begin', {
+      projectId: pid,
+      targetDir: 'data',
+      fileName: 'xss.html',
+      totalBytes: 10,
+      overwrite: false
+    });
+    const badSvg = await window.dyontop.ontology('upload-project-file-begin', {
+      projectId: pid,
+      targetDir: 'data',
+      fileName: 'icon.svg',
+      totalBytes: 10,
+      overwrite: false
+    });
+
+    // 5.2 Atomic save-role-file on a brand-new path (no "Project file is missing" deadlock)
+    const statusBefore = await window.dyontop.ontology('project-config', { projectId: pid });
+    const atomicQuerySave = await window.dyontop.ontology('save-role-file', {
+      projectId: pid,
+      role: 'query',
+      path: 'queries/default_check.rq',
+      content: 'SELECT ?s WHERE { ?s a ?t } LIMIT 5\n',
+      configRevision: statusBefore.revision || '',
+      ignoreFileRevision: true
+    });
+
+    // 5.3 FlattenLens visual preview (zero IllegalArgumentException)
+    const srcStatus = await window.dyontop.ontology('sources-list', { projectId: pid });
+    const srcSave = await window.dyontop.ontology('sources-save', {
+      projectId: pid,
+      revision: srcStatus.revision || '',
+      manifest: {
+        schemaVersion: 1,
+        sources: [
+          ...((srcStatus.manifest && Array.isArray(srcStatus.manifest.sources)) ? srcStatus.manifest.sources : []),
+          {
+            id: 'flatten-items-csv',
+            label: 'Flatten Items CSV',
+            category: 'structured-file',
+            adapter: 'duckdb-file',
+            enabled: true,
+            config: { path: 'data/flatten_items.csv' },
+            secretRef: null
+          }
+        ]
+      }
+    });
+    const flatPipeline = {
+      schemaVersion: 1,
+      id: 'p5-flatten',
+      name: 'P5 Visual Flatten Check',
+      nodes: [
+        {
+          id: 'src_flat',
+          kind: 'source',
+          track: 'sql-relation',
+          label: 'Flatten Items',
+          config: { sourceId: 'flatten-items-csv', keyColumns: ['id'] }
+        },
+        {
+          id: 'op_flat',
+          kind: 'rule-transform',
+          track: 'sql-relation',
+          label: 'Flatten Tags',
+          config: {
+            operator: 'flatten',
+            flattenedColumn: { name: 'tags', datatype: 'JSON' },
+            newColumn: 'tag',
+            keptColumns: ['id']
+          }
+        },
+        {
+          id: 'out_flat',
+          kind: 'ontology-output',
+          track: 'sql-relation',
+          label: 'Flat Output',
+          config: { targetClassIri: 'https://example.org/p3/Turbine', iriTemplate: 'https://example.org/p5/item/{id}' }
+        }
+      ],
+      edges: [
+        { id: 'e1', source: 'src_flat', target: 'op_flat', track: 'sql-relation' },
+        { id: 'e2', source: 'op_flat', target: 'out_flat', track: 'sql-relation' }
+      ],
+      layout: {}
+    };
+    const flatSave = await window.dyontop.ontology('pipeline-save', { projectId: pid, pipeline: flatPipeline });
+    const flatPreview = flatSave.ok
+      ? await window.dyontop.ontology('pipeline-preview', { projectId: pid, pipelineId: 'p5-flatten', pipeline: flatPipeline, nodeId: 'op_flat', limit: 20 })
+      : flatSave;
+
+    // 5.4 OBDA mapping save preserving objectProperty: true bindings
+    const opApply = await window.dyontop.ontology('modeler-apply-ops', {
+      projectId: pid,
+      ops: [
+        {
+          op: 'UPSERT_CLASS',
+          iri: 'https://example.org/p5/Plant',
+          nodeKind: 'ENTITY_CLASS',
+          label: 'Plant'
+        },
+        {
+          op: 'UPSERT_OBJECT_PROPERTY',
+          iri: 'https://example.org/p5/locatedAt',
+          label: 'locatedAt',
+          domainIri: 'https://example.org/p3/Turbine',
+          rangeIri: 'https://example.org/p5/Plant'
+        },
+        {
+          op: 'UPSERT_MAPPING',
+          mappingId: 'map_p5_turbine',
+          classIri: 'https://example.org/p3/Turbine',
+          subjectTemplate: 'https://example.org/p5/turbine/{id}',
+          sourceSql: 'SELECT id, plant_id, name FROM public.turbines',
+          propertyBindings: [
+            { propertyIri: 'https://example.org/p5/name', column: 'name', datatypeIri: 'http://www.w3.org/2001/XMLSchema#string', objectProperty: false },
+            { propertyIri: 'https://example.org/p5/locatedAt', column: '', datatypeIri: '', objectProperty: true, targetIriTemplate: 'https://example.org/p5/plant/{plant_id}' }
+          ]
+        }
+      ]
+    });
+
+    // 5.5 Real UPSERT_VISUAL_ACTION targeting already-published Equipment / ops.equipment on secondProject
+    const visAct = await window.dyontop.ontology('actions-apply-ops', {
+      projectId: pid,
+      ops: [{
+        op: 'UPSERT_VISUAL_ACTION',
+        spec: {
+          actionIri: 'https://example.org/maintenance/updateEquipmentNote',
+          actionVersion: '1.0.0',
+          dataSource: 'maintenance',
+          dialect: 'duckdb',
+          targetClassIri: 'https://example.org/maintenance/Equipment',
+          targetRelation: 'ops.equipment',
+          tenantColumn: 'tenant_id',
+          tenantPredicate: 'https://example.org/maintenance/tenant',
+          keyColumn: 'equipment_id',
+          keyPredicate: 'https://example.org/maintenance/equipmentId',
+          concurrencyMode: 'KEY_AND_MODIFIED_ORIGINALS',
+          allowedRoles: ['maintenance_engineer'],
+          functionGuards: [],
+          columns: [
+            {
+              column: 'last_note',
+              propertyIri: 'https://example.org/maintenance/lastNote',
+              datatypeIri: 'http://www.w3.org/2001/XMLSchema#string',
+              updatable: true,
+              originalLock: true,
+              required: true
+            },
+            {
+              column: 'status',
+              propertyIri: 'https://example.org/maintenance/status',
+              datatypeIri: 'http://www.w3.org/2001/XMLSchema#string',
+              updatable: false,
+              originalLock: true,
+              required: false
+            }
+          ]
+        }
+      }]
+    });
+
+    // 5.6 Structured ActionTestSuiteSpec (zero raw SQL!) for updateEquipmentNote
+    const p5SuiteSave = await window.dyontop.ontology('actions-apply-ops', {
+      projectId: pid,
+      testSuite: {
+        schemaVersion: 1,
+        id: 'p5_visual_note_suite',
+        actionIri: 'https://example.org/maintenance/updateEquipmentNote',
+        actionVersion: '1.0.0',
+        dataSource: 'maintenance',
+        targetTable: 'ops.equipment',
+        fixtureColumns: [
+          { name: 'tenant_id', sqlType: 'VARCHAR', primaryKey: true },
+          { name: 'equipment_id', sqlType: 'VARCHAR', primaryKey: true },
+          { name: 'temperature_c', sqlType: 'DECIMAL(10, 2)', primaryKey: false },
+          { name: 'last_note', sqlType: 'VARCHAR', primaryKey: false },
+          { name: 'status', sqlType: 'VARCHAR', primaryKey: false }
+        ],
+        cases: [
+          {
+            id: 'p5_happy',
+            label: 'Visual seed happy path',
+            targetIri: 'https://example.org/maintenance/eq/north/P-17',
+            tenantId: 'north',
+            actorId: 'sandbox-tester',
+            roles: ['maintenance_engineer'],
+            inputs: { nextLastNote: 'checked' },
+            seedRows: [{ tenant_id: 'north', equipment_id: 'P-17', temperature_c: '72.0', last_note: 'initial', status: 'READY' }],
+            expectedOutcome: 'HAPPY_PATH',
+            expectedViolationCode: '',
+            expectedConflictColumns: []
+          },
+          {
+            id: 'p5_conflict',
+            label: 'Visual concurrent note edit conflict',
+            targetIri: 'https://example.org/maintenance/eq/north/P-17',
+            tenantId: 'north',
+            actorId: 'sandbox-tester',
+            roles: ['maintenance_engineer'],
+            inputs: { nextLastNote: 'mine' },
+            seedRows: [{ tenant_id: 'north', equipment_id: 'P-17', temperature_c: '72.0', last_note: 'initial', status: 'READY' }],
+            concurrentRowPatch: { last_note: 'theirs' },
+            expectedOutcome: 'CONCURRENT_MODIFICATION_CONFLICT',
+            expectedViolationCode: '',
+            expectedConflictColumns: ['last_note']
+          }
+        ]
+      }
+    });
+
+    return {
+      step: 'done',
+      chunksUploaded: idx,
+      commit1,
+      fcommit,
+      conflict,
+      badHtml,
+      badSvg,
+      atomicQuerySave,
+      srcSave,
+      flatSave,
+      flatPreview,
+      opApply,
+      visAct,
+      p5SuiteSave
+    };
+  }, secondAdded.repo.id);
+  assert.equal(p5RpcChecks.step, 'done', `Phase 5 RPC setup failed: ${JSON.stringify(p5RpcChecks).slice(0, 500)}`);
+  assert.equal(p5RpcChecks.chunksUploaded, 2, 'Expected >300 KiB CSV to split into 2 chunks at 256 KiB each');
+  assert.equal(p5RpcChecks.commit1.ok, true, `Multi-chunk upload commit failed: ${JSON.stringify(p5RpcChecks.commit1)}`);
+  assert.equal(p5RpcChecks.fcommit.ok, true, `flatten_items.csv upload failed: ${JSON.stringify(p5RpcChecks.fcommit)}`);
+  assert.ok(existsSync(join(secondProject, 'data', 'sensor_bulk.csv')), 'Expected uploaded sensor_bulk.csv on disk');
+  assert.equal(p5RpcChecks.conflict.code, 'FILE_EXISTS', `Expected FILE_EXISTS conflict, got ${JSON.stringify(p5RpcChecks.conflict)}`);
+  assert.ok(p5RpcChecks.conflict.suggestedName, 'Expected suggestedName on FILE_EXISTS');
+  assert.equal(p5RpcChecks.badHtml.ok, false, 'Expected .html upload rejected');
+  assert.equal(p5RpcChecks.badSvg.ok, false, 'Expected .svg upload rejected');
+  assert.equal(p5RpcChecks.atomicQuerySave.ok, true, `Atomic save-role-file failed: ${JSON.stringify(p5RpcChecks.atomicQuerySave)}`);
+  assert.ok(existsSync(join(secondProject, 'queries', 'default_check.rq')), 'Expected queries/default_check.rq created atomically');
+  assert.equal(p5RpcChecks.srcSave.ok, true, `flatten_items source save failed: ${JSON.stringify(p5RpcChecks.srcSave)}`);
+  assert.equal(p5RpcChecks.flatSave.ok, true, `p5-flatten pipeline save failed: ${JSON.stringify(p5RpcChecks.flatSave)}`);
+  assert.equal(p5RpcChecks.flatPreview.ok, true, `FlattenLens preview failed (IllegalArgumentException check): ${JSON.stringify(p5RpcChecks.flatPreview).slice(0, 500)}`);
+  assert.equal(p5RpcChecks.opApply.ok, true, `Phase 5 OBDA mapping apply failed: ${JSON.stringify(p5RpcChecks.opApply).slice(0, 400)}`);
+  const p5Map = (p5RpcChecks.opApply.mappings || []).find(m => m.mappingId === 'map_p5_turbine');
+  assert.ok(p5Map && p5Map.propertyBindings.some(b => b.objectProperty === true), 'Expected objectProperty: true binding persisted');
+  assert.equal(p5RpcChecks.visAct.ok, true, `UPSERT_VISUAL_ACTION failed: ${JSON.stringify(p5RpcChecks.visAct).slice(0, 400)}`);
+  const createdAct = (p5RpcChecks.visAct.actions || []).find(a => a.actionIri === 'https://example.org/maintenance/updateEquipmentNote');
+  assert.ok(createdAct && createdAct.sqlPreview.includes('IS NOT DISTINCT FROM'), 'Expected compiled visual action SQL with IS NOT DISTINCT FROM');
+  assert.equal(p5RpcChecks.p5SuiteSave.ok, true, `Structured ActionTestSuiteSpec save failed: ${JSON.stringify(p5RpcChecks.p5SuiteSave).slice(0, 400)}`);
+
+  // 5.3b Track B PATCH_AND_ACCEPT doc-extract approval -> facts.nq materialization on sampleProject
+  const trackBCheck = await page.evaluate(async pid => {
+    const prev = await window.dyontop.ontology('pipeline-preview', {
+      projectId: pid,
+      pipelineId: 'starter-dual-track',
+      limit: 50
+    });
+    if (!prev.ok) return { step: 'preview', prev };
+    const docRow = (prev.errorReview || []).find(r =>
+      r.track === 'rdf-facts' || r.sourceTrack === 'rdf-facts' ||
+      (typeof r.rowAnchorKey === 'string' && (r.rowAnchorKey.includes('doc') || r.rowAnchorKey.includes('choice'))) ||
+      r.choiceId
+    ) || (prev.errorReview || [])[0];
+    if (!docRow) return { step: 'no-doc-row', count: (prev.errorReview || []).length };
+    const patchRes = await window.dyontop.ontology('pipeline-override-save', {
+      projectId: pid,
+      pipelineId: 'starter-dual-track',
+      nodeId: docRow.nodeId || 'human-review',
+      rowAnchorKey: docRow.rowAnchorKey || docRow.anchorKey,
+      overridesRevision: prev.overridesRevision || '',
+      keyDisplay: docRow.keyDisplay || docRow.rowAnchorKey || docRow.anchorKey,
+      keyValues: docRow.keyValues || {},
+      expectedOriginalValues: docRow.originalValues || docRow.values || {},
+      cellPatches: {},
+      decision: 'PATCH_AND_ACCEPT'
+    });
+    const matRes = await window.dyontop.ontology('pipeline-materialize', {
+      projectId: pid,
+      pipelineId: 'starter-dual-track'
+    });
+    return { step: 'done', docRowKeys: Object.keys(docRow), patchRes, matRes };
+  }, sampleAdded.repo.id);
+  console.log(`[p5-trackb] step=${trackBCheck.step} approvedChoiceCount=${trackBCheck.matRes?.approvedChoiceCount} factsUpdated=${trackBCheck.matRes?.factsUpdated}`);
+  assert.equal(trackBCheck.step, 'done', `Track B check failed: ${JSON.stringify(trackBCheck).slice(0, 500)}`);
+  assert.equal(trackBCheck.patchRes.ok, true, `Track B PATCH_AND_ACCEPT failed: ${JSON.stringify(trackBCheck.patchRes).slice(0, 400)}`);
+  assert.equal(trackBCheck.matRes.ok, true, `Track B pipeline-materialize failed: ${JSON.stringify(trackBCheck.matRes).slice(0, 400)}`);
+  const factsPath = join(sampleProject, 'facts.nq');
+  assert.ok(existsSync(factsPath), 'Expected facts.nq materialized on disk after Track B PATCH_AND_ACCEPT');
+  const factsText = await readFile(factsPath, 'utf8');
+  assert.ok(factsText.includes('http://www.w3.org/ns/prov#'), `Expected W3C PROV-O triples in facts.nq, got: ${factsText.slice(0, 400)}`);
+
+  // Phase 5 Interactive UI Checks & Screenshots (zh-CN Light + Dark @ 1600x960)
+  const p5OrigSize = page.viewportSize();
+  await page.setViewportSize({ width: 1600, height: 960 });
+
+  // Switch to Light zh-CN and inspect Actions & Functions interactive matrix + visual Test Suite runner on secondProject
+  await page.evaluate(async () => {
+    await window.api.settings.set({ uiLanguage: 'zh', theme: 'light', agentDefaultSurface: 'chat' });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '设置', exact: true }).waitFor({ timeout: 30000 });
+  await dismissTransientTips(page);
+  const secondRow = page.locator(`[data-worktree-id*="${secondAdded.repo.id}"]`).first();
+  await secondRow.waitFor({ state: 'visible', timeout: 15000 });
+  await secondRow.click();
+  const p5Wb = page.locator(`[data-ontology-workbench-tab="${secondAdded.repo.id}"]`);
+  if (!(await waitVisible(p5Wb, 1500))) {
+    if (!(await waitVisible(page.locator('[data-ontology-sidebar-panel]'), 1500))) {
+      await page.locator('[data-activity-item-id="ontology"]').click();
+    }
+    await page.locator('[data-ontology-sidebar-panel]').getByRole('button', { name: '打开动态本体工作台', exact: true }).click();
+  }
+  await p5Wb.waitFor({ state: 'visible', timeout: 15000 });
+
+  // Interactive ActionUpdateMatrixEditor checkbox toggle + apply + visual Test Suite runner (2 / 2 PASS)
+  await p5Wb.locator('[data-workbench-module="actions"]').click();
+  await p5Wb.locator('[data-actions-functions-pane]').waitFor({ timeout: 15000 });
+  await p5Wb.locator('[data-actions-act-item="https://example.org/maintenance/updateEquipmentNote"]').click();
+  await p5Wb.locator('[data-action-update-matrix]').waitFor({ timeout: 15000 });
+  const statusLockBox = p5Wb.locator('[data-matrix-lock="status"]');
+  await statusLockBox.waitFor({ timeout: 10000 });
+  await statusLockBox.click();
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('[data-action-sql-preview]');
+      return el && el.textContent && !el.textContent.includes('status IS NOT DISTINCT FROM');
+    },
+    { timeout: 10000 }
+  );
+  await statusLockBox.click();
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('[data-action-sql-preview]');
+      return el && el.textContent && el.textContent.includes('status IS NOT DISTINCT FROM');
+    },
+    { timeout: 10000 }
+  );
+  await p5Wb.locator('[data-matrix-apply]').click();
+  await page.waitForFunction(
+    () => {
+      const b = document.querySelector('[data-matrix-apply]');
+      return b && b.hasAttribute('disabled');
+    },
+    { timeout: 30000 }
+  );
+
+  await p5Wb.locator('[data-actions-run-suite-inline]').click();
+  await p5Wb.locator('[data-suite-all-passed="true"]').waitFor({ timeout: 60000 });
+  const p5SuiteUiText = await p5Wb.locator('[data-action-suite-table]').innerText();
+  assert.ok(p5SuiteUiText.includes('2 / 2 PASS') && p5SuiteUiText.includes('last_note'),
+    `Expected 2 / 2 PASS with last_note conflict column in visual suite runner, got: ${p5SuiteUiText.slice(0, 400)}`);
+  const p5LightBody = await page.locator('body').innerText();
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(p5LightBody), `Phase 5 light UI leaked Orca/ORCA copy: ${p5LightBody.slice(0, 400)}`);
+  if (p5Screenshots) {
+    await p5Wb.locator('[data-action-update-matrix]').scrollIntoViewIfNeeded();
+    await delay(400);
+    await page.screenshot({ path: p5ZhLightPath });
+    console.log(`[p5-shot] saved ${p5ZhLightPath}`);
+  }
+
+  // Test real New Action Contract dialog & Add Case dialog render cleanly
+  await p5Wb.locator('[data-actions-new-action]').click();
+  const newActDlg = page.locator('[data-actions-new-contract-dialog]');
+  await newActDlg.waitFor({ timeout: 5000 });
+  await newActDlg.getByRole('button', { name: '取消', exact: true }).first().click();
+
+  await p5Wb.locator('[data-suite-add-case]').click();
+  const addCaseDlg = page.locator('[data-suite-case-dialog]');
+  await addCaseDlg.waitFor({ timeout: 5000 });
+  await addCaseDlg.getByRole('button', { name: '取消', exact: true }).first().click();
+
+  // Check ProjectConfiguration visual business.json / jdbc forms + jump-to-workbench -> QueryPanel Build & Run
+  await p5Wb.locator('[data-workbench-module="ontology"]').click();
+  await p5Wb.locator('[data-ontology-subtab="modeler"]:not([disabled])').waitFor({ timeout: 20000 });
+  await p5Wb.getByRole('tab', { name: '项目配置' }).click();
+  await p5Wb.locator('[data-project-configuration]').waitFor({ timeout: 25000 });
+  await p5Wb.locator('[data-role-editor-panel="business"]').waitFor({ timeout: 10000 });
+  await p5Wb.getByRole('button', { name: '编辑JDBC 连接' }).click();
+  await p5Wb.locator('[data-role-editor-panel="jdbc"]').waitFor({ timeout: 10000 });
+  await p5Wb.locator('[data-config-open-workbench="query"]').click();
+  await p5Wb.locator('[data-visual-sparql-builder]').waitFor({ timeout: 10000 });
+  await p5Wb.locator('[data-sparql-build-run]').click();
+  await delay(600);
+
+  // Check ConceptInspector OBDA save preserves objectProperty: true via UI button
+  await p5Wb.locator('[data-ontology-subtab="modeler"]').click();
+  await p5Wb.locator('[data-tbox-node="https://example.org/p3/Turbine"]').click();
+  await p5Wb.locator('[data-modeler-object-bindings]').waitFor({ timeout: 10000 });
+  const obText = await p5Wb.locator('[data-modeler-object-bindings]').innerText();
+  assert.ok(obText.includes('locatedAt') || obText.includes('plant_id'), `Expected preserved object-property binding in ConceptInspector, got: ${obText}`);
+  await p5Wb.locator('[data-modeler-save-mapping]').click();
+  await p5Wb.locator('[data-modeler-status-bar]').getByText(/已暂存至草稿/).first().waitFor({ timeout: 30000 });
+  await delay(400);
+  const sceneAfterUiSave = await page.evaluate(async pid =>
+    window.dyontop.ontology('modeler-scene', { projectId: pid }), secondAdded.repo.id);
+  const mapAfterUiSave = (sceneAfterUiSave.mappings || []).find(m => m.mappingId === 'map_p5_turbine');
+  assert.ok(mapAfterUiSave && mapAfterUiSave.propertyBindings.some(b => b.objectProperty === true),
+    'UI ConceptInspector OBDA save stripped objectProperty: true binding!');
+
+  // Switch to Dark zh-CN and capture PipelineNodeInspector + Choose Source Folder ProjectFilePicker screenshot
+  await page.evaluate(async () => {
+    await window.api.settings.set({ uiLanguage: 'zh', theme: 'dark', agentDefaultSurface: 'chat' });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '设置', exact: true }).waitFor({ timeout: 30000 });
+  await dismissTransientTips(page);
+  const darkRow2 = page.locator(`[data-worktree-id*="${sampleAdded.repo.id}"]`).first();
+  await darkRow2.waitFor({ state: 'visible', timeout: 15000 });
+  await darkRow2.click();
+  const p5DarkWb = page.locator(`[data-ontology-workbench-tab="${sampleAdded.repo.id}"]`);
+  if (!(await waitVisible(p5DarkWb, 1500))) {
+    if (!(await waitVisible(page.locator('[data-ontology-sidebar-panel]'), 1500))) {
+      await page.locator('[data-activity-item-id="ontology"]').click();
+    }
+    await page.locator('[data-ontology-sidebar-panel]').getByRole('button', { name: '打开动态本体工作台', exact: true }).click();
+  }
+  await p5DarkWb.waitFor({ state: 'visible', timeout: 15000 });
+  await p5DarkWb.locator('[data-workbench-module="pipeline"]').click();
+  await p5DarkWb.locator('[data-pipeline-builder]').waitFor({ timeout: 15000 });
+  await p5DarkWb.locator('[data-pipeline-node]').first().waitFor({ timeout: 15000 });
+  const ruleNode = p5DarkWb.locator('[data-pipeline-node]').nth(1);
+  if (await ruleNode.isVisible().catch(() => false)) {
+    await ruleNode.click();
+  } else {
+    await p5DarkWb.locator('[data-pipeline-node]').first().click();
+  }
+  await p5DarkWb.locator('[data-pipeline-node-inspector]').waitFor({ timeout: 10000 });
+  await p5DarkWb.getByRole('button', { name: '选择资料文件夹' }).click();
+  await page.locator('[data-file-picker-trigger="pipeline-folder-upload"]').waitFor({ timeout: 10000 });
+  const p5DarkBody = await page.locator('body').innerText();
+  assert.ok(!/\bORCA\b|\bOrca\b/.test(p5DarkBody), `Phase 5 dark UI leaked Orca/ORCA copy: ${p5DarkBody.slice(0, 400)}`);
+  if (p5Screenshots) {
+    await delay(500);
+    await page.screenshot({ path: p5DarkPath });
+    console.log(`[p5-shot] saved ${p5DarkPath}`);
+  }
+  await page.getByRole('button', { name: '取消', exact: true }).first().click().catch(() => {});
+  if (p5OrigSize) await page.setViewportSize(p5OrigSize);
 
   // Security assertions: traversal + external import + unconfirmed apply + plaintext secret + symlink escape fail closed.
   const projectId = sampleAdded.repo.id;

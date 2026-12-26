@@ -231,15 +231,27 @@ export function OntologyWorkbenchPane({
         message?: string
         lensesFile?: string
         lensesBytes?: number
+        factsUpdated?: boolean
+        approvedChoiceCount?: number
         ontopValidated?: boolean
       }
       if (res.ok) {
         const reloaded = await request('project-config')
         if (reloaded.ok) setProjectInfo(reloaded)
+        const rePreview = (await request('pipeline-preview', {
+          pipelineId: pipelineSpec.id,
+          pipeline: pipelineSpec,
+          nodeId: selectedNodeId ?? '',
+          limit: 200
+        })) as unknown as PipelinePreviewPayload
+        if (rePreview.ok) setPipelinePreview(rePreview)
+        const factsNote = res.factsUpdated
+          ? t(` + facts.nq (${res.approvedChoiceCount ?? 0} approved)`, ` + facts.nq（${res.approvedChoiceCount ?? 0} 条已批准）`)
+          : ''
         setStatusMessage(
           t(
-            `Compiled ${res.lensesFile ?? 'lenses.json'} (${res.lensesBytes ?? 0} bytes).`,
-            `已编译并写入 ${res.lensesFile ?? 'lenses.json'}（${res.lensesBytes ?? 0} 字节）。`
+            `Compiled ${res.lensesFile ?? 'lenses.json'} (${res.lensesBytes ?? 0} bytes)${factsNote}.`,
+            `已编译并写入 ${res.lensesFile ?? 'lenses.json'}（${res.lensesBytes ?? 0} 字节）${factsNote}。`
           )
         )
       } else {
@@ -483,6 +495,10 @@ export function OntologyWorkbenchPane({
                   setPipelinePreview(null)
                   void loadPipelineModule(nextId)
                 }
+              }}
+              onReloadPipelines={(nextId) => {
+                setPipelinePreview(null)
+                void loadPipelineModule(nextId)
               }}
               onSelectNode={(nextNodeId) => {
                 setSelectedNodeId(nextNodeId)

@@ -15,6 +15,10 @@ export type ConceptAttributeSlot = {
   maxCount: number | null
   minInclusive?: number
   maxInclusive?: number
+  minLength?: number | null
+  maxLength?: number | null
+  inValues?: string[]
+  message?: string
   pattern?: string
   mapped: boolean
   mappedColumn: string

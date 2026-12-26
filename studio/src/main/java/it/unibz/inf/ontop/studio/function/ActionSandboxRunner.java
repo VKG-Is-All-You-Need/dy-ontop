@@ -134,11 +134,14 @@ public final class ActionSandboxRunner {
                                             ObjectMapper mapper) {
         try {
             // Fresh schema + seed rows for each isolated boundary case.
+            List<String> schemaSql = suite.effectiveFixtureSchemaSql();
+            List<String> seedSql = suite.effectiveSeedSql(tc);
+            String concurrentSql = suite.effectiveConcurrentMutationSql(tc);
             try (Connection setup = ds.getConnection(); Statement st = setup.createStatement()) {
-                for (String ddl : suite.fixtureSchemaSql) {
+                for (String ddl : schemaSql) {
                     st.execute(ddl);
                 }
-                for (String seed : tc.seedSql) {
+                for (String seed : seedSql) {
                     st.execute(seed);
                 }
             }
@@ -152,10 +155,10 @@ public final class ActionSandboxRunner {
             ActionPrincipal principal = new ActionPrincipal(tc.tenantId, tc.actorId, new LinkedHashSet<>(tc.roles));
             Map<String, Value> inputs = parseTypedInputs(actionType, tc);
 
-            String beforeSnapshot = dumpTableState(ds, suite.fixtureSchemaSql);
+            String beforeSnapshot = dumpTableState(ds, schemaSql);
             Map<String, Value> pinnedOriginals = null;
             Long expectedVersion = null;
-            if (tc.concurrentMutationSql != null && !tc.concurrentMutationSql.isBlank()) {
+            if (concurrentSql != null && !concurrentSql.isBlank()) {
                 Map<String, Value> snap = service.captureOriginalSnapshot(
                         principal, suite.actionIri, suite.actionVersion, tc.targetIri, inputs);
                 pinnedOriginals = new LinkedHashMap<>();
@@ -167,16 +170,16 @@ public final class ActionSandboxRunner {
                     }
                 }
                 try (Connection mutator = ds.getConnection(); Statement st = mutator.createStatement()) {
-                    st.execute(tc.concurrentMutationSql);
+                    st.execute(concurrentSql);
                 }
-                beforeSnapshot = dumpTableState(ds, suite.fixtureSchemaSql);
+                beforeSnapshot = dumpTableState(ds, schemaSql);
             }
 
             PreflightDryRunResult dryRun = service.preflightDryRun(
                     principal, suite.actionIri, suite.actionVersion, tc.targetIri, inputs,
                     expectedVersion, pinnedOriginals, shapesTtl);
 
-            String afterSnapshot = dumpTableState(ds, suite.fixtureSchemaSql);
+            String afterSnapshot = dumpTableState(ds, schemaSql);
             boolean zeroResidue = beforeSnapshot.equals(afterSnapshot);
 
             ActionTestSuiteSpec.ExpectedOutcome actual = classifyOutcome(dryRun, tc.expectedOutcome);

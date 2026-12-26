@@ -9,7 +9,9 @@ import {
   Sparkles,
   Upload
 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -21,22 +23,32 @@ import {
 import { Input } from '@/components/ui/input'
 import type { Request } from '../OntologyWorkspace'
 import { RuntimePanel } from '../OntologyTools'
+import {
+  AutoIriInput,
+  deriveIriLocalSlug,
+  ensureUniqueIri,
+  resolveNamespaceAndPrefix
+} from '../common/AutoIriInput'
 import type { WorkbenchContextCapsule } from '../context-bus/workbench-context-bus'
+import type { ConceptGraphScene, RelationCatalogPayload } from '../modeler/modeler-types'
 import { ActionDiffDrawer } from './ActionDiffDrawer'
 import { ActionTestSuiteRunner } from './ActionTestSuiteRunner'
 import { ActionUpdateMatrixEditor } from './ActionUpdateMatrixEditor'
 import { OntologyFunctionEditor } from './OntologyFunctionEditor'
 import {
+  ACTION_XSD_DATATYPES,
   concurrencyBadgeText,
   shortIriName,
   type ActionsDiffPayload,
   type ActionsScenePayload,
   type ActionSuiteResult,
   type ActionSuiteRunReport,
+  type ActionTestSuiteItem,
   type FunctionEvalPayload,
   type FunctionKind,
   type OntologyFunctionItem,
-  type UpdateConcurrencyMode
+  type UpdateConcurrencyMode,
+  type VisualActionSpecPayload
 } from './actions-types'
 
 export function ActionsFunctionsPane({
@@ -77,6 +89,8 @@ export function ActionsFunctionsPane({
   const isWide = containerWidth >= 780
 
   const [scene, setScene] = useState<ActionsScenePayload | null>(null)
+  const [modelerScene, setModelerScene] = useState<ConceptGraphScene | null>(null)
+  const [catalog, setCatalog] = useState<RelationCatalogPayload | null>(null)
   const [selectedKind, setSelectedKind] = useState<'action' | 'function' | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [suiteReport, setSuiteReport] = useState<ActionSuiteRunReport | null>(null)
@@ -90,12 +104,26 @@ export function ActionsFunctionsPane({
 
   const [fnIdInput, setFnIdInput] = useState('')
   const [fnKindInput, setFnKindInput] = useState<FunctionKind>('DERIVED_PROPERTY')
-  const [fnTargetClass, setFnTargetClass] = useState('https://example.org/maintenance/Equipment')
-  const [fnOutputProp, setFnOutputProp] = useState('https://example.org/maintenance/customMetric')
-  const [fnExprInput, setFnExprInput] = useState('COALESCE(temp, 0) * 1.2')
+  const [fnTargetClass, setFnTargetClass] = useState('')
+  const [fnOutputProp, setFnOutputProp] = useState('')
+  const [fnInputProp, setFnInputProp] = useState('')
+  const [fnExprInput, setFnExprInput] = useState('')
 
-  const [actNameInput, setActNameInput] = useState('updateEquipmentNote')
+  const [actLabelInput, setActLabelInput] = useState('')
+  const [actIriInput, setActIriInput] = useState('')
+  const [actVersionInput, setActVersionInput] = useState('1.0.0')
+  const [actTargetClass, setActTargetClass] = useState('')
+  const [actRelationInput, setActRelationInput] = useState('')
+  const [actDialectInput, setActDialectInput] = useState<'postgresql' | 'duckdb'>('postgresql')
+  const [actDataSourceInput, setActDataSourceInput] = useState('maintenance')
+  const [actTenantCol, setActTenantCol] = useState('tenant_id')
+  const [actKeyCol, setActKeyCol] = useState('id')
+  const [actVersionCol, setActVersionCol] = useState('version')
   const [actModeInput, setActModeInput] = useState<UpdateConcurrencyMode>('KEY_AND_MODIFIED_ORIGINALS')
+  const [actSelectedCols, setActSelectedCols] = useState<string[]>([])
+  const [actCustomCol, setActCustomCol] = useState('')
+  const [actRoles, setActRoles] = useState<string[]>(['maintenance_engineer'])
+  const [actRoleDraft, setActRoleDraft] = useState('')
 
   const selectDefaultItem = useCallback((next: ActionsScenePayload, preserveKind = true): void => {
     if (preserveKind && selectedKind === 'action' && selectedId && next.actions.some(a => a.actionIri === selectedId)) {
@@ -119,7 +147,13 @@ export function ActionsFunctionsPane({
   const loadScene = useCallback(async () => {
     setBusy(true)
     try {
-      const res = (await request('actions-scene')) as unknown as ActionsScenePayload
+      const [res, modRes, catRes] = await Promise.all([
+        request('actions-scene') as unknown as Promise<ActionsScenePayload>,
+        request('modeler-scene').catch(() => null) as Promise<ConceptGraphScene | null>,
+        request('modeler-catalog').catch(() => null) as Promise<RelationCatalogPayload | null>
+      ])
+      if (modRes?.ok) setModelerScene(modRes)
+      if (catRes?.ok) setCatalog(catRes)
       if (res.ok) {
         setScene(res)
         selectDefaultItem(res, true)
@@ -133,6 +167,45 @@ export function ActionsFunctionsPane({
       setBusy(false)
     }
   }, [request, selectDefaultItem, t])
+
+  const { namespace: primaryNs, prefix: primaryPrefix } = useMemo(
+    () => resolveNamespaceAndPrefix(modelerScene?.prefixes, 'https://example.org/model#'),
+    [modelerScene?.prefixes]
+  )
+  const classOptions = useMemo(
+    () =>
+      (modelerScene?.nodes ?? [])
+        .filter(n => n.diffStatus !== 'REMOVED')
+        .map(n => ({ iri: n.iri, label: `${n.label} (${n.prefixedName})` })),
+    [modelerScene?.nodes]
+  )
+  const propertyOptions = useMemo(() => {
+    const out: { iri: string; label: string }[] = []
+    const seen = new Set<string>()
+    for (const p of modelerScene?.dataProperties ?? []) {
+      if (!seen.has(p.iri)) { seen.add(p.iri); out.push({ iri: p.iri, label: `${p.label} (${p.prefixedName})` }) }
+    }
+    for (const n of modelerScene?.nodes ?? []) {
+      for (const a of n.attributes) {
+        if (!seen.has(a.propertyIri)) {
+          seen.add(a.propertyIri)
+          out.push({ iri: a.propertyIri, label: `${a.label} (${a.prefixedName})` })
+        }
+      }
+    }
+    return out
+  }, [modelerScene?.dataProperties, modelerScene?.nodes])
+  const baseRelations = useMemo(
+    () => (catalog?.relations ?? []).filter(r => r.sourceType === 'BASE_TABLE'),
+    [catalog?.relations]
+  )
+  const actionParamNames = useMemo(() => {
+    const set = new Set<string>()
+    for (const a of scene?.actions ?? []) {
+      for (const p of a.parameters) set.add(p.name)
+    }
+    return Array.from(set)
+  }, [scene?.actions])
 
   useEffect(() => {
     void loadScene()
@@ -367,29 +440,134 @@ export function ActionsFunctionsPane({
     }
   }
 
+  const handleUpsertVisualAction = async (spec: VisualActionSpecPayload): Promise<void> => {
+    setBusy(true)
+    setNotice(null)
+    try {
+      const res = (await request('actions-apply-ops', {
+        ops: [{ op: 'UPSERT_VISUAL_ACTION', spec }]
+      })) as unknown as ActionsScenePayload
+      if (res.ok) {
+        setScene(res)
+        setSelectedKind('action')
+        setSelectedId(spec.actionIri)
+        setNotice({
+          kind: 'ok',
+          text: t(
+            `Staged action '${shortIriName(spec.actionIri)}' in .dyontop/actions.`,
+            `动作契约 '${shortIriName(spec.actionIri)}' 已编译并暂存至 .dyontop/actions。`
+          )
+        })
+      } else {
+        setNotice({ kind: 'err', text: res.message ?? t('Could not compile visual action.', '编译可视化动作契约失败。') })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRemoveAction = async (actionIri: string, actionVersion: string): Promise<void> => {
+    setBusy(true)
+    setNotice(null)
+    try {
+      const res = (await request('actions-apply-ops', {
+        ops: [{ op: 'REMOVE_ACTION', actionIri, actionVersion }]
+      })) as unknown as ActionsScenePayload
+      if (res.ok) {
+        setScene(res)
+        selectDefaultItem(res, false)
+        setNotice({
+          kind: 'ok',
+          text: t(`Removed action '${shortIriName(actionIri)}' from draft.`, `已从草稿移除动作 '${shortIriName(actionIri)}'。`)
+        })
+      } else {
+        setNotice({ kind: 'err', text: res.message ?? t('Could not remove action.', '移除动作失败。') })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSaveSuite = async (nextSuite: ActionTestSuiteItem): Promise<void> => {
+    setBusy(true)
+    setNotice(null)
+    try {
+      const res = (await request('actions-apply-ops', { testSuite: nextSuite })) as unknown as ActionsScenePayload
+      if (res.ok) {
+        setScene(res)
+        setSuiteReport(null)
+        setNotice({
+          kind: 'ok',
+          text: t(`Test suite '${nextSuite.id}' staged in draft.`, `测试集 '${nextSuite.id}' 已暂存至草稿。`)
+        })
+      } else {
+        setNotice({ kind: 'err', text: res.message ?? t('Could not save test suite.', '保存测试集失败。') })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const openNewFnDialog = (): void => {
+    const nsClean = primaryNs.endsWith('#') || primaryNs.endsWith('/') ? primaryNs : `${primaryNs}#`
+    setFnIdInput('')
+    setFnKindInput('DERIVED_PROPERTY')
+    setFnTargetClass(classOptions[0]?.iri ?? `${nsClean}Entity`)
+    setFnOutputProp(propertyOptions[0]?.iri ?? `${nsClean}computedMetric`)
+    setFnInputProp(propertyOptions[0]?.iri ?? `${nsClean}value`)
+    setFnExprInput('COALESCE(val, 0)')
+    setNewFnOpen(true)
+  }
+
+  const openNewActionDialog = (): void => {
+    const nsClean = primaryNs.endsWith('#') || primaryNs.endsWith('/') ? primaryNs : `${primaryNs}#`
+    const firstRel = baseRelations[0]
+    const relName = firstRel?.id.replace(/"/g, '').toLowerCase() ?? 'public.records'
+    const firstCols = (firstRel?.columns ?? []).map(c => c.name.toLowerCase())
+    const keyCol = firstRel?.keyColumns?.[0]?.toLowerCase() ?? firstCols[0] ?? 'id'
+    const tenantCol = firstCols.find(c => c.includes('tenant')) ?? 'tenant_id'
+    setActLabelInput('')
+    setActIriInput(ensureUniqueIri(`${nsClean}updateRecord`, (scene?.actions ?? []).map(a => a.actionIri)))
+    setActVersionInput('1.0.0')
+    setActTargetClass(classOptions[0]?.iri ?? `${nsClean}Entity`)
+    setActRelationInput(relName)
+    setActDialectInput(scene?.actions[0]?.dialect === 'duckdb' ? 'duckdb' : 'postgresql')
+    setActDataSourceInput(scene?.actions[0]?.dataSource || 'maintenance')
+    setActTenantCol(tenantCol)
+    setActKeyCol(keyCol)
+    setActVersionCol(firstCols.find(c => c.includes('version')) ?? 'version')
+    setActModeInput('KEY_AND_MODIFIED_ORIGINALS')
+    setActSelectedCols(firstCols.filter(c => c !== keyCol && c !== tenantCol).slice(0, 2))
+    setActCustomCol('')
+    setActRoles(['maintenance_engineer'])
+    setActRoleDraft('')
+    setNewActionOpen(true)
+  }
+
   const handleCreateFunction = async (): Promise<void> => {
     const id = fnIdInput.trim()
     if (!id) return
+    const nsClean = primaryNs.endsWith('#') || primaryNs.endsWith('/') ? primaryNs : `${primaryNs}#`
     const spec: OntologyFunctionItem = {
       id,
       kind: fnKindInput,
-      targetClassIri: fnTargetClass.trim(),
-      outputPropertyIri: fnKindInput === 'DERIVED_PROPERTY' ? fnOutputProp.trim() : undefined,
+      targetClassIri: fnTargetClass.trim() || `${nsClean}Entity`,
+      outputPropertyIri: fnKindInput === 'DERIVED_PROPERTY' ? (fnOutputProp.trim() || `${nsClean}${deriveIriLocalSlug(id, 'camelCase')}`) : undefined,
       returnDatatype:
         fnKindInput === 'PRECONDITION_GUARD'
           ? 'http://www.w3.org/2001/XMLSchema#boolean'
           : 'http://www.w3.org/2001/XMLSchema#decimal',
       inputs: {
-        temp: {
+        val: {
           sourceKind: 'PROPERTY_IRI',
-          sourceRef: 'https://example.org/maintenance/temperatureC',
+          sourceRef: fnInputProp.trim() || propertyOptions[0]?.iri || `${nsClean}value`,
           datatype: 'http://www.w3.org/2001/XMLSchema#decimal'
         }
       },
-      expression: fnExprInput.trim() || (fnKindInput === 'PRECONDITION_GUARD' ? 'COALESCE(temp, 0) < 120' : 'COALESCE(temp, 0)'),
+      expression: fnExprInput.trim() || (fnKindInput === 'PRECONDITION_GUARD' ? 'COALESCE(val, 0) < 120' : 'COALESCE(val, 0)'),
       pushdownMode: 'AUTO',
       violationCode: fnKindInput === 'PRECONDITION_GUARD' ? 'CUSTOM_GUARD_REJECTED' : undefined,
-      messageTemplate: fnKindInput === 'PRECONDITION_GUARD' ? 'Value {temp} violates guard condition.' : undefined,
+      messageTemplate: fnKindInput === 'PRECONDITION_GUARD' ? 'Value {val} violates guard condition.' : undefined,
       label: id
     }
     setNewFnOpen(false)
@@ -398,14 +576,37 @@ export function ActionsFunctionsPane({
   }
 
   const handleCreateAction = async (): Promise<void> => {
-    const name = actNameInput.trim().replace(/[^A-Za-z0-9_]/g, '')
-    if (!name) return
-    setNewActionOpen(false)
-    if (!scene || scene.actions.length === 0) {
-      await handleLoadStarter()
-      return
+    if (!actIriInput.trim() || !actTargetClass.trim() || !actRelationInput.trim()) return
+    const cols = actSelectedCols.length ? actSelectedCols : ['status']
+    const nsClean = primaryNs.endsWith('#') || primaryNs.endsWith('/') ? primaryNs : `${primaryNs}#`
+    const spec: VisualActionSpecPayload = {
+      actionIri: actIriInput.trim(),
+      actionVersion: actVersionInput.trim() || '1.0.0',
+      dataSource: actDataSourceInput.trim() || 'maintenance',
+      dialect: actDialectInput,
+      targetClassIri: actTargetClass.trim(),
+      targetRelation: actRelationInput.trim().toLowerCase(),
+      tenantColumn: actTenantCol.trim().toLowerCase() || 'tenant_id',
+      keyColumn: actKeyCol.trim().toLowerCase() || 'id',
+      concurrencyMode: actModeInput,
+      ...(actModeInput === 'KEY_AND_ROW_VERSION' ? { versionColumn: actVersionCol.trim().toLowerCase() || 'version' } : {}),
+      allowedRoles: actRoles.length ? actRoles : ['maintenance_engineer'],
+      functionGuards: [],
+      columns: cols.map(c => {
+        const clean = c.trim().toLowerCase()
+        const matchedProp = propertyOptions.find(p => shortIriName(p.iri).toLowerCase() === clean.replace(/_/g, ''))
+        return {
+          column: clean,
+          propertyIri: matchedProp?.iri ?? `${nsClean}${deriveIriLocalSlug(clean, 'camelCase')}`,
+          datatypeIri: ACTION_XSD_DATATYPES[0].value,
+          updatable: true,
+          originalLock: actModeInput === 'KEY_AND_MODIFIED_ORIGINALS',
+          required: true
+        }
+      })
     }
-    await handleChangeConcurrencyMode(actModeInput)
+    setNewActionOpen(false)
+    await handleUpsertVisualAction(spec)
   }
 
   const sendAgent = (mode: 'design' | 'tests' | 'diagnose'): void => {
@@ -490,11 +691,11 @@ export function ActionsFunctionsPane({
               : t(`Read-only baseline · ${scene?.topology ?? '…'}`, `只读基线 · ${scene?.topology ?? '…'}`)}
           </span>
 
-          <Button type="button" size="sm" variant="outline" data-actions-new-function="" onClick={() => setNewFnOpen(true)}>
+          <Button type="button" size="sm" variant="outline" data-actions-new-function="" onClick={openNewFnDialog}>
             <Plus size={13} />
             {t('New Function', '新建本体函数')}
           </Button>
-          <Button type="button" size="sm" variant="outline" data-actions-new-action="" onClick={() => setNewActionOpen(true)}>
+          <Button type="button" size="sm" variant="outline" data-actions-new-action="" onClick={openNewActionDialog}>
             <Plus size={13} />
             {t('New Action', '新建动作契约')}
           </Button>
@@ -590,7 +791,7 @@ export function ActionsFunctionsPane({
           </div>
         ) : null}
 
-        <div className={isWide ? 'grid gap-3 grid-cols-[240px_minmax(0,1fr)]' : 'flex flex-col gap-3'}>
+        <div className={isWide ? 'grid gap-3 grid-cols-[188px_minmax(0,1fr)]' : 'flex flex-col gap-3'}>
           <aside className="min-w-0 space-y-2.5 rounded-lg border border-border bg-muted/20 p-2.5">
             <div className="space-y-1">
               <div className="flex items-center justify-between px-1 text-[11px] font-semibold text-muted-foreground">
@@ -698,6 +899,9 @@ export function ActionsFunctionsPane({
             {selectedFunction ? (
               <OntologyFunctionEditor
                 fn={selectedFunction}
+                classOptions={classOptions}
+                propertyOptions={propertyOptions}
+                actionParamNames={actionParamNames}
                 chinese={chinese}
                 busy={busy}
                 isWide={isWide}
@@ -709,16 +913,26 @@ export function ActionsFunctionsPane({
               <>
                 <ActionUpdateMatrixEditor
                   action={selectedAction}
+                  availableGuards={scene?.functions ?? []}
+                  propertyOptions={propertyOptions}
+                  tableColumnOptions={
+                    (baseRelations.find(r => r.id.replace(/"/g, '').toLowerCase() === (selectedAction.targetRelation || selectedAction.table).toLowerCase())?.columns ?? [])
+                      .map(c => c.name.toLowerCase())
+                  }
                   chinese={chinese}
                   busy={busy}
                   onChangeConcurrencyMode={handleChangeConcurrencyMode}
+                  onUpsertVisualAction={handleUpsertVisualAction}
+                  onRemoveAction={handleRemoveAction}
                 />
                 <ActionTestSuiteRunner
+                  action={selectedAction}
                   suite={activeSuite}
                   result={activeSuiteResult}
                   chinese={chinese}
                   busy={busy}
                   onRunSuite={handleRunSuite}
+                  onSaveSuite={handleSaveSuite}
                 />
               </>
             ) : (
@@ -813,13 +1027,37 @@ export function ActionsFunctionsPane({
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-muted-foreground">{t('Target Class IRI', '目标类 IRI')}</span>
-              <Input className="font-mono" value={fnTargetClass} onChange={e => setFnTargetClass(e.target.value)} />
+              <span className="text-muted-foreground">{t('Target Class', '目标本体类')}</span>
+              {classOptions.length > 0 ? (
+                <select
+                  className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                  value={fnTargetClass}
+                  onChange={e => setFnTargetClass(e.target.value)}
+                >
+                  {classOptions.map(c => (
+                    <option key={c.iri} value={c.iri}>{c.label}</option>
+                  ))}
+                </select>
+              ) : (
+                <Input className="font-mono" value={fnTargetClass} onChange={e => setFnTargetClass(e.target.value)} />
+              )}
             </label>
             {fnKindInput === 'DERIVED_PROPERTY' ? (
               <label className="block space-y-1">
-                <span className="text-muted-foreground">{t('Output Property IRI', '输出属性 IRI')}</span>
-                <Input className="font-mono" value={fnOutputProp} onChange={e => setFnOutputProp(e.target.value)} />
+                <span className="text-muted-foreground">{t('Output Property', '输出属性')}</span>
+                {propertyOptions.length > 0 ? (
+                  <select
+                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                    value={fnOutputProp}
+                    onChange={e => setFnOutputProp(e.target.value)}
+                  >
+                    {propertyOptions.map(p => (
+                      <option key={p.iri} value={p.iri}>{p.label}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input className="font-mono" value={fnOutputProp} onChange={e => setFnOutputProp(e.target.value)} />
+                )}
               </label>
             ) : null}
             <label className="block space-y-1">
@@ -839,40 +1077,232 @@ export function ActionsFunctionsPane({
       </Dialog>
 
       <Dialog open={newActionOpen} onOpenChange={setNewActionOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-xl" data-actions-new-contract-dialog="">
           <DialogHeader>
             <DialogTitle>{t('New Action Contract', '新建动作契约')}</DialogTitle>
             <DialogDescription>
               {t(
-                'Choose optimistic concurrency policy. Empty workspaces stage the maintenance starter contract first.',
-                '选择乐观锁策略。空工作区将先载入维保示例动作契约草稿。'
+                'Compiles a validated actions.ttl + writes.yaml contract with parameterized SQL and optimistic locking.',
+                '可视化生成经 ActionRegistry 严格校验的 actions.ttl 与 writes.yaml 参数化更新契约。'
               )}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-xs">
-            <label className="block space-y-1">
-              <span className="text-muted-foreground">{t('Action Name', '动作名称')}</span>
-              <Input className="font-mono" value={actNameInput} onChange={e => setActNameInput(e.target.value)} />
-            </label>
+            <AutoIriInput
+              labelValue={actLabelInput}
+              onLabelChange={setActLabelInput}
+              iriValue={actIriInput}
+              onIriChange={setActIriInput}
+              namespace={primaryNs.endsWith('#') || primaryNs.endsWith('/') ? primaryNs : `${primaryNs}#`}
+              prefix={primaryPrefix}
+              casing="camelCase"
+              existingIris={(scene?.actions ?? []).map(a => a.actionIri)}
+              labelTitle={t('Action Display Label', '动作名称')}
+              labelPlaceholder={t('e.g. Update Equipment Note', '例如 更新设备备注 / updateEquipmentNote')}
+              chinese={chinese}
+              dataTestId="new-action-iri"
+            />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="space-y-1">
+                <span className="text-muted-foreground">{t('Target Ontology Class', '目标本体类')}</span>
+                {classOptions.length > 0 ? (
+                  <select
+                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                    data-new-action-class=""
+                    value={actTargetClass}
+                    onChange={e => setActTargetClass(e.target.value)}
+                  >
+                    {classOptions.map(c => (
+                      <option key={c.iri} value={c.iri}>{c.label}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input className="h-8 font-mono text-xs" data-new-action-class="" value={actTargetClass} onChange={e => setActTargetClass(e.target.value)} />
+                )}
+              </label>
+              <label className="space-y-1">
+                <span className="text-muted-foreground">{t('Target Table (schema.table)', '目标数据库表')}</span>
+                {baseRelations.length > 0 ? (
+                  <select
+                    className="h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
+                    data-new-action-table=""
+                    value={actRelationInput}
+                    onChange={e => {
+                      const val = e.target.value
+                      setActRelationInput(val)
+                      const rel = baseRelations.find(r => r.id.replace(/"/g, '').toLowerCase() === val)
+                      if (rel) {
+                        const names = rel.columns.map(c => c.name.toLowerCase())
+                        const k = rel.keyColumns[0]?.toLowerCase() ?? names[0] ?? 'id'
+                        const tn = names.find(n => n.includes('tenant')) ?? actTenantCol
+                        setActKeyCol(k)
+                        setActTenantCol(tn)
+                        setActSelectedCols(names.filter(n => n !== k && n !== tn).slice(0, 2))
+                      }
+                    }}
+                  >
+                    {baseRelations.map(r => {
+                      const cleanId = r.id.replace(/"/g, '').toLowerCase()
+                      return <option key={r.id} value={cleanId}>{cleanId}</option>
+                    })}
+                    {actRelationInput && !baseRelations.some(r => r.id.replace(/"/g, '').toLowerCase() === actRelationInput) ? (
+                      <option value={actRelationInput}>{actRelationInput}</option>
+                    ) : null}
+                  </select>
+                ) : (
+                  <Input
+                    className="h-8 font-mono text-xs"
+                    data-new-action-table=""
+                    placeholder="public.equipment"
+                    value={actRelationInput}
+                    onChange={e => setActRelationInput(e.target.value)}
+                  />
+                )}
+              </label>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <label className="space-y-1">
+                <span className="text-muted-foreground">{t('Dialect', 'SQL 方言')}</span>
+                <select
+                  className="h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
+                  value={actDialectInput}
+                  onChange={e => setActDialectInput(e.target.value as 'postgresql' | 'duckdb')}
+                >
+                  <option value="postgresql">postgresql</option>
+                  <option value="duckdb">duckdb</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-muted-foreground">{t('Data Source', '数据源别名')}</span>
+                <Input className="h-8 font-mono text-xs" value={actDataSourceInput} onChange={e => setActDataSourceInput(e.target.value)} />
+              </label>
+              <label className="space-y-1">
+                <span className="text-muted-foreground">{t('Version', '版本')}</span>
+                <Input className="h-8 font-mono text-xs" value={actVersionInput} onChange={e => setActVersionInput(e.target.value)} />
+              </label>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <label className="space-y-1">
+                <span className="text-muted-foreground">{t('Tenant Column', '租户列')}</span>
+                <Input className="h-8 font-mono text-xs" value={actTenantCol} onChange={e => setActTenantCol(e.target.value)} />
+              </label>
+              <label className="space-y-1">
+                <span className="text-muted-foreground">{t('Key Column', '主键列')}</span>
+                <Input className="h-8 font-mono text-xs" value={actKeyCol} onChange={e => setActKeyCol(e.target.value)} />
+              </label>
+              {actModeInput === 'KEY_AND_ROW_VERSION' ? (
+                <label className="space-y-1">
+                  <span className="text-muted-foreground">{t('Version Column', '版本列')}</span>
+                  <Input className="h-8 font-mono text-xs" value={actVersionCol} onChange={e => setActVersionCol(e.target.value)} />
+                </label>
+              ) : null}
+            </div>
             <label className="block space-y-1">
               <span className="text-muted-foreground">{t('Concurrency Mode', '并发锁模式')}</span>
               <select
                 value={actModeInput}
                 onChange={e => setActModeInput(e.target.value as UpdateConcurrencyMode)}
-                className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
+                className="h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
               >
                 <option value="KEY_AND_MODIFIED_ORIGINALS">KEY_AND_MODIFIED_ORIGINALS</option>
                 <option value="KEY_AND_ROW_VERSION">KEY_AND_ROW_VERSION</option>
                 <option value="KEY_ONLY">KEY_ONLY</option>
               </select>
             </label>
+            <div className="space-y-1.5 rounded-md border border-border bg-muted/20 p-2.5">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {t('Initial Updatable Columns', '初始可更新列')}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {Array.from(
+                  new Set([
+                    ...(baseRelations
+                      .find(r => r.id.replace(/"/g, '').toLowerCase() === actRelationInput)
+                      ?.columns.map(c => c.name.toLowerCase())
+                      .filter(c => c !== actKeyCol && c !== actTenantCol) ?? []),
+                    ...actSelectedCols
+                  ])
+                ).map(col => (
+                  <label key={col} className="inline-flex cursor-pointer items-center gap-1 font-mono text-[11px]">
+                    <Checkbox
+                      checked={actSelectedCols.includes(col)}
+                      onCheckedChange={ch =>
+                        setActSelectedCols(prev => (ch === true ? [...prev, col] : prev.filter(x => x !== col)))
+                      }
+                    />
+                    <span>{col}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="flex gap-1.5 pt-1">
+                <Input
+                  className="h-7 font-mono text-xs"
+                  placeholder={t('Add column (e.g. status, note)…', '添加列名（例如 status, note）…')}
+                  value={actCustomCol}
+                  data-new-action-col-input=""
+                  onChange={e => setActCustomCol(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && actCustomCol.trim()) {
+                      e.preventDefault()
+                      const clean = actCustomCol.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_')
+                      if (clean && !actSelectedCols.includes(clean)) setActSelectedCols(prev => [...prev, clean])
+                      setActCustomCol('')
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => {
+                    const clean = actCustomCol.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_')
+                    if (clean && !actSelectedCols.includes(clean)) setActSelectedCols(prev => [...prev, clean])
+                    setActCustomCol('')
+                  }}
+                >
+                  <Plus size={12} />
+                </Button>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <span className="text-muted-foreground">{t('Allowed Roles', '允许角色')}</span>
+              <div className="flex flex-wrap items-center gap-1">
+                {actRoles.map(r => (
+                  <Badge key={r} variant="secondary" className="gap-1 font-mono text-[10px]">
+                    {r}
+                    {actRoles.length > 1 ? (
+                      <button type="button" onClick={() => setActRoles(prev => prev.filter(x => x !== r))}>×</button>
+                    ) : null}
+                  </Badge>
+                ))}
+                <Input
+                  className="h-6 w-40 font-mono text-[10px]"
+                  placeholder={t('Add role…', '添加角色…')}
+                  value={actRoleDraft}
+                  onChange={e => setActRoleDraft(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && actRoleDraft.trim()) {
+                      e.preventDefault()
+                      if (!actRoles.includes(actRoleDraft.trim())) setActRoles(prev => [...prev, actRoleDraft.trim()])
+                      setActRoleDraft('')
+                    }
+                  }}
+                />
+              </div>
+            </div>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setNewActionOpen(false)}>
               {t('Cancel', '取消')}
             </Button>
-            <Button type="button" disabled={busy || !actNameInput.trim()} onClick={() => void handleCreateAction()}>
-              {t('Stage Draft', '暂存草稿')}
+            <Button
+              type="button"
+              data-new-action-submit=""
+              disabled={busy || !actIriInput.trim() || !actRelationInput.trim() || actSelectedCols.length === 0}
+              onClick={() => void handleCreateAction()}
+            >
+              {t('Compile & Stage Action', '编译并暂存动作')}
             </Button>
           </DialogFooter>
         </DialogContent>

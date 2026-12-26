@@ -542,6 +542,12 @@ public final class StudioSourceSupport {
                         .put("configRevision", configRevision == null ? "" : configRevision));
     }
 
+    public static ObjectNode saveProjectRoleFile(Path projectRoot, ObjectNode request) throws Exception {
+        ObjectNode req = request == null ? StudioRuntime.JSON.createObjectNode() : request.deepCopy();
+        req.put("operation", "save-role-file");
+        return StudioProjectOntology.command(projectRoot, req);
+    }
+
     public static ObjectNode openWorkspaceArchive(Path zipFile) throws IOException {
         return StudioWorkspace.openArchive(zipFile);
     }

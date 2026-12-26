@@ -134,7 +134,7 @@ public class StudioMcpSchemaSnapshotTest {
         }
     }
 
-    private static final String EXPECTED_STANDARD_DIGEST = "f610380cfc1a46f6f795922846bca3d8a53111b2a4e733d55069f62a161a4069";
+    private static final String EXPECTED_STANDARD_DIGEST = "17db066234b2e8936f3f91f3c772986298e047d0ace525ff9587e2558da76508";
     private static final String EXPECTED_BOT_DIGEST = "26d02e157c957f745a559d77e1f815e7e3c20bb7443ab5dcd312cb737fe57d26";
 
     private static void validateProviderSafeSchema(String toolName, JsonNode schema, String path) {

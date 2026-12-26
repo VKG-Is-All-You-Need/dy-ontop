@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
-import Editor from '@monaco-editor/react'
+import { useEffect, useRef, useState } from 'react'
+import Editor, { type OnMount } from '@monaco-editor/react'
 import { CheckCircle2, Play, Plus, Save, ShieldAlert, Trash2, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import '@/lib/editor/monaco/monaco-setup'
 import {
+  ACTION_XSD_DATATYPES,
   defaultSampleInputsForFunction,
+  shortIriName,
   type FunctionEvalPayload,
   type FunctionInputBinding,
   type FunctionKind,
@@ -14,17 +16,18 @@ import {
   type PushdownMode
 } from './actions-types'
 
-const DATATYPE_OPTIONS = [
-  { label: 'xsd:decimal', value: 'http://www.w3.org/2001/XMLSchema#decimal' },
-  { label: 'xsd:integer', value: 'http://www.w3.org/2001/XMLSchema#integer' },
-  { label: 'xsd:string', value: 'http://www.w3.org/2001/XMLSchema#string' },
-  { label: 'xsd:boolean', value: 'http://www.w3.org/2001/XMLSchema#boolean' },
-  { label: 'xsd:dateTime', value: 'http://www.w3.org/2001/XMLSchema#dateTime' },
-  { label: 'xsd:date', value: 'http://www.w3.org/2001/XMLSchema#date' }
+const EVALEX_OPERATORS = [
+  'IF(', 'COALESCE(', 'MIN(', 'MAX(', 'ABS(', 'ROUND(',
+  'STR_LEN(', 'STR_CONTAINS(', 'STR_STARTS_WITH(', 'UPPER(', 'LOWER('
 ]
+
+type IriOption = { iri: string; label: string }
 
 export function OntologyFunctionEditor({
   fn,
+  classOptions = [],
+  propertyOptions = [],
+  actionParamNames = [],
   chinese,
   busy,
   isWide = true,
@@ -33,6 +36,9 @@ export function OntologyFunctionEditor({
   onEvaluate
 }: {
   fn: OntologyFunctionItem
+  classOptions?: IriOption[]
+  propertyOptions?: IriOption[]
+  actionParamNames?: string[]
   chinese: boolean
   busy: boolean
   isWide?: boolean
@@ -48,15 +54,74 @@ export function OntologyFunctionEditor({
   const [newVar, setNewVar] = useState('')
   const [newSourceKind, setNewSourceKind] = useState<'PROPERTY_IRI' | 'ACTION_PARAM'>('PROPERTY_IRI')
   const [newSourceRef, setNewSourceRef] = useState('')
-  const [newDatatype, setNewDatatype] = useState('http://www.w3.org/2001/XMLSchema#decimal')
+  const [newDatatype, setNewDatatype] = useState(ACTION_XSD_DATATYPES[0].value)
   const [evalResult, setEvalResult] = useState<FunctionEvalPayload | null>(null)
   const [evaluating, setEvaluating] = useState(false)
+
+  const editorRef = useRef<Parameters<OnMount>[0] | null>(null)
+  const completionDisposableRef = useRef<{ dispose: () => void } | null>(null)
+  const draftVarsRef = useRef<string[]>(Object.keys(fn.inputs ?? {}))
 
   useEffect(() => {
     setDraft(fn)
     setSamples(defaultSampleInputsForFunction(fn))
     setEvalResult(null)
   }, [fn])
+
+  useEffect(() => {
+    draftVarsRef.current = Object.keys(draft.inputs ?? {})
+  }, [draft.inputs])
+
+  useEffect(() => {
+    return () => {
+      completionDisposableRef.current?.dispose()
+      completionDisposableRef.current = null
+    }
+  }, [])
+
+  const handleEditorMount: OnMount = (editor, monaco) => {
+    editorRef.current = editor
+    completionDisposableRef.current?.dispose()
+    const modelUri = editor.getModel()?.uri.toString()
+    completionDisposableRef.current = monaco.languages.registerCompletionItemProvider('plaintext', {
+      provideCompletionItems: (model: { uri: { toString: () => string }; getWordUntilPosition: (pos: unknown) => { startColumn: number; endColumn: number } }, position: { lineNumber: number }) => {
+        if (modelUri && model.uri.toString() !== modelUri) return { suggestions: [] }
+        const word = model.getWordUntilPosition(position)
+        const range = {
+          startLineNumber: position.lineNumber,
+          endLineNumber: position.lineNumber,
+          startColumn: word.startColumn,
+          endColumn: word.endColumn
+        }
+        const opItems = EVALEX_OPERATORS.map(op => ({
+          label: op.replace(/\($/, ''),
+          kind: monaco.languages.CompletionItemKind.Function,
+          insertText: `${op})`,
+          range
+        }))
+        const varItems = draftVarsRef.current.map(v => ({
+          label: v,
+          kind: monaco.languages.CompletionItemKind.Variable,
+          insertText: v,
+          range
+        }))
+        return { suggestions: [...opItems, ...varItems] }
+      }
+    })
+  }
+
+  const insertSnippet = (text: string): void => {
+    const editor = editorRef.current
+    if (editor) {
+      const sel = editor.getSelection()
+      if (sel) {
+        editor.executeEdits('chip-insert', [{ range: sel, text, forceMoveMarkers: true }])
+        editor.focus()
+        return
+      }
+    }
+    setDraft(prev => ({ ...prev, expression: `${prev.expression}${prev.expression ? ' ' : ''}${text}` }))
+  }
 
   const buildTypedSamplePayload = (): Record<string, unknown> => {
     const out: Record<string, unknown> = {}
@@ -128,23 +193,11 @@ export function OntologyFunctionEditor({
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void onRemove(draft.id)}
-            >
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void onRemove(draft.id)}>
               <Trash2 size={13} />
               {t('Remove', '移除')}
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              data-function-stage=""
-              disabled={busy}
-              onClick={() => void onStage(draft)}
-            >
+            <Button type="button" size="sm" data-function-stage="" disabled={busy} onClick={() => void onStage(draft)}>
               <Save size={13} />
               {t('Stage Function', '暂存函数')}
             </Button>
@@ -180,7 +233,7 @@ export function OntologyFunctionEditor({
               onChange={e => setDraft(prev => ({ ...prev, returnDatatype: e.target.value }))}
               className="h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
             >
-              {DATATYPE_OPTIONS.map(opt => (
+              {ACTION_XSD_DATATYPES.map(opt => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
             </select>
@@ -198,23 +251,53 @@ export function OntologyFunctionEditor({
             </select>
           </label>
 
-          <label className="space-y-1 text-xs md:col-span-2 lg:col-span-1">
-            <span className="text-muted-foreground">{t('Target class IRI', '目标类 IRI')}</span>
-            <Input
-              className="h-8 font-mono text-xs"
-              value={draft.targetClassIri}
-              onChange={e => setDraft(prev => ({ ...prev, targetClassIri: e.target.value }))}
-            />
+          <label className="space-y-1 text-xs">
+            <span className="text-muted-foreground">{t('Target Class', '目标本体类')}</span>
+            {classOptions.length > 0 ? (
+              <select
+                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                value={draft.targetClassIri}
+                onChange={e => setDraft(prev => ({ ...prev, targetClassIri: e.target.value }))}
+              >
+                {draft.targetClassIri && !classOptions.some(c => c.iri === draft.targetClassIri) ? (
+                  <option value={draft.targetClassIri}>{shortIriName(draft.targetClassIri)}</option>
+                ) : null}
+                {classOptions.map(c => (
+                  <option key={c.iri} value={c.iri}>{c.label}</option>
+                ))}
+              </select>
+            ) : (
+              <Input
+                className="h-8 font-mono text-xs"
+                value={draft.targetClassIri}
+                onChange={e => setDraft(prev => ({ ...prev, targetClassIri: e.target.value }))}
+              />
+            )}
           </label>
 
           {draft.kind === 'DERIVED_PROPERTY' ? (
             <label className="space-y-1 text-xs md:col-span-2">
-              <span className="text-muted-foreground">{t('Output property IRI', '输出属性 IRI')}</span>
-              <Input
-                className="h-8 font-mono text-xs"
-                value={draft.outputPropertyIri ?? ''}
-                onChange={e => setDraft(prev => ({ ...prev, outputPropertyIri: e.target.value }))}
-              />
+              <span className="text-muted-foreground">{t('Output Property', '输出属性')}</span>
+              {propertyOptions.length > 0 ? (
+                <select
+                  className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                  value={draft.outputPropertyIri ?? ''}
+                  onChange={e => setDraft(prev => ({ ...prev, outputPropertyIri: e.target.value }))}
+                >
+                  {draft.outputPropertyIri && !propertyOptions.some(p => p.iri === draft.outputPropertyIri) ? (
+                    <option value={draft.outputPropertyIri}>{shortIriName(draft.outputPropertyIri)}</option>
+                  ) : null}
+                  {propertyOptions.map(p => (
+                    <option key={p.iri} value={p.iri}>{p.label}</option>
+                  ))}
+                </select>
+              ) : (
+                <Input
+                  className="h-8 font-mono text-xs"
+                  value={draft.outputPropertyIri ?? ''}
+                  onChange={e => setDraft(prev => ({ ...prev, outputPropertyIri: e.target.value }))}
+                />
+              )}
             </label>
           ) : (
             <>
@@ -248,12 +331,19 @@ export function OntologyFunctionEditor({
                 key={varName}
                 className="flex flex-wrap items-center gap-2 rounded-md border border-border/70 bg-muted/30 px-2.5 py-1.5 text-xs"
               >
-                <span className="font-mono font-semibold">{varName}</span>
+                <button
+                  type="button"
+                  onClick={() => insertSnippet(varName)}
+                  title={t('Click to insert variable into expression', '点击插入表达式光标处')}
+                  className="rounded bg-primary/10 px-1.5 py-0.5 font-mono font-semibold text-primary hover:bg-primary/20"
+                >
+                  {varName}
+                </button>
                 <span className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px]">
                   {binding.sourceKind}
                 </span>
-                <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
-                  {binding.sourceRef}
+                <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground" title={binding.sourceRef}>
+                  {shortIriName(binding.sourceRef)}
                 </span>
                 <button
                   type="button"
@@ -275,24 +365,51 @@ export function OntologyFunctionEditor({
             />
             <select
               value={newSourceKind}
-              onChange={e => setNewSourceKind(e.target.value as 'PROPERTY_IRI' | 'ACTION_PARAM')}
+              onChange={e => {
+                setNewSourceKind(e.target.value as 'PROPERTY_IRI' | 'ACTION_PARAM')
+                setNewSourceRef('')
+              }}
               className="h-7 rounded-md border border-input bg-background px-1.5 text-[11px]"
             >
               <option value="PROPERTY_IRI">PROPERTY_IRI</option>
               <option value="ACTION_PARAM">ACTION_PARAM</option>
             </select>
-            <Input
-              className="h-7 min-w-44 flex-1 font-mono text-xs"
-              placeholder={newSourceKind === 'PROPERTY_IRI' ? 'https://example.org/...' : 'paramName'}
-              value={newSourceRef}
-              onChange={e => setNewSourceRef(e.target.value)}
-            />
+            {newSourceKind === 'PROPERTY_IRI' && propertyOptions.length > 0 ? (
+              <select
+                value={newSourceRef}
+                onChange={e => setNewSourceRef(e.target.value)}
+                className="h-7 min-w-44 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+              >
+                <option value="">{t('Select ontology property…', '选择本体属性…')}</option>
+                {propertyOptions.map(p => (
+                  <option key={p.iri} value={p.iri}>{p.label}</option>
+                ))}
+              </select>
+            ) : newSourceKind === 'ACTION_PARAM' && actionParamNames.length > 0 ? (
+              <select
+                value={newSourceRef}
+                onChange={e => setNewSourceRef(e.target.value)}
+                className="h-7 min-w-44 flex-1 rounded-md border border-input bg-background px-2 font-mono text-xs"
+              >
+                <option value="">{t('Select action parameter…', '选择动作参数…')}</option>
+                {actionParamNames.map(p => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
+            ) : (
+              <Input
+                className="h-7 min-w-44 flex-1 font-mono text-xs"
+                placeholder={newSourceKind === 'PROPERTY_IRI' ? 'https://example.org/...' : 'paramName'}
+                value={newSourceRef}
+                onChange={e => setNewSourceRef(e.target.value)}
+              />
+            )}
             <select
               value={newDatatype}
               onChange={e => setNewDatatype(e.target.value)}
               className="h-7 rounded-md border border-input bg-background px-1.5 font-mono text-[11px]"
             >
-              {DATATYPE_OPTIONS.map(opt => (
+              {ACTION_XSD_DATATYPES.map(opt => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
             </select>
@@ -304,13 +421,32 @@ export function OntologyFunctionEditor({
         </div>
 
         <div className="mt-3 space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium text-muted-foreground">
-              {t('EvalEx Expression (DECIMAL128 sandbox, max 128 AST nodes)', 'EvalEx 确定性表达式（DECIMAL128 沙盒，最多 128 个 AST 节点）')}
+              {t('EvalEx Expression (DECIMAL128 sandbox, click chips to insert)', 'EvalEx 表达式（点击下方芯片插入光标处）')}
             </span>
-            <span className="font-mono text-[10px] text-muted-foreground">
-              IF · COALESCE · MIN · MAX · ABS · ROUND · STR_LEN · STR_CONTAINS · STR_STARTS_WITH · UPPER · LOWER
-            </span>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {EVALEX_OPERATORS.map(op => (
+              <button
+                key={op}
+                type="button"
+                onClick={() => insertSnippet(`${op})`)}
+                className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] hover:bg-accent"
+              >
+                {op.replace(/\($/, '')}
+              </button>
+            ))}
+            {Object.keys(draft.inputs ?? {}).map(v => (
+              <button
+                key={`chip-${v}`}
+                type="button"
+                onClick={() => insertSnippet(v)}
+                className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] text-primary hover:bg-primary/20"
+              >
+                {v}
+              </button>
+            ))}
           </div>
           <div className="overflow-hidden rounded-md border border-border">
             <Editor
@@ -318,6 +454,7 @@ export function OntologyFunctionEditor({
               language="plaintext"
               theme={monacoTheme}
               value={draft.expression}
+              onMount={handleEditorMount}
               onChange={val => setDraft(prev => ({ ...prev, expression: val ?? '' }))}
               options={{
                 ariaLabel: t('Ontology function expression', '本体函数表达式'),

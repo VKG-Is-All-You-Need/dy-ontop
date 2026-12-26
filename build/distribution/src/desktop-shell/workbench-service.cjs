@@ -1,7 +1,7 @@
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { existsSync } = require('node:fs');
-const { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } = require('node:fs/promises');
+const { copyFile, lstat, mkdir, mkdtemp, open: openFile, readdir, readFile, realpath, rename, rm, stat, writeFile } = require('node:fs/promises');
 const { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } = require('node:path');
 const { promisify } = require('node:util');
 const { deploymentKey, launch } = require('./runtime.cjs');
@@ -12,9 +12,28 @@ const FOREIGN_ENV_KEY_RE = /^(?:ORCA|STABLY)_/i;
 const SESSION_IDLE_TTL_MS = 60 * 60 * 1000;
 const SESSION_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 const LIST_MAX_DEPTH = 4;
-const LIST_MAX_ITEMS = 200;
-const LIST_MAX_ROLE_FILES = 20;
+const LIST_MAX_ITEMS = 500;
+const LIST_MAX_ROLE_FILES = 200;
 const LIST_MAX_SCANNED_FILES = 2000;
+const MAX_UPLOAD_BYTES = 32 * 1024 * 1024;
+const MAX_RAW_CHUNK_BYTES = 384 * 1024;
+const CLIENT_UPLOAD_CHUNK_BYTES = 256 * 1024;
+const MAX_CONCURRENT_UPLOADS_PER_ROOT = 3;
+const UPLOAD_STALE_MS = 5 * 60 * 1000;
+const UPLOAD_ALLOWED_EXTS = new Set([
+  '.csv', '.tsv', '.parquet', '.json', '.jsonl', '.ndjson',
+  '.duckdb', '.db', '.sqlite',
+  '.pdf', '.docx', '.md', '.txt',
+  '.ttl', '.owl', '.rdf', '.nt', '.nq', '.trig', '.jsonld',
+  '.obda', '.r2rml', '.rq', '.sparql',
+  '.yaml', '.yml', '.properties', '.zip'
+]);
+const UPLOAD_DENIED_EXTS = new Set([
+  '.html', '.htm', '.svg', '.js', '.cjs', '.mjs',
+  '.sh', '.bat', '.cmd', '.ps1', '.exe', '.jar', '.war'
+]);
+const WINDOWS_RESERVED_BASENAME_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i;
+const PROTECTED_UPLOAD_NAMES = new Set(['dyontop.json', 'dyontop-sources.json']);
 const MANIFEST_MAX_BYTES = 16384;
 const SOURCES_MANIFEST = 'dyontop-sources.json';
 const SOURCES_MANIFEST_MAX_BYTES = 65536;
@@ -28,6 +47,7 @@ const SKIP_SOURCE_JSON_FILES = new Set([
 const STRUCTURED_SOURCE_EXTS = new Set(['.csv', '.tsv', '.parquet', '.json', '.jsonl', '.ndjson']);
 const KG_SOURCE_EXTS = new Set(['.ttl', '.owl', '.rdf', '.nt', '.nq', '.trig', '.jsonld']);
 const DOC_SOURCE_EXTS = new Set(['.pdf', '.docx', '.doc', '.md', '.txt']);
+const DB_SOURCE_EXTS = new Set(['.duckdb', '.db', '.sqlite']);
 const SKIP_LIST_DIRS = new Set([
   '.git', 'node_modules', '.dyontop-studio', '.dyontop',
   'target', 'build', 'dist', '.venv', 'venv', '__pycache__'
@@ -37,8 +57,9 @@ const ROLE_EXTENSIONS = [
   ['mappings', new Set(['.obda', '.r2rml', '.mapping'])],
   ['queries', new Set(['.rq', '.sparql'])],
   ['archives', new Set(['.zip'])],
-  ['configs', new Set(['.yaml', '.yml', '.properties'])],
-  ['documents', new Set(['.pdf', '.docx', '.doc', '.md', '.txt', '.csv', '.tsv', '.parquet', '.json', '.jsonl', '.ndjson'])]
+  ['databases', new Set(['.duckdb', '.db', '.sqlite'])],
+  ['configs', new Set(['.yaml', '.yml', '.properties', '.json', '.duckdb', '.db', '.sqlite'])],
+  ['documents', new Set(['.pdf', '.docx', '.doc', '.md', '.txt', '.csv', '.tsv', '.parquet', '.json', '.jsonl', '.ndjson', '.duckdb', '.db', '.sqlite'])]
 ];
 
 function classifyProjectFileRole(nameLower) {
@@ -50,6 +71,121 @@ function classifyProjectFileRole(nameLower) {
     if (exts.has(ext)) return role;
   }
   return null;
+}
+
+function classifyUploadMeta(fileName) {
+  const lower = fileName.toLowerCase();
+  const dot = lower.lastIndexOf('.');
+  const ext = dot >= 0 ? lower.slice(dot) : '';
+  const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
+  const suggestedLabel = stem.replace(/[_-]+/g, ' ').trim() || fileName;
+  if (DB_SOURCE_EXTS.has(ext)) {
+    return { detectedCategory: 'vkg-jdbc', detectedAdapter: 'jdbc', suggestedLabel };
+  }
+  if (STRUCTURED_SOURCE_EXTS.has(ext)) {
+    return { detectedCategory: 'structured-file', detectedAdapter: 'duckdb-file', suggestedLabel };
+  }
+  if (KG_SOURCE_EXTS.has(ext)) {
+    return { detectedCategory: 'kg-source', detectedAdapter: 'rdf-file', suggestedLabel };
+  }
+  if (DOC_SOURCE_EXTS.has(ext)) {
+    return { detectedCategory: 'unstructured-doc', detectedAdapter: 'document-text', suggestedLabel };
+  }
+  return { detectedCategory: 'config', detectedAdapter: 'file', suggestedLabel };
+}
+
+function sanitizeUploadFileName(rawName) {
+  if (typeof rawName !== 'string') throw new Error('Provide a valid file name.');
+  const name = rawName.trim();
+  if (!name || name.length > 200) throw new Error('File name must be between 1 and 200 characters.');
+  if (/[\x00-\x1f\x7f]/.test(name) || name.startsWith('.') || name.includes('/') || name.includes('\\') || name.includes(':')) {
+    throw new Error('File name contains unsupported characters or path separators.');
+  }
+  if (WINDOWS_RESERVED_BASENAME_RE.test(name)) {
+    throw new Error('File name uses a reserved device name.');
+  }
+  const lower = name.toLowerCase();
+  if (PROTECTED_UPLOAD_NAMES.has(lower)) {
+    throw new Error('Use Project Configuration to edit manifest files.');
+  }
+  const dot = lower.lastIndexOf('.');
+  if (dot <= 0) {
+    throw new Error('Uploaded file must include a supported file extension.');
+  }
+  const ext = lower.slice(dot);
+  if (UPLOAD_DENIED_EXTS.has(ext)) {
+    throw new Error(`File type '${ext}' is rejected for security reasons.`);
+  }
+  if (!UPLOAD_ALLOWED_EXTS.has(ext)) {
+    throw new Error(`Unsupported file type '${ext}'.`);
+  }
+  return { fileName: name, ext, stem: name.slice(0, dot) };
+}
+
+async function resolveSafeUploadDir(root, rawTargetDir, { create = false } = {}) {
+  const relRaw = typeof rawTargetDir === 'string' ? rawTargetDir.trim().replace(/\\/g, '/') : '';
+  if (!relRaw || relRaw === '.') return { dir: root, relDir: '' };
+  if (relRaw.includes('\0') || isAbsolute(relRaw)) {
+    throw new Error('Choose a target folder inside this project.');
+  }
+  const parts = relRaw.split('/').filter(Boolean);
+  for (const part of parts) {
+    if (part === '.' || part === '..' || part.startsWith('.') || /[\x00-\x1f\x7f:]/.test(part)
+      || SKIP_LIST_DIRS.has(part.toLowerCase())) {
+      throw new Error('Choose a valid target folder inside this project.');
+    }
+  }
+  let current = root;
+  for (const part of parts) {
+    const next = join(current, part);
+    try {
+      const info = await lstat(next);
+      if (info.isSymbolicLink() || !info.isDirectory()) {
+        throw new Error('Target folder must be a regular directory inside this project.');
+      }
+      current = await realpath(next);
+    } catch (error) {
+      if (error && error.code === 'ENOENT') {
+        if (!create) throw new Error('Target folder does not exist.');
+        await mkdir(next, { mode: 0o755 });
+        current = await realpath(next);
+      } else {
+        throw error;
+      }
+    }
+    if (!isWithinRoot(root, current)) {
+      throw new Error('Target folder escapes project root.');
+    }
+  }
+  return { dir: current, relDir: parts.join('/') };
+}
+
+async function ensureSafeUploadsDir(root) {
+  const dyDir = join(root, '.dyontop');
+  const upDir = join(dyDir, 'uploads');
+  for (const dir of [dyDir, upDir]) {
+    try {
+      const info = await lstat(dir);
+      if (info.isSymbolicLink() || !info.isDirectory()) {
+        throw new Error('Upload staging directory must be a regular folder inside this project.');
+      }
+    } catch (error) {
+      if (error && error.code === 'ENOENT') {
+        await mkdir(dir, { mode: 0o700 });
+      } else {
+        throw error;
+      }
+    }
+  }
+  return upDir;
+}
+
+function suggestNonCollidingName(dir, stem, ext) {
+  for (let i = 2; i < 1000; i++) {
+    const candidate = `${stem}-${i}${ext}`;
+    if (!existsSync(join(dir, candidate))) return candidate;
+  }
+  return `${stem}-${Date.now()}${ext}`;
 }
 
 async function inspectProjectManifest(root) {
@@ -204,6 +340,7 @@ async function listProjectFiles(root, projectState = null) {
     mappings: [],
     queries: [],
     archives: [],
+    databases: [],
     configs: [],
     documents: []
   };
@@ -212,6 +349,7 @@ async function listProjectFiles(root, projectState = null) {
     mappings: 0,
     queries: 0,
     archives: 0,
+    databases: 0,
     configs: 0,
     documents: 0
   };
@@ -266,10 +404,19 @@ async function listProjectFiles(root, projectState = null) {
         if (nameLower.endsWith('.zip')) {
           archives.push(rel);
         }
-        const role = classifyProjectFileRole(nameLower);
-        if (role) {
-          counts[role]++;
-          collectedByRole[role].push(rel);
+        const dot = nameLower.lastIndexOf('.');
+        const ext = dot >= 0 ? nameLower.slice(dot) : '';
+        if (ext) {
+          for (const [role, exts] of ROLE_EXTENSIONS) {
+            if (exts.has(ext)) {
+              counts[role]++;
+              collectedByRole[role].push(rel);
+            }
+          }
+          if (nameLower === 'dyontop.json' || nameLower === SOURCES_MANIFEST) {
+            counts.configs++;
+            collectedByRole.configs.push(rel);
+          }
         }
       }
     }
@@ -303,7 +450,37 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
   const runtimeData = join(dataHome || profile, 'runtime');
   const projects = new Map();
   const sessions = new Map();
+  const uploads = new Map();
+  const rootLocks = new Map();
   let disposed = false;
+
+  async function withRootLock(root, fn) {
+    const prev = rootLocks.get(root) || Promise.resolve();
+    let release;
+    const next = new Promise(r => { release = r; });
+    rootLocks.set(root, prev.then(() => next));
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (rootLocks.get(root) === next) rootLocks.delete(root);
+    }
+  }
+
+  async function disposeUpload(uploadId, state) {
+    uploads.delete(uploadId);
+    try { await state.handle?.close(); } catch {}
+    if (state.partPath) await rm(state.partPath, { force: true }).catch(() => {});
+  }
+
+  function sweepStaleUploads(now = Date.now()) {
+    for (const [id, st] of uploads.entries()) {
+      if (now - st.updatedAt > UPLOAD_STALE_MS) {
+        disposeUpload(id, st).catch(() => {});
+      }
+    }
+  }
 
   const sweepTimer = setInterval(() => evictExpiredSessions(), SESSION_SWEEP_INTERVAL_MS);
   sweepTimer.unref?.();
@@ -314,6 +491,7 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
   }
 
   function evictExpiredSessions(now = Date.now()) {
+    sweepStaleUploads(now);
     for (const [key, session] of sessions.entries()) {
       if (now - session.lastActiveAt > SESSION_IDLE_TTL_MS) {
         abortSessionReads(session);
@@ -408,6 +586,7 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
   function disposeAll() {
     disposed = true;
     clearInterval(sweepTimer);
+    for (const [id, st] of uploads.entries()) disposeUpload(id, st).catch(() => {});
     for (const session of sessions.values()) abortSessionReads(session);
     for (const ps of projects.values()) resetProjectRuntime(ps, { clearPasswords: true });
     sessions.clear();
@@ -571,7 +750,7 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
       }
       projectState.config = result;
     }
-    if (result.ok && operation === 'save-file') {
+    if (result.ok && (operation === 'save-file' || operation === 'save-role-file')) {
       resetProjectRuntime(projectState, { clearPasswords: input.role === 'jdbc' });
     }
     return result;
@@ -614,6 +793,179 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
     const projectState = projectStateFor(root);
     const sessionProject = sessionProjectFor(sessionKey, root);
 
+    if (operation === 'upload-project-file-begin') {
+      sweepStaleUploads();
+      try {
+        const { fileName, ext, stem } = sanitizeUploadFileName(input.fileName);
+        const totalBytes = Number(input.totalBytes);
+        if (!Number.isInteger(totalBytes) || totalBytes < 0 || totalBytes > MAX_UPLOAD_BYTES) {
+          return { ok: false, message: `File size must be between 0 and ${MAX_UPLOAD_BYTES} bytes.` };
+        }
+        const overwrite = input.overwrite === true;
+        const { dir: destDir, relDir } = await resolveSafeUploadDir(root, input.targetDir, { create: true });
+        const destPath = join(destDir, fileName);
+        const relPath = relDir ? `${relDir}/${fileName}` : fileName;
+        try {
+          const existing = await lstat(destPath);
+          if (existing.isSymbolicLink() || !existing.isFile()) {
+            return { ok: false, message: 'Destination path must be a regular file inside this project.' };
+          }
+          if (!overwrite) {
+            const suggestedName = suggestNonCollidingName(destDir, stem, ext);
+            return {
+              ok: false,
+              code: 'FILE_EXISTS',
+              error: `A file named '${fileName}' already exists.`,
+              message: `A file named '${fileName}' already exists.`,
+              suggestedName,
+              relativePath: relPath
+            };
+          }
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+        let activeCount = 0;
+        for (const st of uploads.values()) {
+          if (st.sessionKey === sessionKey && st.root === root) activeCount++;
+        }
+        if (activeCount >= MAX_CONCURRENT_UPLOADS_PER_ROOT) {
+          return { ok: false, message: `At most ${MAX_CONCURRENT_UPLOADS_PER_ROOT} concurrent uploads are allowed per project.` };
+        }
+        const uploadsDir = await ensureSafeUploadsDir(root);
+        const uploadId = randomUUID();
+        const partPath = join(uploadsDir, `${uploadId}.part`);
+        const handle = await openFile(partPath, 'wx', 0o600);
+        uploads.set(uploadId, {
+          uploadId,
+          sessionKey,
+          root,
+          destDir,
+          destPath,
+          relPath,
+          fileName,
+          stem,
+          ext,
+          totalBytes,
+          overwrite,
+          expectedIndex: 0,
+          receivedBytes: 0,
+          partPath,
+          handle,
+          hash: createHash('sha256'),
+          updatedAt: Date.now()
+        });
+        return { ok: true, uploadId, chunkBytes: CLIENT_UPLOAD_CHUNK_BYTES, relativePath: relPath };
+      } catch (error) {
+        return { ok: false, message: error.message };
+      }
+    }
+
+    if (operation === 'upload-project-file-chunk') {
+      const uploadId = typeof input.uploadId === 'string' ? input.uploadId : '';
+      const state = uploads.get(uploadId);
+      if (!state || state.sessionKey !== sessionKey || state.root !== root) {
+        return { ok: false, message: 'Upload session not found or expired.' };
+      }
+      if (!Number.isInteger(input.index) || input.index !== state.expectedIndex) {
+        return { ok: false, message: `Unexpected chunk index ${input.index}; expected ${state.expectedIndex}.` };
+      }
+      if (typeof input.dataBase64 !== 'string') {
+        return { ok: false, message: 'Provide Base64 chunk payload.' };
+      }
+      const chunk = Buffer.from(input.dataBase64, 'base64');
+      if (chunk.length > MAX_RAW_CHUNK_BYTES) {
+        await disposeUpload(uploadId, state);
+        return { ok: false, message: `Chunk exceeds ${MAX_RAW_CHUNK_BYTES} byte limit.` };
+      }
+      if (state.receivedBytes + chunk.length > state.totalBytes) {
+        await disposeUpload(uploadId, state);
+        return { ok: false, message: 'Uploaded data exceeds declared totalBytes.' };
+      }
+      try {
+        if (chunk.length > 0) {
+          await state.handle.write(chunk, 0, chunk.length, state.receivedBytes);
+          state.hash.update(chunk);
+        }
+        state.receivedBytes += chunk.length;
+        state.expectedIndex += 1;
+        state.updatedAt = Date.now();
+        return { ok: true, uploadId, receivedBytes: state.receivedBytes };
+      } catch (error) {
+        await disposeUpload(uploadId, state);
+        return { ok: false, message: error.message };
+      }
+    }
+
+    if (operation === 'upload-project-file-commit') {
+      const uploadId = typeof input.uploadId === 'string' ? input.uploadId : '';
+      const state = uploads.get(uploadId);
+      if (!state || state.sessionKey !== sessionKey || state.root !== root) {
+        return { ok: false, message: 'Upload session not found or expired.' };
+      }
+      return withRootLock(root, async () => {
+        try {
+          if (state.receivedBytes !== state.totalBytes) {
+            throw new Error(`Upload incomplete: received ${state.receivedBytes} of ${state.totalBytes} bytes.`);
+          }
+          const sha256 = state.hash.digest('hex');
+          if (typeof input.expectedSha256 === 'string' && input.expectedSha256.trim()) {
+            if (input.expectedSha256.trim().toLowerCase() !== sha256.toLowerCase()) {
+              throw new Error('Uploaded file SHA-256 checksum mismatch.');
+            }
+          }
+          await state.handle.close();
+          state.handle = null;
+          const realDir = await realpath(state.destDir);
+          if (!isWithinRoot(root, realDir)) {
+            throw new Error('Upload destination escapes project root.');
+          }
+          try {
+            const existing = await lstat(state.destPath);
+            if (existing.isSymbolicLink() || !existing.isFile()) {
+              throw new Error('Destination path must be a regular file inside this project.');
+            }
+            if (!state.overwrite) {
+              const suggestedName = suggestNonCollidingName(realDir, state.stem, state.ext);
+              uploads.delete(uploadId);
+              await rm(state.partPath, { force: true }).catch(() => {});
+              return {
+                ok: false,
+                code: 'FILE_EXISTS',
+                error: `A file named '${state.fileName}' already exists.`,
+                message: `A file named '${state.fileName}' already exists.`,
+                suggestedName,
+                relativePath: state.relPath
+              };
+            }
+          } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+          }
+          await rename(state.partPath, state.destPath);
+          uploads.delete(uploadId);
+          const meta = classifyUploadMeta(state.fileName);
+          return {
+            ok: true,
+            relativePath: state.relPath,
+            sizeBytes: state.totalBytes,
+            sha256,
+            ...meta
+          };
+        } catch (error) {
+          await disposeUpload(uploadId, state);
+          return { ok: false, message: error.message };
+        }
+      });
+    }
+
+    if (operation === 'upload-project-file-abort') {
+      const uploadId = typeof input.uploadId === 'string' ? input.uploadId : '';
+      const state = uploads.get(uploadId);
+      if (state && state.sessionKey === sessionKey && state.root === root) {
+        await disposeUpload(uploadId, state);
+      }
+      return { ok: true };
+    }
+
     if (operation === 'sources-list') {
       return listProjectSourcesFast(root, sessionProject);
     }
@@ -654,7 +1006,7 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
     if (operation === 'pipeline-draft-accept') {
       return acceptPipelineDraftFast(root, input, sessionProject);
     }
-    if (['pipeline-compile', 'pipeline-preview', 'pipeline-materialize'].includes(operation)) {
+    if (['pipeline-compile', 'pipeline-preview', 'pipeline-materialize', 'pipeline-create', 'pipeline-rename', 'pipeline-delete'].includes(operation)) {
       const opName = operation.slice('pipeline-'.length);
       const payload = {
         ...input,
@@ -750,10 +1102,12 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
       return { ok: false, message: 'Wait for the project operation to finish.' };
     }
 
-    if (['project-config', 'save-config', 'read-config-file', 'save-config-file', 'open', 'import-workspace'].includes(operation)) {
-      projectState.configUpdate = true;
+    if (['project-config', 'save-config', 'read-config-file', 'save-config-file', 'save-role-file', 'create-starter-workspace', 'open', 'import-workspace'].includes(operation)) {
       const writes = !['project-config', 'read-config-file'].includes(operation);
-      if (writes) projectState.editing = true;
+      if (writes) {
+        projectState.configUpdate = true;
+        projectState.editing = true;
+      }
       try {
         switch (operation) {
           case 'project-config':
@@ -766,6 +1120,37 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
             return await configuration(projectState, 'save-file', {
               role: input.role, content: input.content, revision: input.revision, configRevision: input.configRevision
             });
+          case 'save-role-file':
+            return await configuration(projectState, 'save-role-file', {
+              role: input.role,
+              ...(typeof input.path === 'string' ? { path: input.path } : {}),
+              ...(typeof input.content === 'string' ? { content: input.content } : {}),
+              ...(typeof input.revision === 'string' ? { revision: input.revision } : {}),
+              ...(input.useInherited === true ? { useInherited: true } : {}),
+              ...(input.ignoreFileRevision === true ? { ignoreFileRevision: true } : {}),
+              configRevision: typeof input.configRevision === 'string' ? input.configRevision : ''
+            });
+          case 'create-starter-workspace': {
+            const before = await configuration(projectState, 'read');
+            if (!before.ok) return before;
+            const kind = input.kind === 'blank' ? 'blank' : 'maintenance';
+            if (kind === 'maintenance' && sampleWorkspace && existsSync(sampleWorkspace)) {
+              const destName = 'Maintenance graph.zip';
+              const destPath = join(root, destName);
+              if (!existsSync(destPath)) {
+                await copyFile(sampleWorkspace, destPath);
+              }
+              return await configuration(projectState, 'save', {
+                config: { ...before.config, workspace: destName }, revision: before.revision
+              });
+            }
+            return await configuration(projectState, 'save-role-file', {
+              role: 'ontology',
+              path: 'ontology/model.ttl',
+              content: '@prefix ex: <https://example.org/model#> .\n@prefix owl: <http://www.w3.org/2002/07/owl#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n\nex:Asset a owl:Class ;\n    rdfs:label "Asset" .\n',
+              configRevision: before.revision
+            });
+          }
           case 'open': {
             const before = await configuration(projectState, 'read');
             if (!before.ok) return before;
@@ -817,8 +1202,10 @@ function createOntologyWorkbenchService({ engine, profile, dataHome, sample, res
       } catch (error) {
         return { ok: false, message: error.message };
       } finally {
-        projectState.configUpdate = false;
-        if (writes) projectState.editing = false;
+        if (writes) {
+          projectState.configUpdate = false;
+          projectState.editing = false;
+        }
       }
     }
 
@@ -1151,10 +1538,17 @@ async function readSourcesManifestRaw(root) {
     if (!parsed || typeof parsed !== 'object' || parsed.schemaVersion !== 1 || !Array.isArray(parsed.sources)) {
       throw new Error(`${SOURCES_MANIFEST} requires schemaVersion 1 and a sources array.`);
     }
-    return { exists: true, revision, sources: parsed.sources };
+    return {
+      exists: true,
+      revision,
+      sources: parsed.sources,
+      ignoredPaths: Array.isArray(parsed.ignoredPaths)
+        ? parsed.ignoredPaths.filter(p => typeof p === 'string' && p.trim()).map(normalizeSourceRel)
+        : []
+    };
   } catch (error) {
     if (error && error.code === 'ENOENT') {
-      return { exists: false, revision: '', sources: [] };
+      return { exists: false, revision: '', sources: [], ignoredPaths: [] };
     }
     throw error;
   }
@@ -1168,7 +1562,7 @@ async function listProjectSourcesFast(root, sessionProject) {
     return { ok: false, message: error.message };
   }
   const sources = [];
-  const coveredPaths = new Set();
+  const coveredPaths = new Set(manifest.ignoredPaths || []);
   const seenIds = new Set();
   for (const item of manifest.sources) {
     if (!item || typeof item !== 'object') continue;
@@ -1235,6 +1629,7 @@ async function listProjectSourcesFast(root, sessionProject) {
     ok: true,
     manifestExists: manifest.exists,
     revision: manifest.revision,
+    ignoredPaths: manifest.ignoredPaths || [],
     counts,
     sources
   };
@@ -1286,9 +1681,9 @@ async function saveProjectSourcesFast(root, input, sessionProject) {
       }
       let secretRef = null;
       if (raw.secretRef !== null && raw.secretRef !== undefined) {
-        if (typeof raw.secretRef !== 'object' || !['session', 'env', 'profile'].includes(raw.secretRef.kind)
+        if (typeof raw.secretRef !== 'object' || !['session', 'env'].includes(raw.secretRef.kind)
           || !/^[A-Za-z0-9._-]{1,64}$/.test(raw.secretRef.alias || '')) {
-          throw new Error('secretRef must specify kind (session|env|profile) and a safe alias.');
+          throw new Error('secretRef must specify kind (session|env) and a safe alias.');
         }
         secretRef = { kind: raw.secretRef.kind, alias: raw.secretRef.alias };
       }
@@ -1304,7 +1699,25 @@ async function saveProjectSourcesFast(root, input, sessionProject) {
         secretRef
       });
     }
-    const serialized = Buffer.from(JSON.stringify({ schemaVersion: 1, sources: cleanSources }, null, 2) + '\n', 'utf8');
+    const rawIgnored = Array.isArray(manifestInput.ignoredPaths)
+      ? manifestInput.ignoredPaths
+      : (current.ignoredPaths || []);
+    const cleanIgnoredSet = new Set();
+    for (const item of rawIgnored) {
+      if (typeof item !== 'string' || !item.trim()) continue;
+      const candidate = resolve(root, item.trim());
+      const target = await realpath(candidate).catch(() => null);
+      if (target && isWithinRoot(root, target)) {
+        cleanIgnoredSet.add(relativeProjectFile(root, target));
+      } else {
+        const norm = normalizeSourceRel(item.trim());
+        if (norm && !norm.includes('..') && !isAbsolute(norm)) cleanIgnoredSet.add(norm);
+      }
+    }
+    const cleanIgnored = [...cleanIgnoredSet].sort((a, b) => a.localeCompare(b));
+    const payload = { schemaVersion: 1, sources: cleanSources };
+    if (cleanIgnored.length > 0) payload.ignoredPaths = cleanIgnored;
+    const serialized = Buffer.from(JSON.stringify(payload, null, 2) + '\n', 'utf8');
     if (serialized.length > SOURCES_MANIFEST_MAX_BYTES) {
       throw new Error(`${SOURCES_MANIFEST} exceeds 64 KiB.`);
     }

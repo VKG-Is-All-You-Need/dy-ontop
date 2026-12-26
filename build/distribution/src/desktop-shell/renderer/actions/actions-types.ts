@@ -33,10 +33,20 @@ export type OntologyFunctionItem = {
 
 export type ActionColumnLockRow = {
   column: string
+  propertyIri?: string
+  datatypeIri?: string
+  jdbcType?: string
+  inputParam?: string
   updatable: boolean
   originalLocked: boolean
   nullSafe: boolean
+  required?: boolean
   derivedParam: string
+  versionIncrement?: boolean
+  isKey?: boolean
+  isTenant?: boolean
+  isVersion?: boolean
+  maxLength?: number
 }
 
 export type ActionParameterItem = {
@@ -55,11 +65,61 @@ export type ActionContractItem = {
   dialect: string
   dataSource: string
   table: string
+  targetRelation?: string
+  tenantColumn?: string
+  keyColumn?: string
+  versionColumn?: string
+  tenantPredicate?: string
+  keyPredicate?: string
+  versionPredicate?: string
+  keyParameter?: string
+  versionParameter?: string
+  policyIri?: string
+  allowedRoles?: string[]
+  visualEditable?: boolean
   sqlPreview: string
   functionGuards: string[]
   expectedOriginals: Record<string, string>
   parameters: ActionParameterItem[]
   columns: ActionColumnLockRow[]
+}
+
+export type VisualActionSpecPayload = {
+  actionIri: string
+  actionVersion: string
+  dataSource: string
+  dialect: string
+  targetClassIri: string
+  targetRelation: string
+  tenantColumn: string
+  tenantPredicate?: string
+  keyColumn: string
+  keyPredicate?: string
+  keyParameter?: string
+  concurrencyMode: UpdateConcurrencyMode
+  versionColumn?: string
+  versionPredicate?: string
+  versionParameter?: string
+  policyIri?: string
+  allowedRoles: string[]
+  functionGuards: string[]
+  columns: {
+    column: string
+    propertyIri?: string
+    datatypeIri?: string
+    updatable: boolean
+    originalLock: boolean
+    required: boolean
+    inputParam?: string
+    derivedParam?: string
+    maxLength?: number
+  }[]
+}
+
+export type FixtureColumnSpec = {
+  name: string
+  sqlType: string
+  primaryKey: boolean
 }
 
 export type ActionTestCaseSpec = {
@@ -70,6 +130,11 @@ export type ActionTestCaseSpec = {
   actorId: string
   roles: string[]
   inputs: Record<string, string>
+  inputDatatypes?: Record<string, string>
+  seedSql?: string[]
+  seedRows?: Record<string, string | null>[]
+  concurrentMutationSql?: string
+  concurrentRowPatch?: Record<string, string | null>
   expectedOutcome:
     | 'HAPPY_PATH'
     | 'FUNCTION_GUARD_REJECT'
@@ -87,6 +152,9 @@ export type ActionTestSuiteItem = {
   actionIri: string
   actionVersion: string
   dataSource: string
+  targetTable?: string
+  fixtureColumns?: FixtureColumnSpec[]
+  fixtureSchemaSql?: string[]
   cases: ActionTestCaseSpec[]
 }
 
@@ -188,6 +256,15 @@ export type ActionsDiffPayload = {
   writes: DiffRoleEntry
   shapes: DiffRoleEntry
 }
+
+export const ACTION_XSD_DATATYPES: readonly { label: string; value: string }[] = [
+  { label: 'xsd:string', value: 'http://www.w3.org/2001/XMLSchema#string' },
+  { label: 'xsd:decimal', value: 'http://www.w3.org/2001/XMLSchema#decimal' },
+  { label: 'xsd:integer', value: 'http://www.w3.org/2001/XMLSchema#integer' },
+  { label: 'xsd:boolean', value: 'http://www.w3.org/2001/XMLSchema#boolean' },
+  { label: 'xsd:date', value: 'http://www.w3.org/2001/XMLSchema#date' },
+  { label: 'xsd:dateTime', value: 'http://www.w3.org/2001/XMLSchema#dateTime' }
+]
 
 export function shortIriName(iri: string): string {
   const hash = iri.lastIndexOf('#')

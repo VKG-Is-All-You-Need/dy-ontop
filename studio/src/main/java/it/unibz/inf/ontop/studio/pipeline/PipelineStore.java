@@ -176,6 +176,29 @@ public final class PipelineStore {
         return root.relativize(target).toString().replace('\\', '/');
     }
 
+    public static boolean delete(Path projectRoot, String pipelineId) throws IOException {
+        Path root = StudioSourceSupport.projectRoot(projectRoot);
+        if (!PipelineSpec.isValidPipelineId(pipelineId)) {
+            throw new IllegalArgumentException("Invalid pipeline id: " + pipelineId);
+        }
+        boolean deleted = Files.deleteIfExists(pipelinePath(root, pipelineId));
+        deleted |= Files.deleteIfExists(draftPath(root, pipelineId));
+        deleted |= Files.deleteIfExists(StudioSourceSupport.projectLocalFile(root, PIPELINES_DIR + "/" + pipelineId + ".overrides.json"));
+        return deleted;
+    }
+
+    public static LoadedPipeline rename(Path projectRoot, String oldId, String newName, ObjectMapper mapper) throws Exception {
+        Path root = StudioSourceSupport.projectRoot(projectRoot);
+        LoadedPipeline loaded = load(root, oldId, mapper);
+        String cleanName = newName == null ? "" : newName.trim();
+        if (cleanName.isEmpty() || cleanName.length() > 160) {
+            throw new IllegalArgumentException("Pipeline name must be 1 to 160 characters.");
+        }
+        PipelineSpec renamed = new PipelineSpec(loaded.spec.id, cleanName, loaded.spec.description,
+                loaded.spec.nodes, loaded.spec.edges, loaded.spec.layout);
+        return save(root, renamed, loaded.revision, mapper);
+    }
+
     public static Path pipelinePath(Path root, String pipelineId) throws IOException {
         return StudioSourceSupport.projectLocalFile(root, PIPELINES_DIR + "/" + pipelineId + PIPELINE_SUFFIX);
     }

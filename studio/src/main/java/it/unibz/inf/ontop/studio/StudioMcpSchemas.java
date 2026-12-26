@@ -37,7 +37,8 @@ final class StudioMcpSchemas {
     private static final List<String> FUNCTION_ACTION_VIEWS = List.of(
             "summary", "functions", "actions", "test_suites", "draft_diff");
     private static final List<String> FUNCTION_ACTION_OPS = List.of(
-            "UPSERT_FUNCTION", "REMOVE_FUNCTION", "SET_CONCURRENCY_MODE");
+            "UPSERT_FUNCTION", "REMOVE_FUNCTION", "SET_CONCURRENCY_MODE",
+            "UPSERT_VISUAL_ACTION", "REMOVE_ACTION");
     private static final List<String> FUNCTION_KINDS = List.of("DERIVED_PROPERTY", "PRECONDITION_GUARD");
     private static final List<String> FUNCTION_INPUT_SOURCE_KINDS = List.of("PROPERTY_IRI", "ACTION_PARAM");
     private static final List<String> FUNCTION_RETURN_DATATYPES = List.of(
@@ -463,6 +464,12 @@ final class StudioMcpSchemas {
         addInteger(p, "maxCount", "Optional SHACL/OWL maxCount.", 0, 10000);
         addNumber(p, "minInclusive", "Optional numeric lower bound.");
         addNumber(p, "maxInclusive", "Optional numeric upper bound.");
+        addInteger(p, "minLength", "Optional SHACL sh:minLength.", 0, 10000);
+        addInteger(p, "maxLength", "Optional SHACL sh:maxLength.", 0, 10000);
+        p.putObject("inValues").put("type", "array")
+                .put("description", "Optional SHACL sh:in allowed literal values.")
+                .putObject("items").put("type", "string").put("description", "Allowed literal value.");
+        addString(p, "message", "Optional SHACL sh:message validation message.");
         addString(p, "pattern", "Optional SHACL regex pattern.");
         ((ArrayNode) obj.get("required")).add("propertyIri");
         return obj;
@@ -491,6 +498,12 @@ final class StudioMcpSchemas {
         addInteger(p, "maxCount", "Optional sh:maxCount.", 0, 10000);
         addNumber(p, "minInclusive", "Optional sh:minInclusive bound.");
         addNumber(p, "maxInclusive", "Optional sh:maxInclusive bound.");
+        addInteger(p, "minLength", "Optional sh:minLength bound.", 0, 10000);
+        addInteger(p, "maxLength", "Optional sh:maxLength bound.", 0, 10000);
+        p.putObject("inValues").put("type", "array")
+                .put("description", "Optional sh:in allowed literal values.")
+                .putObject("items").put("type", "string").put("description", "Allowed literal value.");
+        addString(p, "message", "Optional sh:message validation message.");
         addString(p, "pattern", "Optional sh:pattern regex.");
         ((ArrayNode) obj.get("required")).add("pathIri");
         return obj;
@@ -533,9 +546,11 @@ final class StudioMcpSchemas {
         ObjectNode p = (ObjectNode) op.get("properties");
         ArrayNode req = (ArrayNode) op.get("required");
         addEnumString(p, "op", "Operation type.", FUNCTION_ACTION_OPS);
-        p.set("spec", ontologyFunctionSpecSchema("Function specification required for UPSERT_FUNCTION."));
+        addOpenMap(p, "spec",
+                "Function spec (UPSERT_FUNCTION) or visual Action contract spec (UPSERT_VISUAL_ACTION).");
         addString(p, "id", "Function id required for REMOVE_FUNCTION.");
-        addString(p, "actionIri", "Exact Action IRI to update for SET_CONCURRENCY_MODE.");
+        addString(p, "actionIri", "Exact Action IRI to update or remove (SET_CONCURRENCY_MODE, REMOVE_ACTION).");
+        addString(p, "actionVersion", "Optional Action version for REMOVE_ACTION.");
         addEnumString(p, "concurrencyMode", "Concurrency mode required for SET_CONCURRENCY_MODE.", CONCURRENCY_MODES);
         req.add("op");
         return op;
@@ -575,6 +590,10 @@ final class StudioMcpSchemas {
         addString(p, "actionIri", "Target Action IRI under test.");
         addString(p, "actionVersion", "Action version string (default 1.0.0).");
         addString(p, "dataSource", "Logical data source name (default orders).");
+        addString(p, "targetTable", "Optional structured table name (schema.table) used when fixtureSchemaSql is omitted.");
+        p.putObject("fixtureColumns").put("type", "array")
+                .put("description", "Optional structured fixture table columns used to compile DuckDB CREATE TABLE DDL.")
+                .set("items", fixtureColumnSchema());
         p.putObject("fixtureSchemaSql").put("type", "array")
                 .put("description", "DDL statements creating sandbox DuckDB schema and tables.")
                 .putObject("items").put("type", "string").put("description", "Single SQL DDL statement.");
@@ -602,8 +621,13 @@ final class StudioMcpSchemas {
         p.putObject("seedSql").put("type", "array")
                 .put("description", "INSERT statements seeding sandbox fixtures.")
                 .putObject("items").put("type", "string").put("description", "Single SQL seed statement.");
+        p.putObject("seedRows").put("type", "array")
+                .put("description", "Optional structured seed rows (column -> value or null) used when seedSql is omitted.")
+                .putObject("items").put("type", "object").put("description", "Column name to lexical value (or null) map.");
         addString(p, "concurrentMutationSql",
                 "Optional SQL mutation executed between preflight and apply for CONCURRENT_MODIFICATION_CONFLICT tests.");
+        addOpenMap(p, "concurrentRowPatch",
+                "Optional structured column-to-value patch simulating a concurrent database edit before apply.");
         addEnumString(p, "expectedOutcome", "Expected sandbox execution outcome.", EXPECTED_OUTCOMES);
         addString(p, "expectedViolationCode", "Optional expected guard violation code.");
         p.putObject("expectedConflictColumns").put("type", "array")
@@ -611,6 +635,16 @@ final class StudioMcpSchemas {
                 .putObject("items").put("type", "string").put("description", "SQL column name.");
         req.add("id").add("targetIri").add("expectedOutcome");
         return tc;
+    }
+
+    private static ObjectNode fixtureColumnSchema() {
+        ObjectNode obj = closedObjectWithDescription("Structured sandbox fixture column definition.");
+        ObjectNode p = (ObjectNode) obj.get("properties");
+        addString(p, "name", "Lowercase SQL column identifier.");
+        addString(p, "sqlType", "Safe DuckDB column type (for example VARCHAR, INTEGER, DECIMAL(10, 2)).");
+        addBoolean(p, "primaryKey", "True when the column is part of the fixture table primary key.");
+        ((ArrayNode) obj.get("required")).add("name").add("sqlType");
+        return obj;
     }
 
     private static ObjectNode closedObject() {

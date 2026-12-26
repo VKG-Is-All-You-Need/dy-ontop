@@ -109,6 +109,17 @@ public final class TBoxGraphProjector {
                     if (minInc != null) detail.put("minInclusive", minInc);
                     Double maxInc = firstDouble(shapesModel, pn, SHACL.MAX_INCLUSIVE);
                     if (maxInc != null) detail.put("maxInclusive", maxInc);
+                    Integer minLen = firstInt(shapesModel, pn, SHACL.MIN_LENGTH);
+                    if (minLen != null) detail.put("minLength", minLen);
+                    Integer maxLen = firstInt(shapesModel, pn, SHACL.MAX_LENGTH);
+                    if (maxLen != null) detail.put("maxLength", maxLen);
+                    List<String> inVals = firstRdfListLiterals(shapesModel, pn, SHACL.IN);
+                    if (!inVals.isEmpty()) {
+                        ArrayNode inArr = detail.putArray("inValues");
+                        inVals.forEach(inArr::add);
+                    }
+                    String msg = firstLiteral(shapesModel, pn, SHACL.MESSAGE);
+                    if (!msg.isEmpty()) detail.put("message", msg);
                     String pat = firstLiteral(shapesModel, pn, SHACL.PATTERN);
                     if (!pat.isEmpty()) detail.put("pattern", pat);
                     shaclDetailByClassProp.put(key, detail);
@@ -249,6 +260,10 @@ public final class TBoxGraphProjector {
                 if (shDetail != null) {
                     if (shDetail.has("minInclusive")) attr.put("minInclusive", shDetail.path("minInclusive").asDouble());
                     if (shDetail.has("maxInclusive")) attr.put("maxInclusive", shDetail.path("maxInclusive").asDouble());
+                    if (shDetail.has("minLength")) attr.put("minLength", shDetail.path("minLength").asInt());
+                    if (shDetail.has("maxLength")) attr.put("maxLength", shDetail.path("maxLength").asInt());
+                    if (shDetail.has("inValues")) attr.set("inValues", shDetail.path("inValues").deepCopy());
+                    if (shDetail.has("message")) attr.put("message", shDetail.path("message").asText());
                     if (shDetail.has("pattern")) attr.put("pattern", shDetail.path("pattern").asText());
                 }
             }
@@ -465,6 +480,25 @@ public final class TBoxGraphProjector {
             if (st.getObject() instanceof IRI) return st.getObject().stringValue();
         }
         return "";
+    }
+
+    private static List<String> firstRdfListLiterals(Model model, Resource subj, IRI pred) {
+        List<String> out = new ArrayList<>();
+        for (Statement st : model.filter(subj, pred, null)) {
+            if (st.getObject() instanceof Resource) {
+                List<Value> vals = new ArrayList<>();
+                try {
+                    org.eclipse.rdf4j.model.util.RDFCollections.asValues(model, (Resource) st.getObject(), vals);
+                    for (Value v : vals) {
+                        out.add(v.stringValue());
+                    }
+                    if (!out.isEmpty()) break;
+                } catch (Exception ignored) {
+                    // Ignore malformed custom SHACL sh:in list during graph projection.
+                }
+            }
+        }
+        return out;
     }
 
     private static String firstLiteral(Model model, Resource subj, IRI pred) {

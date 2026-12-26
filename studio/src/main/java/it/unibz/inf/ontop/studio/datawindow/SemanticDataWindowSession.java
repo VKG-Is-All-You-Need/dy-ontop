@@ -239,7 +239,7 @@ public final class SemanticDataWindowSession {
             result.set("documentReview", review);
             for (JsonNode choice : review.path("choices")) {
                 String choiceId = choice.path("choiceId").asText("");
-                String anchorKey = sha256Hex(spec.id + "\ndoc\n" + choiceId + "\n" + choice.path("sectionIri").asText(""));
+                String anchorKey = docChoiceAnchorKey(spec.id, choiceId, choice.path("sectionIri").asText(""));
                 if (overrides != null && overrides.byAnchor.containsKey(anchorKey)) {
                     OverrideStore.OverrideEntry ov = overrides.byAnchor.get(anchorKey);
                     if ("REJECT_ROW".equals(ov.decision)) {
@@ -1147,6 +1147,12 @@ public final class SemanticDataWindowSession {
         int slash = iri.lastIndexOf('/');
         int idx = Math.max(hash, slash);
         return idx >= 0 && idx + 1 < iri.length() ? iri.substring(idx + 1) : iri;
+    }
+
+    public static String docChoiceAnchorKey(String pipelineId, String choiceId, String sectionIri) {
+        return sha256Hex((pipelineId == null ? "" : pipelineId)
+                + "\ndoc\n" + (choiceId == null ? "" : choiceId)
+                + "\n" + (sectionIri == null ? "" : sectionIri));
     }
 
     public static String sha256Hex(String text) {

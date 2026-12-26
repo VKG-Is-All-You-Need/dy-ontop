@@ -21,11 +21,13 @@ import {
   FileDiff,
   FolderOpen,
   LayoutGrid,
+  Pencil,
   Play,
   Plus,
   Rocket,
   Save,
-  Sparkles
+  Sparkles,
+  Trash2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -45,6 +47,9 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { ProjectFilePicker } from '../common/ProjectFilePicker'
+import { resolveNamespaceAndPrefix } from '../common/AutoIriInput'
+import type { ColumnOption } from '../common/ColumnMultiSelectChips'
 import type { Request, Result } from '../OntologyWorkspace'
 import type { WorkbenchContextCapsule } from '../context-bus/workbench-context-bus'
 import { PipelineDiffDrawer } from './PipelineDiffDrawer'
@@ -171,6 +176,7 @@ export function PipelineBuilderPane({
   preview,
   busy,
   onSelectPipeline,
+  onReloadPipelines,
   onSelectNode,
   onChangePipeline,
   onSavePipeline,
@@ -193,6 +199,7 @@ export function PipelineBuilderPane({
   preview: PipelinePreviewPayload | null
   busy: boolean
   onSelectPipeline: (pipelineId: string) => void
+  onReloadPipelines?: (nextPipelineId?: string) => void
   onSelectNode: (nodeId: string | null) => void
   onChangePipeline: (next: PipelineSpec) => void
   onSavePipeline: (overrideSpec?: PipelineSpec) => Promise<void>
@@ -212,6 +219,17 @@ export function PipelineBuilderPane({
   const [draftRevision, setDraftRevision] = useState('')
   const [acceptingDraft, setAcceptingDraft] = useState(false)
   const [sources, setSources] = useState<{ id: string; label: string; category: string }[]>([])
+  const [sourceColumnsById, setSourceColumnsById] = useState<Record<string, ColumnOption[]>>({})
+  const [sourceTablesById, setSourceTablesById] = useState<Record<string, string[]>>({})
+  const [vocabClasses, setVocabClasses] = useState<Array<{ iri: string; label: string }>>([])
+  const [vocabProperties, setVocabProperties] = useState<Array<{ iri: string; label: string }>>([])
+  const [primaryNs, setPrimaryNs] = useState('https://example.org/maintenance#')
+  const [newPipeDialog, setNewPipeDialog] = useState(false)
+  const [newPipeName, setNewPipeName] = useState('')
+  const [renameDialog, setRenameDialog] = useState(false)
+  const [renameValue, setRenameValue] = useState('')
+  const [deleteDialog, setDeleteDialog] = useState(false)
+  const [uploadedImportFile, setUploadedImportFile] = useState('')
 
   // Preserve direct "Choose source folder" ImportPanel dialog trigger for existing web smoke coverage.
   const [folderDialog, setFolderDialog] = useState(false)
@@ -232,10 +250,67 @@ export function PipelineBuilderPane({
       const list = ((res as unknown as { sources?: { id: string; label: string; category: string }[] }).sources) ?? []
       setSources(list)
     })
+    void request('modeler-scene').then((res) => {
+      if (!active || !res.ok) return
+      const anyRes = res as unknown as {
+        prefixes?: Record<string, string>
+        nodes?: Array<{ iri: string; label?: string }>
+        dataProperties?: Array<{ iri: string; label?: string }>
+        objectProperties?: Array<{ iri: string; label?: string }>
+      }
+      if (anyRes.prefixes) setPrimaryNs(resolveNamespaceAndPrefix(anyRes.prefixes).namespace)
+      if (Array.isArray(anyRes.nodes)) setVocabClasses(anyRes.nodes.map(n => ({ iri: n.iri, label: n.label || n.iri })))
+      const props = [...(anyRes.dataProperties ?? []), ...(anyRes.objectProperties ?? [])]
+      setVocabProperties(props.map(p => ({ iri: p.iri, label: p.label || p.iri })))
+    })
     return () => {
       active = false
     }
   }, [request])
+
+  // Lazy-probe catalog columns/tables when user opens inspector on a node bound to a source.
+  const selectedNodeForSchema = pipeline?.nodes.find((n) => n.id === selectedNodeId) ?? null
+  useEffect(() => {
+    if (!inspectorOpen || !pipeline || !selectedNodeForSchema) return
+    const srcIds = new Set<string>()
+    const visit = (id: string, seen: Set<string>): void => {
+      if (seen.has(id)) return
+      seen.add(id)
+      const n = pipeline.nodes.find(x => x.id === id)
+      if (!n) return
+      if (n.kind === 'source' && typeof n.config?.sourceId === 'string' && n.config.sourceId) {
+        srcIds.add(n.config.sourceId)
+      }
+      for (const e of pipeline.edges) {
+        if (e.target === id && e.track === 'sql-relation') visit(e.source, seen)
+      }
+    }
+    visit(selectedNodeForSchema.id, new Set())
+    for (const sId of srcIds) {
+      if (sourceColumnsById[sId] || sourceTablesById[sId]) continue
+      void request('source-catalog', { sourceId: sId }).then((res) => {
+        if (!res.ok) return
+        const anyRes = res as unknown as {
+          category?: string
+          items?: Record<string, unknown>[]
+        }
+        if (anyRes.category === 'vkg-jdbc') {
+          const tables = (anyRes.items ?? [])
+            .map(it => String(it.name ?? it.table ?? ''))
+            .filter(Boolean)
+          setSourceTablesById(prev => ({ ...prev, [sId]: tables }))
+        } else {
+          const cols = (anyRes.items ?? [])
+            .map(it => ({
+              name: String(it.columnName ?? it.column ?? it.column_name ?? it.name ?? ''),
+              type: String(it.columnType ?? it.type ?? '')
+            }))
+            .filter(c => c.name)
+          setSourceColumnsById(prev => ({ ...prev, [sId]: cols }))
+        }
+      })
+    }
+  }, [inspectorOpen, pipeline, request, selectedNodeForSchema, sourceColumnsById, sourceTablesById])
 
   const pipelineRef = useRef(pipeline)
   pipelineRef.current = pipeline
@@ -429,6 +504,11 @@ export function PipelineBuilderPane({
       setFolderDialog(false)
       setImportPreview(result)
       setImportSources(selection ?? {})
+      const dirSlug = (chosenDir || importDir || 'workspace')
+        .replace(/^\.\/?/, '')
+        .replace(/[^A-Za-z0-9_-]+/g, '-')
+        .replace(/^-|-$/g, '')
+      setOutputZipPath(`${dirSlug || 'workspace'}.zip`)
     } else if (!result.ok) {
       setImportError(result.message ?? t('Could not read the source folder.', '无法读取资料目录。'))
     }
@@ -449,23 +529,152 @@ export function PipelineBuilderPane({
 
   const selectedNode = pipeline?.nodes.find((n) => n.id === selectedNodeId) ?? null
 
+  const computeNodeColumns = useCallback(
+    (nodeId: string, seen = new Set<string>()): ColumnOption[] => {
+      if (!pipeline || seen.has(nodeId)) return []
+      seen.add(nodeId)
+      const n = pipeline.nodes.find(x => x.id === nodeId)
+      if (!n) return []
+      const map = new Map<string, ColumnOption>()
+      const addAll = (items: ColumnOption[]): void => {
+        for (const it of items) {
+          if (it.name && !map.has(it.name)) map.set(it.name, it)
+        }
+      }
+      if (n.kind === 'source') {
+        const sid = String(n.config?.sourceId ?? '')
+        addAll(sourceColumnsById[sid] ?? [])
+        if (preview?.columns) addAll(preview.columns.map(c => ({ name: c })))
+        return [...map.values()]
+      }
+      for (const e of pipeline.edges) {
+        if (e.target === nodeId && e.track === 'sql-relation') {
+          addAll(computeNodeColumns(e.source, new Set(seen)))
+        }
+      }
+      if (Array.isArray(n.config?.keptColumns) && (n.config.keptColumns as unknown[]).length > 0) {
+        const kept = new Set((n.config.keptColumns as unknown[]).map(String))
+        for (const k of [...map.keys()]) {
+          if (!kept.has(k)) map.delete(k)
+        }
+      }
+      if (typeof n.config?.newColumn === 'string' && n.config.newColumn.trim()) {
+        map.set(n.config.newColumn.trim(), { name: n.config.newColumn.trim(), type: 'FLATTENED' })
+      }
+      if (Array.isArray(n.config?.addedColumns)) {
+        for (const ac of n.config.addedColumns as Array<{ name?: string }>) {
+          if (ac?.name) map.set(ac.name, { name: ac.name, type: 'COMPUTED' })
+        }
+      }
+      if (Array.isArray(n.config?.alignedColumns)) {
+        map.clear()
+        for (const ac of n.config.alignedColumns as Array<{ name?: string; castType?: string }>) {
+          if (ac?.name) map.set(ac.name, { name: ac.name, type: ac.castType || 'ALIGNED' })
+        }
+      }
+      if (Array.isArray(n.config?.hiddenColumns)) {
+        for (const h of n.config.hiddenColumns as unknown[]) map.delete(String(h))
+      }
+      return [...map.values()]
+    },
+    [pipeline, preview?.columns, sourceColumnsById]
+  )
+
+  const upstreamInputsForSelected = useMemo(() => {
+    if (!pipeline || !selectedNode) return []
+    return pipeline.edges
+      .filter(e => e.target === selectedNode.id && e.track === 'sql-relation')
+      .map(e => pipeline.nodes.find(n => n.id === e.source))
+      .filter((n): n is PipelineNodeSpec => Boolean(n))
+      .map(n => ({ id: n.id, label: n.label }))
+  }, [pipeline, selectedNode])
+
+  const branchColsByNodeId = useMemo(() => {
+    const out: Record<string, ColumnOption[]> = {}
+    for (const inp of upstreamInputsForSelected) {
+      out[inp.id] = computeNodeColumns(inp.id)
+    }
+    return out
+  }, [computeNodeColumns, upstreamInputsForSelected])
+
+  const upstreamColsForSelected = useMemo(() => {
+    if (!selectedNode) return []
+    if (selectedNode.kind === 'source') {
+      const sid = String(selectedNode.config?.sourceId ?? '')
+      const base = sourceColumnsById[sid] ?? []
+      if (base.length > 0) return base
+    }
+    const cols = computeNodeColumns(selectedNode.id)
+    if (cols.length > 0) return cols
+    return (preview?.columns ?? []).map(name => ({ name }))
+  }, [computeNodeColumns, preview?.columns, selectedNode, sourceColumnsById])
+
+  const handleCreatePipeline = async (): Promise<void> => {
+    const label = newPipeName.trim()
+    if (!label) return
+    const slug = label
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || `pipeline-${Date.now().toString(36)}`
+    const res = await request('pipeline-create', { pipelineId: slug, name: label })
+    if (res.ok) {
+      setNewPipeDialog(false)
+      setNewPipeName('')
+      onReloadPipelines?.(slug)
+    }
+  }
+
+  const handleRenamePipeline = async (): Promise<void> => {
+    if (!pipeline || !renameValue.trim()) return
+    const res = await request('pipeline-rename', { pipelineId: pipeline.id, name: renameValue.trim() })
+    if (res.ok) {
+      setRenameDialog(false)
+      onReloadPipelines?.(pipeline.id)
+    }
+  }
+
+  const handleDeletePipeline = async (): Promise<void> => {
+    if (!pipeline) return
+    const res = await request('pipeline-delete', { pipelineId: pipeline.id })
+    if (res.ok) {
+      setDeleteDialog(false)
+      onReloadPipelines?.(undefined)
+    }
+  }
+
   return (
     <div data-pipeline-builder="" className="flex shrink-0 flex-col border-b border-border bg-background">
       {/* Compact toolbar */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-card/60 px-3 py-1.5">
         {pipelines.length > 0 && pipeline ? (
-          <Select value={pipeline.id} onValueChange={onSelectPipeline}>
-            <SelectTrigger className="h-7 w-auto min-w-[14rem] max-w-[18rem] text-xs" aria-label={t('Select pipeline', '选择管道')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {pipelines.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}{p.synthesized ? (chinese ? '（引导）' : ' (starter)') : ''}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-1">
+            <Select value={pipeline.id} onValueChange={onSelectPipeline}>
+              <SelectTrigger className="h-7 w-auto min-w-[13rem] max-w-[17rem] text-xs" aria-label={t('Select pipeline', '选择管道')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {pipelines.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}{p.synthesized ? (chinese ? '（引导）' : ' (starter)') : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button type="button" size="sm" variant="ghost" className="h-7 px-1.5" data-pipeline-create="" title={t('New Pipeline', '新建管道')} onClick={() => { setNewPipeName(''); setNewPipeDialog(true) }}>
+              <Plus size={13} />
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="h-7 px-1.5" title={t('Rename Pipeline', '重命名管道')} onClick={() => { setRenameValue(pipeline.name); setRenameDialog(true) }}>
+              <Pencil size={12} />
+            </Button>
+            {!synthesized ? (
+              <Button type="button" size="sm" variant="ghost" className="h-7 px-1.5 text-destructive hover:text-destructive" title={t('Delete Pipeline', '删除管道')} onClick={() => setDeleteDialog(true)}>
+                <Trash2 size={12} />
+              </Button>
+            ) : null}
+          </div>
         ) : null}
 
         {synthesized ? (
@@ -659,6 +868,27 @@ export function PipelineBuilderPane({
               ))}
             </div>
           ) : null}
+          {importPreview?.choose?.map(({ role, options }) => (
+            <div key={role} className="flex items-center gap-1.5" data-pipeline-import-choose={role}>
+              <span className="text-[11px] font-medium text-muted-foreground">{role}:</span>
+              <Select
+                value={importSources[role]}
+                onValueChange={(value) => void inspectImportFolder({ ...importSources, [role]: value })}
+                disabled={importBusy}
+              >
+                <SelectTrigger className="h-6 w-44 text-[11px]" aria-label={role}>
+                  <SelectValue placeholder={t('Choose a file', '请选择文件')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {options.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {value}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ))}
           {importPreview?.ready ? (
             <Button
               type="button"
@@ -667,10 +897,7 @@ export function PipelineBuilderPane({
               disabled={importBusy}
               onClick={() => {
                 if (nativeDialogs) void saveImportedZip()
-                else {
-                  setOutputZipPath('workspace.zip')
-                  setSaveZipDialog(true)
-                }
+                else setSaveZipDialog(true)
               }}
             >
               {t('Save and open workspace', '保存并打开工作区')}
@@ -733,6 +960,13 @@ export function PipelineBuilderPane({
           <PipelineNodeInspector
             node={selectedNode}
             sources={sources}
+            sourceTables={sourceTablesById[String(selectedNode.config?.sourceId ?? '')] ?? []}
+            upstreamColumns={upstreamColsForSelected}
+            upstreamInputs={upstreamInputsForSelected}
+            branchColumnsByNodeId={branchColsByNodeId}
+            vocabClasses={vocabClasses}
+            vocabProperties={vocabProperties}
+            primaryNamespace={primaryNs}
             chinese={chinese}
             onUpdateNode={(updated) => {
               onChangePipeline({
@@ -801,6 +1035,22 @@ export function PipelineBuilderPane({
                 </button>
               ))}
             </div>
+            <div className="space-y-1 border-t border-border pt-2">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                {t('Or upload a file into the selected folder', '或直接上传文件到所选目录')}
+              </span>
+              <ProjectFilePicker
+                projectId={projectId}
+                request={request}
+                value={uploadedImportFile}
+                onChange={setUploadedImportFile}
+                targetDir={importDir === '.' ? '' : importDir}
+                chinese={chinese}
+                allowManualPath={false}
+                compact
+                dataTestId="pipeline-folder-upload"
+              />
+            </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setFolderDialog(false)}>
                 {t('Cancel', '取消')}
@@ -838,6 +1088,51 @@ export function PipelineBuilderPane({
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={newPipeDialog} onOpenChange={setNewPipeDialog}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('New Pipeline', '新建管道')}</DialogTitle>
+            <DialogDescription>{t('Enter a name for the new dual-track pipeline.', '输入新双轨管道的名称（ID 将自动生成）。')}</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-3" onSubmit={e => { e.preventDefault(); void handleCreatePipeline() }}>
+            <Input value={newPipeName} onChange={e => setNewPipeName(e.target.value)} placeholder={t('Telemetry Cleanup Pipeline', '遥测清洗管道')} required />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setNewPipeDialog(false)}>{t('Cancel', '取消')}</Button>
+              <Button type="submit" disabled={!newPipeName.trim()}>{t('Create', '创建')}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={renameDialog} onOpenChange={setRenameDialog}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('Rename Pipeline', '重命名管道')}</DialogTitle>
+          </DialogHeader>
+          <form className="space-y-3" onSubmit={e => { e.preventDefault(); void handleRenamePipeline() }}>
+            <Input value={renameValue} onChange={e => setRenameValue(e.target.value)} required />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setRenameDialog(false)}>{t('Cancel', '取消')}</Button>
+              <Button type="submit" disabled={!renameValue.trim()}>{t('Rename', '重命名')}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteDialog} onOpenChange={setDeleteDialog}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('Delete Pipeline?', '确认删除管道？')}</DialogTitle>
+            <DialogDescription>
+              {t(`This removes "${pipeline?.name ?? ''}" and its overrides from .dyontop/pipelines/.`, `将从 .dyontop/pipelines/ 删除「${pipeline?.name ?? ''}」及其覆写记录。`)}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDeleteDialog(false)}>{t('Cancel', '取消')}</Button>
+            <Button type="button" variant="destructive" onClick={() => void handleDeletePipeline()}>{t('Delete', '删除')}</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -35,6 +35,42 @@ public final class PipelineCommandHandler {
         switch (op) {
             case "list":
                 return list(root, mapper);
+            case "create": {
+                String newId = request.path("pipelineId").asText(request.path("id").asText("")).trim();
+                String newName = request.path("name").asText("").trim();
+                if (!PipelineSpec.isValidPipelineId(newId)) {
+                    throw new IllegalArgumentException("Invalid pipeline id: " + newId);
+                }
+                if (newName.isEmpty()) newName = newId;
+                java.nio.file.Path existingPath = PipelineStore.pipelinePath(root, newId);
+                if (java.nio.file.Files.exists(existingPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IllegalArgumentException("Pipeline already exists: " + newId);
+                }
+                PipelineSpec starter = PipelineStore.synthesizeStarter(root, mapper);
+                PipelineSpec created = new PipelineSpec(newId, newName, starter.description,
+                        starter.nodes, starter.edges, starter.layout);
+                PipelineStore.LoadedPipeline saved = PipelineStore.save(root, created, "", mapper);
+                ObjectNode out = mapper.createObjectNode().put("ok", true).put("pipelineId", saved.spec.id)
+                        .put("revision", saved.revision);
+                out.set("spec", saved.spec.toJson(mapper));
+                out.set("pipelines", list(root, mapper).path("pipelines"));
+                return out;
+            }
+            case "rename": {
+                String newName = request.path("name").asText("").trim();
+                PipelineStore.LoadedPipeline saved = PipelineStore.rename(root, pipelineId, newName, mapper);
+                ObjectNode out = mapper.createObjectNode().put("ok", true).put("pipelineId", saved.spec.id)
+                        .put("name", saved.spec.name).put("revision", saved.revision);
+                out.set("pipelines", list(root, mapper).path("pipelines"));
+                return out;
+            }
+            case "delete": {
+                boolean deleted = PipelineStore.delete(root, pipelineId);
+                ObjectNode out = mapper.createObjectNode().put("ok", true).put("pipelineId", pipelineId)
+                        .put("deleted", deleted);
+                out.set("pipelines", list(root, mapper).path("pipelines"));
+                return out;
+            }
             case "compile": {
                 PipelineStore.LoadedPipeline loaded = resolvePipelineOrInline(root, pipelineId, request, mapper);
                 OverrideStore.LoadedOverrides overrides = OverrideStore.load(root, loaded.spec.id, mapper);
@@ -533,6 +569,41 @@ public final class PipelineCommandHandler {
                 if (c.isTextual() && !c.asText().isBlank()) approvedChoices.add(c.asText().trim());
             }
         }
+        // Automatically fold in PATCH_AND_ACCEPT document review overrides stored in OverrideStore.
+        JsonNode reviewChoices = preview.path("documentReview").path("choices");
+        Map<String, JsonNode> choiceById = new LinkedHashMap<>();
+        Set<String> rejectedChoices = new LinkedHashSet<>();
+        if (reviewChoices.isArray()) {
+            for (JsonNode choice : reviewChoices) {
+                String choiceId = choice.path("choiceId").asText("").trim();
+                if (choiceId.isEmpty()) continue;
+                choiceById.put(choiceId, choice);
+                String sectionIri = choice.path("sectionIri").asText("");
+                String anchorKey = SemanticDataWindowSession.docChoiceAnchorKey(loaded.spec.id, choiceId, sectionIri);
+                OverrideStore.OverrideEntry ov = overrides.byAnchor.get(anchorKey);
+                if (ov != null) {
+                    if ("PATCH_AND_ACCEPT".equals(ov.decision)) {
+                        approvedChoices.add(choiceId);
+                    } else if ("REJECT_ROW".equals(ov.decision)) {
+                        rejectedChoices.add(choiceId);
+                    }
+                }
+            }
+            // Transitively include non-rejected prerequisite entity choices so PROV-O materialization succeeds.
+            List<String> queue = new ArrayList<>(approvedChoices);
+            while (!queue.isEmpty()) {
+                String id = queue.remove(queue.size() - 1);
+                JsonNode choice = choiceById.get(id);
+                if (choice == null || !choice.path("requires").isArray()) continue;
+                for (JsonNode req : choice.path("requires")) {
+                    String reqId = req.asText("").trim();
+                    if (!reqId.isEmpty() && !rejectedChoices.contains(reqId) && approvedChoices.add(reqId)) {
+                        queue.add(reqId);
+                    }
+                }
+            }
+            approvedChoices.removeAll(rejectedChoices);
+        }
         String existingFacts = "";
         Path factsTarget = StudioSourceSupport.projectLocalFile(root, factsRel);
         if (java.nio.file.Files.isRegularFile(factsTarget, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
@@ -589,6 +660,7 @@ public final class PipelineCommandHandler {
                 .put("lensesFile", lensesRel)
                 .put("lensesBytes", lensesContent.getBytes(java.nio.charset.StandardCharsets.UTF_8).length)
                 .put("factsUpdated", wroteFacts)
+                .put("approvedChoiceCount", approvedChoices.size())
                 .put("shapesUpdated", wroteShapes)
                 .put("manifestLensesBound", manifestLensesBound)
                 .put("ontopValidated", preview.path("ontopValidated").asBoolean(false))

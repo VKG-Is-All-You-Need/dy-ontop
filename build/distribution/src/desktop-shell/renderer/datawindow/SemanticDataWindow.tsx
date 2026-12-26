@@ -11,6 +11,7 @@ import {
   Check,
   Filter,
   History,
+  Pencil,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import type { WorkbenchContextCapsule } from '../context-bus/workbench-context-bus'
 import type {
   ColumnQuality,
@@ -74,6 +76,8 @@ export function SemanticDataWindow({
 }): React.JSX.Element {
   const t = (en: string, zh: string): string => (chinese ? zh : en)
   const [editsByAnchor, setEditsByAnchor] = useState<Record<string, Record<string, string>>>({})
+  const [editingPrimaryRow, setEditingPrimaryRow] = useState<string | null>(null)
+  const [editAllColsByAnchor, setEditAllColsByAnchor] = useState<Record<string, boolean>>({})
   const scrollParentRef = useRef<HTMLDivElement | null>(null)
 
   const columns = preview?.columns ?? EMPTY_COLUMNS
@@ -99,13 +103,66 @@ export function SemanticDataWindow({
       {
         id: 'status',
         header: () => t('State', '状态'),
-        cell: ({ row }) => (
-          <span
-            className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-medium ${statusBadgeClass(row.original.status)}`}
-          >
-            {row.original.status}
-          </span>
-        )
+        cell: ({ row }) => {
+          const isEditing = editingPrimaryRow === row.original.rowAnchorKey
+          return (
+            <div className="flex items-center gap-1">
+              <span
+                className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-medium ${statusBadgeClass(row.original.status)}`}
+              >
+                {row.original.status}
+              </span>
+              {!isEditing ? (
+                <button
+                  type="button"
+                  title={t('Edit row inline', '行内编辑覆写')}
+                  data-dw-primary-edit={row.original.rowAnchorKey}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  onClick={() => setEditingPrimaryRow(row.original.rowAnchorKey)}
+                >
+                  <Pencil size={11} />
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    title={t('Save override', '保存覆写')}
+                    className="rounded p-0.5 text-emerald-600 hover:bg-emerald-500/15"
+                    onClick={() => {
+                      const patches = editsByAnchor[row.original.rowAnchorKey] ?? {}
+                      if (Object.keys(patches).length > 0) {
+                        void onSaveOverride({ row: row.original, patches, decision: 'PATCH_AND_ACCEPT' })
+                      }
+                      setEditingPrimaryRow(null)
+                    }}
+                  >
+                    <Check size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    title={t('Cancel edit', '取消编辑')}
+                    className="rounded p-0.5 text-muted-foreground hover:bg-accent"
+                    onClick={() => setEditingPrimaryRow(null)}
+                  >
+                    <X size={12} />
+                  </button>
+                </>
+              )}
+              {row.original.status === 'HumanModified' ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  title={t('Revert override', '撤销覆写')}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  onClick={() => void onSaveOverride({ row: row.original, patches: {}, decision: 'REVERT' })}
+                >
+                  <RotateCcw size={11} />
+                </button>
+              ) : null}
+            </div>
+          )
+        }
       }
     ]
     for (const col of columns) {
@@ -113,9 +170,35 @@ export function SemanticDataWindow({
         id: col,
         header: () => col,
         cell: ({ row }) => {
+          const isEditing = editingPrimaryRow === row.original.rowAnchorKey
+          if (isEditing) {
+            const pending = editsByAnchor[row.original.rowAnchorKey]
+            const draftVal =
+              pending && Object.prototype.hasOwnProperty.call(pending, col)
+                ? pending[col]
+                : (row.original.cells?.[col] ?? '')
+            return (
+              <Input
+                className="h-6 min-w-[5rem] font-mono text-[11px]"
+                value={draftVal}
+                onChange={e =>
+                  setEditsByAnchor(prev => ({
+                    ...prev,
+                    [row.original.rowAnchorKey]: {
+                      ...(prev[row.original.rowAnchorKey] ?? {}),
+                      [col]: e.target.value
+                    }
+                  }))
+                }
+              />
+            )
+          }
           const val = row.original.cells?.[col]
           return (
-            <span className={val === null || val === undefined || val === '' ? 'italic text-muted-foreground' : 'font-mono'}>
+            <span
+              className={val === null || val === undefined || val === '' ? 'cursor-text italic text-muted-foreground' : 'cursor-text font-mono'}
+              onDoubleClick={() => setEditingPrimaryRow(row.original.rowAnchorKey)}
+            >
               {val === null || val === undefined || val === '' ? 'NULL' : val}
             </span>
           )
@@ -123,7 +206,7 @@ export function SemanticDataWindow({
       })
     }
     return base
-  }, [columns, chinese])
+  }, [busy, chinese, columns, editingPrimaryRow, editsByAnchor, onSaveOverride])
 
   const coreRowModel = useMemo(() => getCoreRowModel<DataWindowRow>(), [])
 
@@ -402,11 +485,14 @@ export function SemanticDataWindow({
                 const offendingCols = new Set(
                   (row.diagnostics ?? []).map((d) => d.column).filter(Boolean)
                 )
+                const showAllCols = Boolean(editAllColsByAnchor[row.rowAnchorKey])
                 const editCols = isDoc
                   ? ['item']
-                  : offendingCols.size > 0
-                    ? [...offendingCols]
-                    : Object.keys(row.cells).slice(0, 3)
+                  : showAllCols
+                    ? Object.keys(row.cells)
+                    : offendingCols.size > 0
+                      ? [...offendingCols]
+                      : Object.keys(row.cells).slice(0, 3)
 
                 return (
                   <div
@@ -492,7 +578,19 @@ export function SemanticDataWindow({
                       </div>
                     </div>
 
-                    <div className="mt-2 flex flex-wrap items-end gap-2 border-t border-border/70 pt-2">
+                    <div className="mt-2 space-y-1.5 border-t border-border/70 pt-2">
+                      {!isDoc && Object.keys(row.cells).length > editCols.length || showAllCols ? (
+                        <label className="inline-flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                          <Switch
+                            checked={showAllCols}
+                            onCheckedChange={checked =>
+                              setEditAllColsByAnchor(prev => ({ ...prev, [row.rowAnchorKey]: checked }))
+                            }
+                          />
+                          {t('Edit all columns', '编辑全部列')}
+                        </label>
+                      ) : null}
+                      <div className="flex flex-wrap items-end gap-2">
                       {editCols.map((col) => (
                         <label key={col} className="space-y-0.5 text-[10px]">
                           <span className="font-mono text-muted-foreground">
@@ -508,6 +606,7 @@ export function SemanticDataWindow({
                           />
                         </label>
                       ))}
+                      </div>
                     </div>
                   </div>
                 )

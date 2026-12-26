@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownRight, CircleCheck, FolderOpen, Play, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -6,7 +6,9 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { OntologyGraph, type ObjectNode, type Scene } from './OntologyGraph'
 import { ImportPanel, QueryPanel, RuntimePanel } from './OntologyTools'
-import { ProjectConfiguration, type ProjectConfig } from './ProjectConfiguration'
+import { ProjectConfiguration, type ConfigRole, type ProjectConfig } from './ProjectConfiguration'
+import { ProjectFilePicker } from './common/ProjectFilePicker'
+import { setOntologyWorkbenchRoute } from './ontology-ui-bridge'
 import { OntologyModelerPane } from './modeler/OntologyModelerPane'
 import type { WorkbenchContextCapsule } from './context-bus/workbench-context-bus'
 
@@ -19,7 +21,7 @@ type Suggestion = {
   parameters: Record<string, Value>
 }
 type Field = { iri: string; label: string; value: string; kind: string }
-export type ProjectFileRole = 'ontology' | 'mappings' | 'queries' | 'archives' | 'configs' | 'documents'
+export type ProjectFileRole = 'ontology' | 'mappings' | 'queries' | 'archives' | 'databases' | 'configs' | 'documents'
 export type ProjectOverview = {
   manifest: { exists: boolean; valid: boolean; workspace?: string; queryFile?: string }
   counts: Record<ProjectFileRole, number>
@@ -65,11 +67,12 @@ export type Result = Partial<Scene> & {
   overview?: ProjectOverview
   response?: { ontology?: string; suggestions?: Suggestion[]; message?: string }
 }
-type Operation = 'project-config' | 'save-config' | 'read-config-file' | 'save-config-file' | 'list-project-files' | 'open' | 'graph' | 'object' | 'neighbors' | 'database-password' | 'connect' | 'suggest' | 'preflight' | 'apply' |
+type Operation = 'project-config' | 'save-config' | 'read-config-file' | 'save-config-file' | 'save-role-file' | 'create-starter-workspace' | 'list-project-files' | 'open' | 'graph' | 'object' | 'neighbors' | 'database-password' | 'connect' | 'suggest' | 'preflight' | 'apply' |
+  'upload-project-file-begin' | 'upload-project-file-chunk' | 'upload-project-file-commit' | 'upload-project-file-abort' |
   'query' | 'plan' | 'runtime-status' | 'start-sparql' | 'stop-sparql' | 'start-actions' | 'stop-actions' |
   'preview-import' | 'import-workspace' |
   'sources-list' | 'sources-save' | 'source-secret' | 'source-probe' | 'source-catalog' | 'source-sample' |
-  'pipeline-list' | 'pipeline-load' | 'pipeline-save' | 'pipeline-override-save' | 'pipeline-draft-read' |
+  'pipeline-list' | 'pipeline-load' | 'pipeline-save' | 'pipeline-create' | 'pipeline-rename' | 'pipeline-delete' | 'pipeline-override-save' | 'pipeline-draft-read' |
   'pipeline-draft-accept' | 'pipeline-compile' | 'pipeline-preview' | 'pipeline-materialize' |
   'modeler-scene' | 'modeler-catalog' | 'modeler-apply-ops' | 'modeler-save-raw' |
   'modeler-validate' | 'modeler-diff' | 'modeler-publish' | 'modeler-discard' | 'modeler-sql-preview' |
@@ -138,6 +141,7 @@ export default function OntologyWorkspace({
   const [settingsKey, setSettingsKey] = useState(0)
   const [graphKey, setGraphKey] = useState(0)
   const [active, setActive] = useState('config')
+  const tabChosenRef = useRef(false)
   const [showEvidence, setShowEvidence] = useState(false)
   const [openDialog, setOpenDialog] = useState(false)
   const [workspacePath, setWorkspacePath] = useState('')
@@ -178,17 +182,23 @@ export default function OntologyWorkspace({
     }
     setProject(result)
     onProjectLoaded?.(result)
-    if (initialTab && canSelectTab(initialTab, result)) {
-      setActive(initialTab)
-    } else if (result.graphAvailable) {
-      setActive('graph')
-    } else {
-      setActive('config')
+    if (!tabChosenRef.current) {
+      if (initialTab && canSelectTab(initialTab, result)) {
+        setActive(initialTab)
+      } else if (result.graphAvailable) {
+        setActive('graph')
+      } else {
+        setActive('config')
+      }
     }
     if (result.graphAvailable) {
       void refresh()
     }
   }, [request, refresh, initialTab, openSeq, onProjectLoaded])
+
+  useEffect(() => {
+    tabChosenRef.current = false
+  }, [openSeq])
 
   useEffect(() => { void load() }, [load])
 
@@ -255,7 +265,7 @@ export default function OntologyWorkspace({
         </form>}
         <Button variant="outline" disabled={!project?.ok || pending} onClick={() => void choose()}><FolderOpen size={15} />{t('Link workspace ZIP', '关联工作区 ZIP')}</Button>
       </div>
-      <Tabs value={active} onValueChange={setActive} className="min-h-0 flex-1 gap-0">
+      <Tabs value={active} onValueChange={v => { tabChosenRef.current = true; setActive(v) }} className="min-h-0 flex-1 gap-0">
         <div className="border-b border-border px-4">
           <TabsList variant="line" size="header" className="h-9">
             <TabsTrigger value="graph" disabled={!project?.graphAvailable}>{t('Objects and Actions', '对象与动作')}</TabsTrigger>
@@ -263,7 +273,7 @@ export default function OntologyWorkspace({
             {!embedded && <TabsTrigger value="import" disabled={!project?.ok}>{t('Import', '资料导入')}</TabsTrigger>}
             <TabsTrigger value="query" disabled={!project?.graphAvailable}>{t('SPARQL', 'SPARQL 查询')}</TabsTrigger>
             {!embedded && <TabsTrigger value="runtime" disabled={!project?.graphAvailable && !project?.config?.files.server}>{t('Services', '服务管理')}</TabsTrigger>}
-            <TabsTrigger value="config">{t('Project configuration', '项目配置')}</TabsTrigger>
+            <TabsTrigger value="config" onClick={() => { tabChosenRef.current = true }}>{t('Project configuration', '项目配置')}</TabsTrigger>
           </TabsList>
         </div>
         {failure && <p role="alert" className="border-b border-destructive/40 px-4 py-2 text-sm text-destructive">{failure}</p>}
@@ -321,15 +331,29 @@ export default function OntologyWorkspace({
           <ImportPanel request={request} chinese={chinese} onImported={result => { setSearch(''); setActive('graph'); changed(result) }} />
         </TabsContent>
         <TabsContent value="query" className="min-h-0 overflow-auto">
-          <QueryPanel key={settingsKey} request={request} chinese={chinese} />
+          <QueryPanel key={settingsKey} projectId={projectId} request={request} chinese={chinese} configRevision={project?.revision} />
         </TabsContent>
         <TabsContent value="runtime" className="min-h-0 overflow-auto">
           <RuntimePanel request={request} chinese={chinese} onConfigure={() => setActive('config')}
             onConnectionChange={connected => setService(current => connected ? current + 1 : 0)} />
         </TabsContent>
         <TabsContent value="config" className="min-h-0 overflow-auto">
-          {project?.config && <ProjectConfiguration key={projectId} request={request} chinese={chinese}
-            project={project} onChanged={changed} />}
+          {project?.config && <ProjectConfiguration key={projectId} projectId={projectId} request={request} chinese={chinese}
+            project={project} onChanged={changed} onNavigateToWorkbench={(targetRole: ConfigRole) => {
+              if (targetRole === 'query') {
+                setActive('query')
+                setOntologyWorkbenchRoute(projectId, { module: 'ontology', innerTab: 'query' })
+              } else if (targetRole === 'ontology' || targetRole === 'mapping' || targetRole === 'shapes') {
+                setActive('modeler')
+                setOntologyWorkbenchRoute(projectId, { module: 'ontology', innerTab: 'modeler' })
+              } else if (targetRole === 'lenses' || targetRole === 'facts') {
+                setOntologyWorkbenchRoute(projectId, { module: 'pipeline' })
+              } else if (targetRole === 'functions' || targetRole === 'definitions' || targetRole === 'writes') {
+                setOntologyWorkbenchRoute(projectId, { module: 'actions' })
+              } else {
+                setActive('config')
+              }
+            }} />}
           {project && !project.ok && <div className="space-y-3 p-6">
             <p role="alert" className="text-sm text-destructive">{project.message}</p>
             <Button variant="outline" onClick={() => void load()}>{t('Reload project', '重新读取项目')}</Button>
@@ -338,24 +362,60 @@ export default function OntologyWorkspace({
         </TabsContent>
       </Tabs>
       <Dialog open={openDialog} onOpenChange={setOpenDialog}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t('Open a workspace in this project', '打开项目内的工作区')}</DialogTitle>
-            <DialogDescription>{t('Enter a project-relative .zip path or choose one discovered below.', '输入项目内相对 .zip 路径，或从下方列表选择。')}</DialogDescription>
+            <DialogDescription>{t('Upload a Studio .zip, pick an existing archive below, or initialize a starter project.', '上传 Studio .zip 工作区、选择下方已有归档，或一键初始化示例/空白项目。')}</DialogDescription>
           </DialogHeader>
           <form className="space-y-3" onSubmit={event => { event.preventDefault(); void submitOpen(workspacePath) }}>
-            <Input value={workspacePath} onChange={event => setWorkspacePath(event.target.value)}
-              aria-label={t('Workspace ZIP path', '工作区 ZIP 路径')} placeholder="workspace.zip" required />
+            <ProjectFilePicker
+              projectId={projectId}
+              request={request}
+              value={workspacePath}
+              onChange={setWorkspacePath}
+              chinese={chinese}
+              role="archives"
+              extensions={['.zip']}
+              placeholder="workspace.zip"
+              dataTestId="workspace-zip-picker"
+            />
             {projectArchives.length > 0 && (
-              <div className="max-h-40 space-y-1 overflow-auto rounded-md border border-border p-1.5">
+              <div className="max-h-36 space-y-1 overflow-auto rounded-md border border-border p-1.5">
                 {projectArchives.map(item => (
                   <button key={item} type="button" onClick={() => setWorkspacePath(item)}
-                    className={`block w-full rounded px-2 py-1 text-left text-xs hover:bg-accent ${workspacePath === item ? 'bg-accent font-medium' : ''}`}>
+                    className={`block w-full rounded px-2 py-1 text-left font-mono text-xs hover:bg-accent ${workspacePath === item ? 'bg-accent font-medium' : ''}`}>
                     {item}
                   </button>
                 ))}
               </div>
             )}
+            <div className="flex flex-wrap gap-2 border-t border-border pt-2.5">
+              <Button type="button" size="sm" variant="secondary" disabled={pending} onClick={async () => {
+                setPending(true)
+                const res = await request('create-starter-workspace', { kind: 'maintenance' })
+                setPending(false)
+                if (res.ok) {
+                  setOpenDialog(false)
+                  changed(res)
+                  setActive('graph')
+                } else {
+                  setFailure(res.message ?? t('Could not load starter workspace.', '无法加载示例工作区。'))
+                }
+              }}>{t('Load Maintenance Starter', '加载设备维护示例')}</Button>
+              <Button type="button" size="sm" variant="outline" disabled={pending} onClick={async () => {
+                setPending(true)
+                const res = await request('create-starter-workspace', { kind: 'blank' })
+                setPending(false)
+                if (res.ok) {
+                  setOpenDialog(false)
+                  const st = (res as Result & { status?: Result }).status ?? res
+                  changed(st)
+                  setActive('modeler')
+                } else {
+                  setFailure(res.message ?? t('Could not initialize blank ontology.', '无法初始化空白本体项目。'))
+                }
+              }}>{t('Initialize Blank Project', '创建空白本体项目')}</Button>
+            </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpenDialog(false)}>{t('Cancel', '取消')}</Button>
               <Button type="submit" disabled={pending || !workspacePath.trim()}>{t('Open workspace', '打开工作区')}</Button>

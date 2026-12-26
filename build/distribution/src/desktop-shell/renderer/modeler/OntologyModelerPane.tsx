@@ -30,6 +30,12 @@ import {
 import { Input } from '@/components/ui/input'
 import type { Request } from '../OntologyWorkspace'
 import type { WorkbenchContextCapsule } from '../context-bus/workbench-context-bus'
+import {
+  AutoIriInput,
+  deriveIriLocalSlug,
+  ensureUniqueIri,
+  resolveNamespaceAndPrefix
+} from '../common/AutoIriInput'
 import { ConceptInspector } from './ConceptInspector'
 import { ConceptTBoxCanvas } from './ConceptTBoxCanvas'
 import { ModelerDiffDrawer } from './ModelerDiffDrawer'
@@ -88,7 +94,15 @@ export function OntologyModelerPane({
   const [diffPayload, setDiffPayload] = useState<ModelerDiffPayload | null>(null)
   const [diffOpen, setDiffOpen] = useState(false)
   const [publishOpen, setPublishOpen] = useState(false)
-  const [createMode, setCreateMode] = useState<'class' | 'reified' | 'edge' | null>(null)
+  const [createMode, setCreateMode] = useState<'class' | 'reified' | 'edge' | 'subclass' | null>(null)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const layoutTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (layoutTimerRef.current !== null) window.clearTimeout(layoutTimerRef.current)
+    }
+  }, [])
 
   const [newName, setNewName] = useState('')
   const [newIri, setNewIri] = useState('')
@@ -257,12 +271,65 @@ export function OntologyModelerPane({
     }
   }, [loadAll, request, t])
 
+  function handleNodeMoved(iri: string, pos: { x: number; y: number }): void {
+    setLayout(prev => {
+      const next = { ...prev, [iri]: pos }
+      if (layoutTimerRef.current !== null) window.clearTimeout(layoutTimerRef.current)
+      layoutTimerRef.current = window.setTimeout(() => {
+        layoutTimerRef.current = null
+        void request('modeler-apply-ops', { layout: next }).catch(() => {})
+      }, 600)
+      return next
+    })
+  }
+
+  function handleConnectRequest(sourceIri: string, targetIri: string): void {
+    const { namespace } = resolveNamespaceAndPrefix(scene?.prefixes, defaultBaseNamespace(scene?.prefixes ?? {}))
+    const nsClean = namespace.endsWith('#') || namespace.endsWith('/') ? namespace : `${namespace}#`
+    setCreateMode('edge')
+    setNewName('')
+    setNewDesc('')
+    setNewIri(`${nsClean}relatedTo`)
+    setEdgeSource(sourceIri)
+    setEdgeTarget(targetIri)
+    setEdgeCard('0..*')
+  }
+
+  async function confirmDeleteSelected(): Promise<void> {
+    setDeleteConfirmOpen(false)
+    if (selectedEdgeId && scene) {
+      const edge = scene.edges.find(e => e.id === selectedEdgeId)
+      if (!edge) return
+      if (edge.edgeKind === 'SUBCLASS_OF') {
+        const src = scene.nodes.find(n => n.iri === edge.source)
+        if (!src) return
+        await applyOps([
+          {
+            op: 'UPSERT_CLASS',
+            iri: src.iri,
+            nodeKind: src.nodeKind,
+            label: src.label,
+            description: src.description ?? '',
+            superClassIris: (src.superClassIris ?? []).filter(x => x !== edge.target)
+          }
+        ])
+      } else {
+        await applyOps([{ op: 'REMOVE_OBJECT_PROPERTY', iri: edge.propertyIri }])
+      }
+      setSelectedEdgeId(null)
+    } else if (selectedNodeIri) {
+      await applyOps([{ op: 'REMOVE_CLASS', iri: selectedNodeIri }])
+      setSelectedNodeIri(null)
+    }
+  }
+
   function startCreate(mode: 'class' | 'reified' | 'edge'): void {
-    const baseNs = defaultBaseNamespace(scene?.prefixes ?? {})
+    const { namespace } = resolveNamespaceAndPrefix(scene?.prefixes, defaultBaseNamespace(scene?.prefixes ?? {}))
+    const nsClean = namespace.endsWith('#') || namespace.endsWith('/') ? namespace : `${namespace}#`
     setCreateMode(mode)
     setNewName('')
     setNewDesc('')
-    setNewIri(`${baseNs}${mode === 'reified' ? 'RelationEvent' : mode === 'edge' ? 'relatedTo' : 'NewConcept'}`)
+    setNewIri(`${nsClean}${mode === 'reified' ? 'RelationEvent' : mode === 'edge' ? 'relatedTo' : 'NewConcept'}`)
     const liveNodes = (scene?.nodes ?? []).filter(n => n.diffStatus !== 'REMOVED')
     setEdgeSource(selectedNodeIri && liveNodes.some(n => n.iri === selectedNodeIri) ? selectedNodeIri : liveNodes[0]?.iri ?? '')
     setEdgeTarget(liveNodes.find(n => n.iri !== selectedNodeIri)?.iri ?? liveNodes[0]?.iri ?? '')
@@ -271,7 +338,26 @@ export function OntologyModelerPane({
 
   async function submitCreate(event: React.FormEvent): Promise<void> {
     event.preventDefault()
-    if (!createMode || !newName.trim() || !newIri.trim()) return
+    if (!createMode) return
+    if (createMode === 'subclass') {
+      if (!edgeSource || !edgeTarget || edgeSource === edgeTarget) return
+      const src = scene?.nodes.find(n => n.iri === edgeSource)
+      if (!src) return
+      const nextSupers = Array.from(new Set([...(src.superClassIris ?? []), edgeTarget]))
+      setCreateMode(null)
+      await applyOps([
+        {
+          op: 'UPSERT_CLASS',
+          iri: src.iri,
+          nodeKind: src.nodeKind,
+          label: src.label,
+          description: src.description ?? '',
+          superClassIris: nextSupers
+        }
+      ])
+      return
+    }
+    if (!newName.trim() || !newIri.trim()) return
     const targetMode = createMode
     setCreateMode(null)
     if (targetMode === 'class' || targetMode === 'reified') {
@@ -574,7 +660,9 @@ export function OntologyModelerPane({
               layoutSeq={layoutSeq}
               onSelectNode={iri => { setSelectedNodeIri(iri); setSelectedEdgeId(null) }}
               onSelectEdge={id => { setSelectedEdgeId(id); setSelectedNodeIri(null) }}
-              onNodeMoved={(iri, pos) => setLayout(prev => ({ ...prev, [iri]: pos }))}
+              onNodeMoved={handleNodeMoved}
+              onConnectRequest={handleConnectRequest}
+              onDeleteSelected={() => setDeleteConfirmOpen(true)}
             />
           ) : (
             <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
@@ -611,40 +699,87 @@ export function OntologyModelerPane({
             <DialogTitle>
               {createMode === 'reified'
                 ? t('Create N-ary Reified Relation', '新建多元关系类')
-                : createMode === 'edge'
-                  ? t('Create Object Relationship', '新建对象关系')
-                  : t('Create Entity Class', '新建实体类')}
+                : createMode === 'subclass'
+                  ? t('Create Inheritance (rdfs:subClassOf)', '新建继承关系')
+                  : createMode === 'edge'
+                    ? t('Create Object Relationship', '新建对象关系')
+                    : t('Create Entity Class', '新建实体类')}
             </DialogTitle>
             <DialogDescription>
               {t('Edits are staged inside .dyontop/modeler until you validate and publish.', '变更将暂存至 .dyontop/modeler，经校验确认后原子发布。')}
             </DialogDescription>
           </DialogHeader>
           <form className="space-y-3" onSubmit={e => void submitCreate(e)}>
-            <label className="block space-y-1 text-xs">
-              {t('Display label', '显示名称')}
-              <Input
-                required
-                data-modeler-create-label=""
-                value={newName}
-                onChange={e => {
-                  setNewName(e.target.value)
-                  const ns = defaultBaseNamespace(scene?.prefixes ?? {})
-                  setNewIri(`${ns}${slug(e.target.value)}`)
-                }}
-              />
-            </label>
-            <label className="block space-y-1 text-xs">
-              {t('Absolute IRI', '完整 IRI')}
-              <Input required className="font-mono text-[11px]" value={newIri} onChange={e => setNewIri(e.target.value)} />
-            </label>
-            <label className="block space-y-1 text-xs">
-              {t('Description', '描述')}
-              <Input value={newDesc} onChange={e => setNewDesc(e.target.value)} />
-            </label>
-            {createMode === 'edge' || createMode === 'reified' ? (
+            {createMode === 'edge' || createMode === 'subclass' ? (
+              <div className="flex gap-1.5 rounded-md border border-border bg-muted/40 p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setCreateMode('edge')}
+                  className={`flex-1 rounded px-2 py-1 font-medium ${createMode === 'edge' ? 'bg-background shadow-xs' : 'text-muted-foreground'}`}
+                >
+                  owl:ObjectProperty
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreateMode('subclass')}
+                  className={`flex-1 rounded px-2 py-1 font-medium ${createMode === 'subclass' ? 'bg-background shadow-xs' : 'text-muted-foreground'}`}
+                >
+                  rdfs:subClassOf
+                </button>
+              </div>
+            ) : null}
+            {createMode !== 'subclass' ? (() => {
+              const { namespace, prefix } = resolveNamespaceAndPrefix(
+                scene?.prefixes,
+                defaultBaseNamespace(scene?.prefixes ?? {})
+              )
+              const nsClean = namespace.endsWith('#') || namespace.endsWith('/') ? namespace : `${namespace}#`
+              const casing = createMode === 'edge' ? 'camelCase' : 'PascalCase'
+              const existing = [
+                ...(scene?.nodes ?? []).map(n => n.iri),
+                ...(scene?.objectProperties ?? []).map(p => p.iri)
+              ]
+              return (
+                <>
+                  <label className="block space-y-1 text-xs">
+                    {t('Display label', '显示名称')}
+                    <Input
+                      required
+                      data-modeler-create-label=""
+                      value={newName}
+                      onChange={e => {
+                        const val = e.target.value
+                        setNewName(val)
+                        setNewIri(ensureUniqueIri(`${nsClean}${deriveIriLocalSlug(val, casing)}`, existing))
+                      }}
+                    />
+                  </label>
+                  <AutoIriInput
+                    labelValue={newName}
+                    iriValue={newIri}
+                    onIriChange={setNewIri}
+                    namespace={nsClean}
+                    prefix={prefix}
+                    casing={casing}
+                    existingIris={existing}
+                    chinese={chinese}
+                    dataTestId="modeler-create"
+                  />
+                  <label className="block space-y-1 text-xs">
+                    {t('Description', '描述')}
+                    <Input value={newDesc} onChange={e => setNewDesc(e.target.value)} />
+                  </label>
+                </>
+              )
+            })() : null}
+            {createMode === 'edge' || createMode === 'reified' || createMode === 'subclass' ? (
               <div className="grid grid-cols-2 gap-2">
                 <label className="block space-y-1 text-xs">
-                  {createMode === 'reified' ? t('Participant A', '参与类 A') : t('Domain class', '定义域类')}
+                  {createMode === 'reified'
+                    ? t('Participant A', '参与类 A')
+                    : createMode === 'subclass'
+                      ? t('Subclass', '子类')
+                      : t('Domain class', '定义域类')}
                   <select className="block h-8 w-full rounded border border-border bg-card px-2 text-xs" value={edgeSource} onChange={e => setEdgeSource(e.target.value)}>
                     {(scene?.nodes ?? []).filter(n => n.diffStatus !== 'REMOVED').map(n => (
                       <option key={n.iri} value={n.iri}>{n.label}</option>
@@ -652,7 +787,11 @@ export function OntologyModelerPane({
                   </select>
                 </label>
                 <label className="block space-y-1 text-xs">
-                  {createMode === 'reified' ? t('Participant B', '参与类 B') : t('Range class', '值域类')}
+                  {createMode === 'reified'
+                    ? t('Participant B', '参与类 B')
+                    : createMode === 'subclass'
+                      ? t('Superclass', '父类')
+                      : t('Range class', '值域类')}
                   <select className="block h-8 w-full rounded border border-border bg-card px-2 text-xs" value={edgeTarget} onChange={e => setEdgeTarget(e.target.value)}>
                     {(scene?.nodes ?? []).filter(n => n.diffStatus !== 'REMOVED').map(n => (
                       <option key={n.iri} value={n.iri}>{n.label}</option>
@@ -674,11 +813,39 @@ export function OntologyModelerPane({
             ) : null}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateMode(null)}>{t('Cancel', '取消')}</Button>
-              <Button type="submit" disabled={busy || !newName.trim()} data-modeler-create-submit="">
+              <Button type="submit" disabled={busy || (createMode !== 'subclass' && !newName.trim())} data-modeler-create-submit="">
                 {t('Stage draft', '暂存草稿')}
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Selected Confirmation Dialog */}
+      <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('Remove selected item?', '确认移除选中项？')}</DialogTitle>
+            <DialogDescription>
+              {selectedEdge
+                ? t(
+                    `Mark relationship "${selectedEdge.label}" as removed in draft (.dyontop/modeler).`,
+                    `将在草稿中移除关系“${selectedEdge.label}”（可随时恢复）。`
+                  )
+                : selectedNode
+                  ? t(
+                      `Mark concept "${selectedNode.label}" as removed in draft (.dyontop/modeler).`,
+                      `将在草稿中移除概念“${selectedNode.label}”（可随时恢复）。`
+                    )
+                  : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDeleteConfirmOpen(false)}>{t('Cancel', '取消')}</Button>
+            <Button type="button" variant="destructive" disabled={busy} onClick={() => void confirmDeleteSelected()}>
+              {t('Remove', '确认移除')}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

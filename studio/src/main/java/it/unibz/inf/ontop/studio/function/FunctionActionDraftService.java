@@ -213,6 +213,9 @@ public final class FunctionActionDraftService {
                         new ByteArrayInputStream(wrYaml.getBytes(StandardCharsets.UTF_8)),
                         catalog);
                 JsonNode yamlRoot = YAML.readTree(wrYaml);
+                Model actsModel = OntologyTurtleCodec.parseRdfModel(actsTtl);
+                Map<String, String> ontPrefixes = new LinkedHashMap<>();
+                try { ontPrefixes.putAll(OntologyTurtleCodec.parseOntology(ont).prefixes); } catch (Exception ignored) {}
                 Map<String, JsonNode> mappingByAction = new LinkedHashMap<>();
                 for (JsonNode m : yamlRoot.path("mappings")) {
                     mappingByAction.put(m.path("actionIri").asText() + "@" + m.path("actionVersion").asText(), m);
@@ -247,8 +250,7 @@ public final class FunctionActionDraftService {
                                 .put("datatype", p.getDatatype() == null ? "" : p.getDatatype())
                                 .put("required", p.isRequired());
                     }
-                    ArrayNode colMatrix = actNode.putArray("columns");
-                    buildColumnMatrix(m, type.getExpectedOriginals(), colMatrix);
+                    VisualActionCompiler.enrichActionNode(actNode, type, m, yamlRoot, actsModel, ontPrefixes);
                     actionsArr.add(actNode);
                 }
             } catch (Exception e) {
@@ -372,7 +374,8 @@ public final class FunctionActionDraftService {
             "actionsTtl", "writesYaml", "shapesText", "ontologyText", "mappingText",
             "testSuite", "ops");
     private static final List<String> ALLOWED_OPS = List.of(
-            "UPSERT_FUNCTION", "REMOVE_FUNCTION", "SET_CONCURRENCY_MODE");
+            "UPSERT_FUNCTION", "REMOVE_FUNCTION", "SET_CONCURRENCY_MODE",
+            "UPSERT_VISUAL_ACTION", "REMOVE_ACTION");
     private static final List<String> ALLOWED_CONCURRENCY_MODES = List.of(
             "KEY_AND_ROW_VERSION", "KEY_AND_MODIFIED_ORIGINALS", "KEY_ONLY");
     private static final String EXPECTED_PROPOSAL_SHAPE =
@@ -506,6 +509,19 @@ public final class FunctionActionDraftService {
                                 "Unsupported concurrencyMode '" + mode + "'. Choose one of: " + String.join(", ", ALLOWED_CONCURRENCY_MODES) + ".",
                                 ALLOWED_CONCURRENCY_MODES));
                     }
+                } else if ("UPSERT_VISUAL_ACTION".equals(kind)) {
+                    try {
+                        VisualActionCompiler.parseSpec(op.path("spec"));
+                    } catch (Exception e) {
+                        validationErrors.add(StudioToolValidationException.errorItem(opPath + ".spec",
+                                op.path("spec").path("actionIri").asText(""),
+                                e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(), null));
+                    }
+                } else if ("REMOVE_ACTION".equals(kind)) {
+                    if (op.path("actionIri").asText("").isBlank()) {
+                        validationErrors.add(StudioToolValidationException.errorItem(opPath + ".actionIri", "",
+                                "REMOVE_ACTION requires a non-blank 'actionIri'.", null));
+                    }
                 }
             }
         }
@@ -601,6 +617,27 @@ public final class FunctionActionDraftService {
                     String mode = op.path("concurrencyMode").asText("").trim();
                     actsTtl = replaceConcurrencyMode(actsTtl, actionIri, mode);
                     modifiedRoles.add("definitions");
+                } else if ("UPSERT_VISUAL_ACTION".equals(kind)) {
+                    VisualActionCompiler.VisualActionSpec spec = VisualActionCompiler.parseSpec(op.path("spec"));
+                    FunctionCatalog cat = FunctionCatalog.empty();
+                    try { cat = FunctionCatalog.parse(fnsText); } catch (Exception ignored) {}
+                    VisualActionCompiler.CompiledResult compiled = VisualActionCompiler.upsertVisualAction(
+                            actsTtl, wrYaml, spec, cat);
+                    actsTtl = compiled.actionsTtl;
+                    wrYaml = compiled.writesYaml;
+                    modifiedRoles.add("definitions");
+                    modifiedRoles.add("writes");
+                } else if ("REMOVE_ACTION".equals(kind)) {
+                    String actionIri = op.path("actionIri").asText("").trim();
+                    String actionVersion = op.path("actionVersion").asText("").trim();
+                    FunctionCatalog cat = FunctionCatalog.empty();
+                    try { cat = FunctionCatalog.parse(fnsText); } catch (Exception ignored) {}
+                    VisualActionCompiler.CompiledResult compiled = VisualActionCompiler.removeAction(
+                            actsTtl, wrYaml, actionIri, actionVersion, cat);
+                    actsTtl = compiled.actionsTtl;
+                    wrYaml = compiled.writesYaml;
+                    modifiedRoles.add("definitions");
+                    modifiedRoles.add("writes");
                 }
             }
         }
@@ -832,12 +869,34 @@ public final class FunctionActionDraftService {
                 "CREATE SCHEMA IF NOT EXISTS ops",
                 "DROP TABLE IF EXISTS ops.equipment",
                 "CREATE TABLE ops.equipment (tenant_id VARCHAR, equipment_id VARCHAR, temperature_c DECIMAL(10, 2), last_note VARCHAR, status VARCHAR, PRIMARY KEY (tenant_id, equipment_id))");
+        List<ActionTestSuiteSpec.FixtureColumn> fixtureCols = List.of(
+                new ActionTestSuiteSpec.FixtureColumn("tenant_id", "VARCHAR", true),
+                new ActionTestSuiteSpec.FixtureColumn("equipment_id", "VARCHAR", true),
+                new ActionTestSuiteSpec.FixtureColumn("temperature_c", "DECIMAL(10, 2)", false),
+                new ActionTestSuiteSpec.FixtureColumn("last_note", "VARCHAR", false),
+                new ActionTestSuiteSpec.FixtureColumn("status", "VARCHAR", false));
         List<String> roles = List.of("maintenance_engineer");
+        Map<String, String> nullNoteRow = new LinkedHashMap<>();
+        nullNoteRow.put("tenant_id", "north");
+        nullNoteRow.put("equipment_id", "P-22");
+        nullNoteRow.put("temperature_c", "68.5");
+        nullNoteRow.put("last_note", null);
+        nullNoteRow.put("status", "READY");
+        Map<String, String> nullNoteRowP30 = new LinkedHashMap<>();
+        nullNoteRowP30.put("tenant_id", "north");
+        nullNoteRowP30.put("equipment_id", "P-30");
+        nullNoteRowP30.put("temperature_c", "128.0");
+        nullNoteRowP30.put("last_note", null);
+        nullNoteRowP30.put("status", "READY");
+        Map<String, String> p17Seed = Map.of("tenant_id", "north", "equipment_id", "P-17",
+                "temperature_c", "72.0", "last_note", "Previous check", "status", "READY");
         ActionTestSuiteSpec suite = new ActionTestSuiteSpec(
                 "dispatch_maintenance",
                 ns + "dispatchMaintenance",
                 "1.0.0",
                 "maintenance",
+                "ops.equipment",
+                fixtureCols,
                 ddl,
                 List.of(
                         new ActionTestSuiteSpec.TestCaseSpec(
@@ -846,21 +905,27 @@ public final class FunctionActionDraftService {
                                 Map.of("nextTemp", "75.0", "note", "Scheduled bearing check", "targetStatus", "DISPATCHED"),
                                 Map.of(),
                                 List.of("INSERT INTO ops.equipment VALUES ('north', 'P-17', 72.0, 'Previous check', 'READY')"),
-                                "", ActionTestSuiteSpec.ExpectedOutcome.HAPPY_PATH, "", List.of()),
+                                List.of(p17Seed),
+                                "", Map.of(),
+                                ActionTestSuiteSpec.ExpectedOutcome.HAPPY_PATH, "", List.of()),
                         new ActionTestSuiteSpec.TestCaseSpec(
                                 "null_original_match", "NULL Original Match (空原值 IS NOT DISTINCT FROM 匹配)",
                                 ns + "eq/north/P-22", "north", "eng-1", roles,
                                 Map.of("nextTemp", "69.5", "note", "First note", "targetStatus", "DISPATCHED"),
                                 Map.of(),
                                 List.of("INSERT INTO ops.equipment VALUES ('north', 'P-22', 68.5, NULL, 'READY')"),
-                                "", ActionTestSuiteSpec.ExpectedOutcome.NULL_ORIGINAL_MATCH, "", List.of()),
+                                List.of(nullNoteRow),
+                                "", Map.of(),
+                                ActionTestSuiteSpec.ExpectedOutcome.NULL_ORIGINAL_MATCH, "", List.of()),
                         new ActionTestSuiteSpec.TestCaseSpec(
                                 "function_guard_reject", "Function Guard Reject (超温前置守卫拦截)",
                                 ns + "eq/north/P-30", "north", "eng-1", roles,
                                 Map.of("nextTemp", "80.0", "targetStatus", "DISPATCHED"),
                                 Map.of(),
                                 List.of("INSERT INTO ops.equipment VALUES ('north', 'P-30', 128.0, NULL, 'READY')"),
-                                "", ActionTestSuiteSpec.ExpectedOutcome.FUNCTION_GUARD_REJECT,
+                                List.of(nullNoteRowP30),
+                                "", Map.of(),
+                                ActionTestSuiteSpec.ExpectedOutcome.FUNCTION_GUARD_REJECT,
                                 "EQUIPMENT_OVERHEAT_OR_LOCKED", List.of()),
                         new ActionTestSuiteSpec.TestCaseSpec(
                                 "concurrent_conflict", "Concurrent Modification Conflict (并发列级冲突归因)",
@@ -868,7 +933,9 @@ public final class FunctionActionDraftService {
                                 Map.of("nextTemp", "75.0", "note", "Stale write", "targetStatus", "DISPATCHED"),
                                 Map.of(),
                                 List.of("INSERT INTO ops.equipment VALUES ('north', 'P-17', 72.0, 'Previous check', 'READY')"),
+                                List.of(p17Seed),
                                 "UPDATE ops.equipment SET temperature_c = 95.5, status = 'COOLING' WHERE tenant_id = 'north' AND equipment_id = 'P-17'",
+                                Map.of("temperature_c", "95.5", "status", "COOLING"),
                                 ActionTestSuiteSpec.ExpectedOutcome.CONCURRENT_MODIFICATION_CONFLICT,
                                 "", List.of("temperature_c", "status")),
                         new ActionTestSuiteSpec.TestCaseSpec(
@@ -877,7 +944,9 @@ public final class FunctionActionDraftService {
                                 Map.of("nextTemp", "185.0", "note", "Over limit", "targetStatus", "DISPATCHED"),
                                 Map.of(),
                                 List.of("INSERT INTO ops.equipment VALUES ('north', 'P-17', 72.0, 'Previous check', 'READY')"),
-                                "", ActionTestSuiteSpec.ExpectedOutcome.SHACL_VIOLATION,
+                                List.of(p17Seed),
+                                "", Map.of(),
+                                ActionTestSuiteSpec.ExpectedOutcome.SHACL_VIOLATION,
                                 "", List.of())));
 
         Set<String> modified = new LinkedHashSet<>(List.of(
